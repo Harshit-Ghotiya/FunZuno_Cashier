@@ -1,0 +1,20 @@
+# Local/private workspace state
+.DS_Store
+.opencode/
+data.db
+node_modules/
+npm-debug.log*
+
+# Generated personal exports and backups
+FunZuno_*.csv
+FunZuno_*.xls
+FunZuno_A4_*.html
+FunZuno_*.json
+*.pdf
+*.png
+
+# Temporary reports and scratch files
+coverage/
+dist/
+tmp/
+temp/

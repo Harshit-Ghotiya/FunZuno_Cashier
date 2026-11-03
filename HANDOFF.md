@@ -1,0 +1,46 @@
+# FunZuno POS Handoff Log
+
+Newest entries are always added above older entries.
+
+## v0.2.0 — Engineering foundation — 2026-11-04
+
+### Changed files and functions
+
+- Replaced the legacy project note with the repository engineering contract in `CLAUDE.md`.
+- Added `ROADMAP.md`, `VERSION.txt`, `README.md`, `.gitignore`, `.editorconfig`, and `.gitattributes`.
+- Added Node-only development scripts in `package.json`, `tools/serve.mjs`, `tools/lint.mjs`, and `tools/build-release.mjs`.
+- Added automated checks under `tests/` and GitHub Actions at `.github/workflows/ci.yml`.
+- Updated report download names in `FunZuno_POS.html` to distinguish sales/customer CSV, Excel, A4 HTML, and encrypted vault backup artifacts.
+- Added deterministic release generation for `ALL_CODE_BUNDLE.txt` and `FunZuno_POS_Offline_Release.zip`.
+
+### Automated tests executed
+
+- `npm run check`: **PASS — lint passed with 171 IDs, 36 static data-actions, and 61 literal DOM references; 7/7 Node tests passed, 0 failed**.
+- `npm run build:release`: **PASS — deterministic `ALL_CODE_BUNDLE.txt` and `FunZuno_POS_Offline_Release.zip` generated**.
+- Real hardware validation: **not run**.
+
+### Known gaps and untested areas
+
+- TVS RP 3200 Lite physical print alignment and paper-feed behavior remain pending on the business Windows PC.
+- Windows Edge `--kiosk-printing`, native dialogs, actual PhonePe/GPay/Paytm scan behavior, and Web Audio output remain pending on physical hardware.
+- GitHub publication remains pending until a GitHub repository name/owner and visibility are confirmed and GitHub CLI or an authenticated remote is available.
+
+## v0.1.0 — Offline POS runtime completion — 2026-11-03
+
+### Changed files and functions
+
+- Completed the single-file runtime in `FunZuno_POS.html`.
+- Added delegated counter/report/settings events, AES-GCM vault persistence, live sessions, extension slips, exports, and standalone configuration seeding.
+- Corrected QR format/version placement and validated generated matrices with `jsqr`.
+- Updated `ALL_CODE_BUNDLE.txt` and the initial application ZIP; removed the obsolete v1 backup after verification.
+
+### Automated tests executed
+
+- Node syntax check: **PASS**.
+- Static DOM/data-action hook audit: **PASS**.
+- QR raster/decode checks: **PASS**, including the requested UPI payload and v1–v10 boundary vectors.
+- Browser-like smoke checks for print/reset, extension-slip restoration, XSS text rendering, and standalone config seeding: **PASS**.
+
+### Known gaps and untested areas
+
+- Physical TVS RP 3200 Lite output and business Windows PC validation were not available during implementation.

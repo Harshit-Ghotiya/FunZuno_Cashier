@@ -1,11 +1,22 @@
 @echo off
+setlocal
 title FunZuno POS Launcher
 echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...
 set "APP_FILE=%~dp0FunZuno_POS.html"
 if not exist "%APP_FILE%" (
   echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.
   pause
-  exit /b
+  exit /b 1
 )
-start "" msedge.exe --app="file:///%APP_FILE%" --kiosk-printing
-exit
+set "EDGE_EXE="
+for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"
+if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+if not defined EDGE_EXE if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "EDGE_EXE=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+if not defined EDGE_EXE (
+  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.
+  pause
+  exit /b 1
+)
+set "APP_URL=file:///%APP_FILE:\=/%"
+start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing
+exit /b 0

@@ -983,6 +983,11 @@
               <div class="foot"><span>Payable:</span><b id="summaryBillAmount">₹0.00</b></div>
             </div>
           </div>
+
+          <div id="upiReferenceSection" class="hidden divider-top">
+            <label for="paymentReferenceInput" class="field-label muted" style="font-size:11px;font-weight:600">UPI Reference / UTR (required after payment confirmation)</label>
+            <input type="text" id="paymentReferenceInput" class="input mono" maxlength="40" autocomplete="off" placeholder="Enter PhonePe / GPay UTR or transaction reference">
+          </div>
         </div>
       </div>
 
@@ -1041,6 +1046,7 @@
             <div class="rc-line hidden" id="receiptDiscountRow"><span id="receiptDiscountLabel">Special Discount:</span><span id="receiptDiscountAmount">-₹0.00</span></div>
             <div class="rc-line rc-grand rc-strong"><span>Total Payment:</span><span id="receiptTotalAmount">₹0.00</span></div>
             <div class="rc-line"><span>Payment Mode:</span><span id="receiptPaymentMode">CASH</span></div>
+            <div class="rc-line hidden" id="receiptReferenceRow"><span>UPI Reference:</span><span id="receiptPaymentReference">--</span></div>
             <div class="rc-line hidden" id="receiptTenderedRow"><span>Cash Received:</span><span id="receiptCashTendered">₹0.00</span></div>
             <div class="rc-line hidden" id="receiptChangeRow"><span>Change Returned:</span><span id="receiptChangeDue">₹0.00</span></div>
           </div>
@@ -1122,6 +1128,28 @@
     </form>
   </dialog>
 
+  <!-- ================= DIALOG: First-run vault setup / migration ================= -->
+  <dialog id="vaultAccessModal" class="dlg-sm" aria-labelledby="vaultAccessTitle">
+    <div class="dlg-head">
+      <h2 id="vaultAccessTitle"><svg class="ic ic-lg t-emerald"><use href="#i-shield"/></svg> Secure Vault Setup</h2>
+    </div>
+    <form id="vaultAccessForm" class="dlg-body stack" autocomplete="off">
+      <p id="vaultAccessMessage" class="muted" style="line-height:1.55">Create an owner password. It is never stored in the HTML file.</p>
+      <div>
+        <label for="vaultAccessPasswordInput" class="field-label">Owner Password</label>
+        <input type="password" id="vaultAccessPasswordInput" class="input" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required>
+      </div>
+      <div id="vaultAccessConfirmWrap">
+        <label for="vaultAccessConfirmInput" class="field-label">Confirm Password</label>
+        <input type="password" id="vaultAccessConfirmInput" class="input" minlength="8" autocomplete="new-password" placeholder="Re-enter the password">
+      </div>
+      <p id="vaultAccessError" class="field-error hidden" role="alert"></p>
+      <div class="row" style="justify-content:flex-end">
+        <button type="submit" id="vaultAccessSubmit" class="btn btn-emerald">Create Secure Vault</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- ================= DIALOG: Reports & tracker ================= -->
   <dialog id="trackerModal" class="dlg-wide" closedby="any" aria-labelledby="trackerModalTitle">
     <div class="dlg-head wrap" style="align-items:flex-start">
@@ -1172,7 +1200,7 @@
     </div>
 
     <div class="kpis">
-      <div class="kpi subtle"><span class="k">Total Customers</span><div id="kpiTotalCustomers" class="v t-emerald">0</div><span id="kpiTotalReceipts" class="s">0 receipts</span></div>
+      <div class="kpi subtle"><span class="k">Total Admissions</span><div id="kpiTotalAdmissions" class="v t-emerald">0</div><span id="kpiTotalReceipts" class="s">0 receipts</span></div>
       <div class="kpi subtle"><span class="k">Trampoline Park</span><div id="kpiTrampolineQty" class="v">0</div><span id="kpiTrampolineRev" class="s t-emerald" style="font-weight:700">₹0</span></div>
       <div class="kpi subtle"><span class="k">Soft Play</span><div id="kpiSoftplayQty" class="v">0</div><span id="kpiSoftplayRev" class="s t-indigo" style="font-weight:700">₹0</span></div>
       <div class="kpi subtle"><span class="k">Time Ext &amp; Extras</span><div id="kpiExtrasRev" class="v t-amber">₹0</div><span id="kpiExtrasDetail" class="s">+15m / +30m / Custom</span></div>
@@ -1184,7 +1212,7 @@
       <h3 class="sub-title">Day-by-Day Summary Breakdown</h3>
       <div class="table-wrap h-sm">
         <table class="data">
-          <thead><tr><th>Date</th><th>Receipts</th><th>Customers</th><th>Trampoline</th><th>Soft Play</th><th>Extensions/Extras</th><th>Discounts</th><th class="num">Net Revenue</th></tr></thead>
+           <thead><tr><th>Date</th><th>Receipts</th><th>Admissions</th><th>Trampoline</th><th>Soft Play</th><th>Extensions/Extras</th><th>Discounts</th><th class="num">Net Revenue</th></tr></thead>
           <tbody id="dayByDayTableBody"></tbody>
         </table>
       </div>
@@ -1197,7 +1225,7 @@
       </div>
       <div class="table-wrap h-md">
         <table class="data">
-          <thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer Name</th><th>Phone No.</th><th>Tickets &amp; Add-ons</th><th>Discount</th><th>Mode</th><th class="num">Total Paid</th></tr></thead>
+         <thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer Name</th><th>Phone No.</th><th>Tickets &amp; Add-ons</th><th>Discount</th><th>Mode</th><th class="num">Total Paid</th></tr></thead>
           <tbody id="trackerTableBody"></tbody>
         </table>
       </div>
@@ -1390,7 +1418,10 @@
     const SESSIONS_STORAGE_KEY = 'funzuno_live_sessions_v1';
     const CONFIG_STORAGE_KEY = 'funzuno_park_config_v2';
     const SEQ_STORAGE_KEY = 'funzuno_receipt_seq_v1';
-    const VAULT_KDF_MATERIAL = 'Harshit12';
+    const PENDING_COMMIT_STORAGE_KEY = 'funzuno_pending_commit_v1';
+    const STORAGE_SCHEMA_VERSION = 2;
+    const MIN_OWNER_PASSWORD_LENGTH = 8;
+    const MAX_STORAGE_BYTES = 4500000;
 
     const DEFAULT_CONFIG = {
       shop: 'FUNZUNO',
@@ -1422,8 +1453,11 @@
       paymentMode: 'CASH',
       printQrOnReceipt: false,
       cashTendered: 0,
+      paymentReference: '',
       receiptSequence: 1001,
       receiptOverride: '',
+      committedReceiptNo: '',
+      committedBillFingerprint: '',
       qrConfig: { ...DEFAULT_CONFIG.qrConfig },
       park: { ...DEFAULT_CONFIG },
       reportFilter: { mode: 'today' },
@@ -1436,6 +1470,14 @@
     let audioContext = null;
     let toastTimer = null;
     let pendingToastAction = null;
+    let vaultPassphrase = '';
+    let vaultAccessMode = 'setup';
+    let vaultReady = false;
+    let startupComplete = false;
+    let storageReady = false;
+    let printInProgress = false;
+    let legacyVaultLoaded = false;
+    const derivedKeyCache = new Map();
 
     const $ = (id) => document.getElementById(id);
     const text = (id, value) => { const el = $(id); if (el) el.textContent = String(value ?? ''); };
@@ -1555,14 +1597,24 @@
     }
 
     // ---------------------------------------------------------------------
-    // AES-256-GCM vault (v1 storage format retained exactly)
+    // AES-256-GCM vault and encrypted auxiliary state.
+    // The ENC_V1 wire format remains compatible with existing vaults, but the
+    // passphrase is now created/entered by the owner and never embedded here.
     // ---------------------------------------------------------------------
+    function hasWebCrypto() { return Boolean(window.crypto?.subtle && window.crypto?.getRandomValues); }
+
     async function deriveAesKey(passphrase, saltBytes) {
+      if (!hasWebCrypto()) throw new Error('Web Crypto is unavailable');
+      const cacheKey = `${passphrase}:${bytesToBase64(saltBytes)}`;
+      if (derivedKeyCache.has(cacheKey)) return derivedKeyCache.get(cacheKey);
       const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
-      return crypto.subtle.deriveKey(
+      const key = await crypto.subtle.deriveKey(
         { name: 'PBKDF2', salt: saltBytes, iterations: 50000, hash: 'SHA-256' },
         baseKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
       );
+      if (derivedKeyCache.size > 24) derivedKeyCache.delete(derivedKeyCache.keys().next().value);
+      derivedKeyCache.set(cacheKey, key);
+      return key;
     }
 
     function bytesToBase64(bytes) {
@@ -1586,50 +1638,299 @@
       return decodeURIComponent(escape(atob(value.slice(7))));
     }
 
-    async function saveVaultToStorage() {
-      const plainJson = JSON.stringify(memoryVault);
+    async function encryptJson(value, passphrase = vaultPassphrase) {
+      if (!passphrase || !hasWebCrypto()) throw new Error('A secure owner password and Web Crypto are required');
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await deriveAesKey(passphrase, salt);
+      return encryptJsonWithKey(value, key, salt);
+    }
+
+    async function createEncryptionContext(passphrase = vaultPassphrase) {
+      if (!passphrase || !hasWebCrypto()) throw new Error('A secure owner password and Web Crypto are required');
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await deriveAesKey(passphrase, salt);
+      return { salt, key };
+    }
+
+    async function encryptJsonWithKey(value, key, salt) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const plain = new TextEncoder().encode(JSON.stringify(value));
+      const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
+      return `ENC_V1:${bytesToBase64(salt)}:${bytesToBase64(iv)}:${bytesToBase64(new Uint8Array(cipher))}`;
+    }
+
+    async function decryptJson(raw, passphrase = vaultPassphrase) {
+      if (String(raw).startsWith('ENC_V1:')) {
+        if (!passphrase || !hasWebCrypto()) throw new Error('Encrypted data cannot be opened in this browser context');
+        const parts = String(raw).split(':');
+        if (parts.length !== 4) throw new Error('Invalid encrypted payload');
+        const key = await deriveAesKey(passphrase, base64ToBytes(parts[1]));
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToBytes(parts[2]) }, key, base64ToBytes(parts[3]));
+        return JSON.parse(new TextDecoder().decode(plain));
+      }
+      if (String(raw).startsWith('OBF_V1:')) return JSON.parse(deobfuscateJson(String(raw)));
+      return JSON.parse(String(raw));
+    }
+
+    function readStorageValue(key) {
+      try { return localStorage.getItem(key); } catch (error) { showStorageNotice('Browser storage is unavailable. Printing is disabled until storage permissions are restored.'); return null; }
+    }
+
+    function storageBytes() {
+      let total = 0;
+      try { for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); total += 2 * (String(key || '').length + String(localStorage.getItem(key) || '').length); } } catch (error) { return MAX_STORAGE_BYTES; }
+      return total;
+    }
+
+    function writeStorageVerified(key, value) {
+      const oldValue = readStorageValue(key);
+      const projected = storageBytes() - 2 * (String(key).length + String(oldValue || '').length) + 2 * (String(key).length + String(value).length);
+      if (projected > MAX_STORAGE_BYTES) throw new Error('Browser storage is nearly full; export an encrypted backup before continuing');
+      localStorage.setItem(key, value);
+      if (localStorage.getItem(key) !== value) throw new Error(`Storage verification failed for ${key}`);
+    }
+
+    function removeStorageValue(key) {
+      localStorage.removeItem(key);
+    }
+
+    function normalizeRecord(record, dateKey, index) {
+      const value = record && typeof record === 'object' ? { ...record } : {};
+      const receiptNo = String(value.receiptNo || `LEGACY-${dateKey}-${index + 1}`);
+      value.receiptNo = receiptNo;
+      value.dateKey = String(value.dateKey || dateKey);
+      value.recordId = String(value.recordId || `${value.dateKey}:${receiptNo}:${value.timestamp || index}`);
+      value.grandTotalPaise = Number.isSafeInteger(Number(value.grandTotalPaise)) ? Number(value.grandTotalPaise) : toPaise(value.grandTotal);
+      value.cashTenderedPaise = Number.isSafeInteger(Number(value.cashTenderedPaise)) ? Number(value.cashTenderedPaise) : toPaise(value.cashTendered);
+      value.changePaise = Number.isSafeInteger(Number(value.changePaise)) ? Number(value.changePaise) : toPaise(value.change);
+      value.paymentReference = String(value.paymentReference || '');
+      return value;
+    }
+
+    function normalizeVault(value) {
+      const source = value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'sales-vault' ? value.vault : value;
+      const result = {};
+      if (!source || typeof source !== 'object' || Array.isArray(source)) return result;
+      Object.entries(source).forEach(([dateKey, records]) => {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey) && Array.isArray(records)) result[dateKey] = records.map((record, index) => normalizeRecord(record, dateKey, index));
+      });
+      return result;
+    }
+
+    function buildVaultPayload(vault = memoryVault) {
+      return { schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'sales-vault', vault: normalizeVault(vault) };
+    }
+
+    function normalizeSessions(value) {
+      const source = value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'sessions' ? value.sessions : value;
+      return Array.isArray(source) ? source.filter((session) => session && typeof session === 'object' && session.id).map((session) => ({ ...session })) : [];
+    }
+
+    function normalizeConfig(value) {
+      const source = value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'config' ? value.config : value;
+      const legacy = source || {};
+      return {
+        ...DEFAULT_CONFIG,
+        ...legacy,
+        trampPrice: legacy.trampPrice ?? legacy.adultPrice ?? DEFAULT_CONFIG.trampPrice,
+        softPrice: legacy.softPrice ?? legacy.childPrice ?? DEFAULT_CONFIG.softPrice,
+        qrConfig: { ...DEFAULT_CONFIG.qrConfig, ...(legacy.qrConfig || {}) }
+      };
+    }
+
+    function buildPersistentSnapshot(overrides = {}) {
+      return {
+        schemaVersion: STORAGE_SCHEMA_VERSION,
+        kind: 'funzuno-state',
+        vault: normalizeVault(overrides.vault ?? memoryVault),
+        sessions: normalizeSessions(overrides.sessions ?? liveSessions),
+        config: normalizeConfig(overrides.config ?? state.park),
+        sequence: Math.max(1001, Number(overrides.sequence ?? state.receiptSequence) || 1001)
+      };
+    }
+
+    async function readStoredJson(key, fallback) {
+      const raw = readStorageValue(key);
+      if (!raw) return { value: fallback, legacy: false, raw: '' };
+      const value = await decryptJson(raw);
+      const legacy = !raw.startsWith('ENC_V1:') || !value || value.schemaVersion !== STORAGE_SCHEMA_VERSION;
+      return { value, legacy, raw };
+    }
+
+    async function persistStateBundle(overrides = {}, options = {}) {
+      if (!vaultReady || !vaultPassphrase || !hasWebCrypto()) {
+        showStorageNotice('Secure storage is locked or unavailable. No receipt can be printed yet.');
+        return false;
+      }
+      const snapshot = buildPersistentSnapshot(overrides);
       try {
-        if (window.crypto?.subtle) {
-          const salt = crypto.getRandomValues(new Uint8Array(16));
-          const iv = crypto.getRandomValues(new Uint8Array(12));
-          const key = await deriveAesKey(VAULT_KDF_MATERIAL, salt);
-          const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plainJson));
-          localStorage.setItem(VAULT_STORAGE_KEY, `ENC_V1:${bytesToBase64(salt)}:${bytesToBase64(iv)}:${bytesToBase64(new Uint8Array(cipher))}`);
-        } else {
-          localStorage.setItem(VAULT_STORAGE_KEY, obfuscateJson(plainJson));
-          showStorageNotice('Web Crypto is unavailable in this browser context; vault data is stored using the compatible OBF_V1 fallback.');
-        }
+        const encryption = await createEncryptionContext();
+        const payloads = {
+          vault: await encryptJsonWithKey(buildVaultPayload(snapshot.vault), encryption.key, encryption.salt),
+          sessions: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'sessions', sessions: snapshot.sessions }, encryption.key, encryption.salt),
+          config: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'config', config: snapshot.config }, encryption.key, encryption.salt),
+          sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt)
+        };
+        if (options.journal !== false) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, await encryptJsonWithKey(snapshot, encryption.key, encryption.salt));
+        writeStorageVerified(VAULT_STORAGE_KEY, payloads.vault);
+        writeStorageVerified(SESSIONS_STORAGE_KEY, payloads.sessions);
+        writeStorageVerified(CONFIG_STORAGE_KEY, payloads.config);
+        writeStorageVerified(SEQ_STORAGE_KEY, payloads.sequence);
+        removeStorageValue(PENDING_COMMIT_STORAGE_KEY);
+        storageReady = true;
+        if (storageBytes() > MAX_STORAGE_BYTES * 0.75) showStorageNotice('Browser storage is over 75% full. Export an encrypted backup and archive older history soon.');
+        return true;
       } catch (error) {
-        console.error('Vault save error:', error);
-        showStorageNotice('Unable to save the encrypted vault. Check browser storage permissions.');
+        console.error('Persistent state save error:', error);
+        showStorageNotice(`Secure state could not be saved: ${error.message || 'check browser storage permissions'}. Printing is blocked.`);
+        storageReady = false;
+        return false;
       }
     }
 
-    async function loadVaultFromStorage() {
-      memoryVault = {};
+    async function recoverPendingCommit() {
+      const raw = readStorageValue(PENDING_COMMIT_STORAGE_KEY);
+      if (!raw) return true;
       try {
-        const raw = localStorage.getItem(VAULT_STORAGE_KEY);
-        if (!raw) return;
-        if (raw.startsWith('ENC_V1:')) {
-          const parts = raw.split(':');
-          if (parts.length !== 4 || !window.crypto?.subtle) throw new Error('Encrypted vault cannot be opened in this context');
-          const key = await deriveAesKey(VAULT_KDF_MATERIAL, base64ToBytes(parts[1]));
-          const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToBytes(parts[2]) }, key, base64ToBytes(parts[3]));
-          memoryVault = JSON.parse(new TextDecoder().decode(plain)) || {};
-        } else if (raw.startsWith('OBF_V1:')) {
-          memoryVault = JSON.parse(deobfuscateJson(raw)) || {};
-        }
+        const snapshot = buildPersistentSnapshot(await decryptJson(raw));
+        memoryVault = snapshot.vault;
+        liveSessions = snapshot.sessions;
+        applyParkConfig(snapshot.config);
+        state.receiptSequence = snapshot.sequence;
+        return await persistStateBundle(snapshot, { journal: false });
+      } catch (error) {
+        console.error('Pending commit recovery error:', error);
+        showStorageNotice('An interrupted save was found but could not be recovered. Existing files were left untouched.');
+        return false;
+      }
+    }
+
+    async function saveVaultToStorage() { return persistStateBundle(); }
+    async function loadVaultFromStorage() {
+      if (!vaultReady) return false;
+      const raw = readStorageValue(VAULT_STORAGE_KEY);
+      if (!raw) { memoryVault = {}; return true; }
+      try {
+        const value = await decryptJson(raw);
+        const candidate = normalizeVault(value);
+        memoryVault = candidate;
+        legacyVaultLoaded = !(value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'sales-vault');
+        return true;
       } catch (error) {
         console.error('Vault load error:', error);
-        memoryVault = {};
-        showStorageNotice('The saved vault could not be opened. Existing files were left untouched.');
+        showStorageNotice('The saved vault could not be opened. Existing files were left untouched and printing is disabled.');
+        return false;
       }
     }
 
-    function verifyOwnerPassword(value) { return value === VAULT_KDF_MATERIAL; }
+    async function verifyOwnerPassword(value) {
+      if (!vaultReady || !value) return false;
+      if (value === vaultPassphrase) return true;
+      try {
+        const raw = readStorageValue(VAULT_STORAGE_KEY);
+        if (!raw || !raw.startsWith('ENC_V1:')) return false;
+        await decryptJson(raw, value);
+        return true;
+      } catch (error) { return false; }
+    }
+
+    function setVaultAccessForm(mode, message) {
+      vaultAccessMode = mode;
+      const title = mode === 'setup' || mode === 'legacy' ? 'Secure Vault Setup' : mode === 'rotate' ? 'Create New Owner Password' : 'Unlock Secure Vault';
+      const submit = mode === 'setup' || mode === 'legacy' ? 'Create Secure Vault' : mode === 'rotate' ? 'Migrate Secure Vault' : 'Unlock POS';
+      text('vaultAccessTitle', title);
+      text('vaultAccessMessage', message);
+      text('vaultAccessSubmit', submit);
+      $('vaultAccessConfirmWrap')?.classList.toggle('hidden', !['setup', 'legacy', 'rotate'].includes(mode));
+      $('vaultAccessConfirmInput')?.toggleAttribute('required', ['setup', 'legacy', 'rotate'].includes(mode));
+      const password = $('vaultAccessPasswordInput');
+      if (password) { password.value = ''; password.autocomplete = mode === 'unlock' ? 'current-password' : 'new-password'; password.placeholder = mode === 'unlock' ? 'Enter the existing owner password' : 'At least 8 characters'; }
+      if ($('vaultAccessConfirmInput')) $('vaultAccessConfirmInput').value = '';
+      $('vaultAccessError')?.classList.add('hidden');
+    }
+
+    function openVaultAccessDialog(mode, message) {
+      setVaultAccessForm(mode, message);
+      openDialog('vaultAccessModal');
+      window.setTimeout(() => $('vaultAccessPasswordInput')?.focus(), 80);
+    }
+
+    function showVaultAccessError(message) {
+      text('vaultAccessError', message);
+      $('vaultAccessError')?.classList.remove('hidden');
+    }
+
+    function setVaultPassphrase(value) {
+      vaultPassphrase = String(value || '');
+      derivedKeyCache.clear();
+    }
+
+    async function finishInitialization(options = {}) {
+      if (startupComplete || !vaultReady) return false;
+      if (!options.skipVaultLoad && !await recoverPendingCommit()) return false;
+      if (!options.skipVaultLoad && !await loadVaultFromStorage()) return false;
+      if (!await loadParkSettings()) return false;
+      if (!await loadSequenceNumber()) return false;
+      if (!await loadLiveSessions()) return false;
+      ensureNextReceiptSequence();
+      if (!await persistStateBundle()) return false;
+      startupComplete = true;
+      closeDialog('vaultAccessModal');
+      updateSchemeUI(); setPaymentMode(state.paymentMode); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); renderLiveSessions(); initDefaultReportDates();
+      window.setInterval(renderLiveSessions, 1000);
+      return true;
+    }
+
+    async function submitVaultAccess(event) {
+      event.preventDefault();
+      const password = String($('vaultAccessPasswordInput')?.value || '');
+      const confirmation = String($('vaultAccessConfirmInput')?.value || '');
+      if (password.length < MIN_OWNER_PASSWORD_LENGTH) return showVaultAccessError(`Use at least ${MIN_OWNER_PASSWORD_LENGTH} characters for the owner password.`);
+      if (['setup', 'legacy', 'rotate'].includes(vaultAccessMode) && password !== confirmation) return showVaultAccessError('The two password entries do not match.');
+      if (vaultAccessMode === 'rotate' && password === vaultPassphrase) return showVaultAccessError('Choose a new password; the legacy password is being retired.');
+
+      try {
+        if (vaultAccessMode === 'setup') {
+          setVaultPassphrase(password); vaultReady = true; memoryVault = {}; liveSessions = []; state.receiptSequence = 1001;
+          if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Secure storage could not be initialized. Check browser storage permissions and reload.');
+          showToast('Secure vault created. Keep the owner password private.');
+          return;
+        }
+        const raw = readStorageValue(VAULT_STORAGE_KEY);
+        if (!raw) return showVaultAccessError('No saved vault was found. Reload to start secure setup.');
+        if (vaultAccessMode === 'legacy') {
+          const legacy = await decryptJson(raw, password);
+          memoryVault = normalizeVault(legacy); liveSessions = []; state.receiptSequence = 1001; setVaultPassphrase(password); vaultReady = true;
+          if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Legacy data could not be migrated into encrypted storage.');
+          showToast('Legacy data migrated into the secure vault.');
+          return;
+        }
+        if (vaultAccessMode === 'unlock') {
+          const decoded = await decryptJson(raw, password);
+          memoryVault = normalizeVault(decoded); setVaultPassphrase(password); vaultReady = true;
+          const currentFormat = decoded && decoded.schemaVersion === STORAGE_SCHEMA_VERSION && decoded.kind === 'sales-vault';
+          if (!currentFormat) {
+            setVaultAccessForm('rotate', 'This vault was created by an older release. Enter a new owner password to migrate it and remove the old embedded-key compatibility risk.');
+            return;
+          }
+          if (!await finishInitialization()) return showVaultAccessError('Secure storage could not be opened completely. Existing files were left untouched.');
+          return;
+        }
+        if (vaultAccessMode === 'rotate') {
+          setVaultPassphrase(password); vaultReady = true; legacyVaultLoaded = false;
+          if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Migration could not be completed. Keep this window open and retry after checking storage permissions.');
+          showToast('Secure vault migrated to the new owner password.');
+        }
+      } catch (error) {
+        console.error('Vault access error:', error);
+        if (vaultAccessMode === 'unlock') showVaultAccessError('Incorrect password or unreadable vault. Existing files were left untouched.');
+        else showVaultAccessError(error.message || 'Secure vault setup failed.');
+        vaultReady = false;
+      }
+    }
 
     // ---------------------------------------------------------------------
-    // ISO/IEC 18004 QR Code generator: Byte mode, ECC L, mask 0, v1-v10.
+    // ISO/IEC 18004 QR Code generator: Byte mode, ECC L, masks 0-7, v1-v10.
     // The block table and format/version placement follow the QR standard.
     // ---------------------------------------------------------------------
     const QR_VERSIONS_L = [
@@ -1704,7 +2005,7 @@
       return data | qrBchRemainder(data, 0x1f25);
     }
 
-    function generateQRMatrix(value) {
+    function generateQRMatrixWithMask(value, mask = 0) {
       const utf8Bytes = Array.from(new TextEncoder().encode(String(value)));
       let version = 1;
       for (; version <= 10; version++) {
@@ -1823,15 +2124,24 @@
               ? ((finalCodewords[bitIndex >>> 3] >>> (7 - (bitIndex & 7))) & 1)
               : 0;
             bitIndex++;
-            // Mask pattern 0: (row + column) mod 2 == 0.
-            if ((row + col) % 2 === 0) bit ^= 1;
+            const masked = [
+              (row + col) % 2 === 0,
+              row % 2 === 0,
+              col % 3 === 0,
+              (row + col) % 3 === 0,
+              (Math.floor(row / 2) + Math.floor(col / 3)) % 2 === 0,
+              (row * col) % 2 + (row * col) % 3 === 0,
+              ((row * col) % 2 + (row * col) % 3) % 2 === 0,
+              ((row + col) % 2 + (row * col) % 3) % 2 === 0
+            ][mask];
+            if (masked) bit ^= 1;
             matrix[row][col] = bit;
           }
         }
         upward = !upward;
       }
 
-      const formatBits = qrFormatBits(0);
+      const formatBits = qrFormatBits(mask);
       for (let i = 0; i < 15; i++) {
         const bit = ((formatBits >>> i) & 1) !== 0;
         if (i < 6) setFunction(i, 8, bit);
@@ -1842,6 +2152,45 @@
         else setFunction(8, 15 - i - 1, bit);
       }
       return matrix;
+    }
+
+    function qrPenaltyScore(matrix) {
+      const size = matrix.length;
+      let score = 0;
+      const scoreLine = (line) => {
+        let runColor = line[0]; let runLength = 1;
+        for (let i = 1; i < line.length; i++) {
+          if (line[i] === runColor) runLength++;
+          else { if (runLength >= 5) score += 3 + (runLength - 5); runColor = line[i]; runLength = 1; }
+        }
+        if (runLength >= 5) score += 3 + (runLength - 5);
+      };
+      for (let row = 0; row < size; row++) scoreLine(matrix[row]);
+      for (let col = 0; col < size; col++) scoreLine(matrix.map((row) => row[col]));
+      for (let row = 0; row < size - 1; row++) for (let col = 0; col < size - 1; col++) {
+        const value = matrix[row][col];
+        if (matrix[row + 1][col] === value && matrix[row][col + 1] === value && matrix[row + 1][col + 1] === value) score += 3;
+      }
+      const finderLike = [1, 0, 1, 1, 1, 0, 1];
+      for (let row = 0; row < size; row++) for (let col = 0; col <= size - 7; col++) {
+        if (finderLike.every((bit, index) => matrix[row][col + index] === bit)) score += 40;
+      }
+      for (let col = 0; col < size; col++) for (let row = 0; row <= size - 7; row++) {
+        if (finderLike.every((bit, index) => matrix[row + index][col] === bit)) score += 40;
+      }
+      const dark = matrix.reduce((total, row) => total + row.reduce((sum, bit) => sum + bit, 0), 0);
+      score += Math.floor(Math.abs((dark * 100 / (size * size)) - 50) / 5) * 10;
+      return score;
+    }
+
+    function generateQRMatrix(value) {
+      let bestMatrix = null; let bestScore = Number.POSITIVE_INFINITY;
+      for (let mask = 0; mask < 8; mask++) {
+        const candidate = generateQRMatrixWithMask(value, mask);
+        const score = qrPenaltyScore(candidate);
+        if (score < bestScore) { bestScore = score; bestMatrix = candidate; }
+      }
+      return bestMatrix;
     }
 
     function createQrSvgElement(value, pxSize = 136) {
@@ -1857,17 +2206,20 @@
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${pixelSize}" height="${pixelSize}" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="UPI payment QR"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
     }
 
-    function getResolvedUpiVpa() {
-      const raw = String(state.qrConfig.upiId || '').trim();
+    function resolveUpiVpa(rawValue, suffix = '@ybl') {
+      const raw = String(rawValue || '').trim();
       if (!raw) return '';
-      return raw.includes('@') ? raw : `${raw}${state.qrConfig.upiSuffix || '@ybl'}`;
+      const candidate = /^\d{10}$/.test(raw) ? `${raw}${suffix || '@ybl'}` : raw;
+      return /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}@[A-Za-z0-9.-]{2,63}$/.test(candidate) ? candidate : '';
     }
+
+    function getResolvedUpiVpa() { return resolveUpiVpa(state.qrConfig.upiId, state.qrConfig.upiSuffix); }
 
     function buildQrMarkup(total, pxSize = 132) {
       if (state.qrConfig.sourceType === 'image' && /^data:image\//.test(state.qrConfig.uploadedImageDataUrl || '')) {
         return {
           html: `<img src="${escapeHtml(state.qrConfig.uploadedImageDataUrl)}" alt="Payment QR" style="width:${Math.max(32, Number(pxSize) || 132)}px;height:${Math.max(32, Number(pxSize) || 132)}px;object-fit:contain;image-rendering:pixelated;">`,
-          caption: $('receiptShopName')?.textContent || 'FUNZUNO'
+          caption: `Static merchant QR • verify amount manually${$('receiptShopName')?.textContent ? ` • ${$('receiptShopName').textContent}` : ''}`
         };
       }
       const vpa = getResolvedUpiVpa();
@@ -1928,6 +2280,8 @@
       });
       $('qrConfigUpiBox')?.classList.toggle('hidden', state.qrConfig.sourceType !== 'upi');
       $('qrConfigImageBox')?.classList.toggle('hidden', state.qrConfig.sourceType !== 'image');
+      const amountToggle = $('configUpiIncludeAmount');
+      if (amountToggle) { amountToggle.disabled = state.qrConfig.sourceType !== 'upi'; if (state.qrConfig.sourceType === 'image') amountToggle.checked = false; }
     }
 
     // ---------------------------------------------------------------------
@@ -1999,11 +2353,20 @@
     }
 
     function setPaymentMode(mode) {
-      state.paymentMode = mode === 'UPI / QR' ? 'UPI / QR' : 'CASH';
+      const nextMode = mode === 'UPI / QR' ? 'UPI / QR' : 'CASH';
+      if (nextMode !== state.paymentMode) {
+        state.paymentMode = nextMode;
+        state.paymentReference = '';
+        state.cashTendered = 0;
+        if ($('paymentReferenceInput')) $('paymentReferenceInput').value = '';
+        if ($('cashTenderedInput')) $('cashTenderedInput').value = '';
+        if (nextMode === 'CASH') state.printQrOnReceipt = false;
+      }
       document.querySelectorAll('[data-action="pay-mode"]').forEach((button) => {
         button.setAttribute('aria-pressed', String(button.dataset.mode === state.paymentMode));
       });
       $('cashCalculatorSection')?.classList.toggle('hidden', state.paymentMode !== 'CASH');
+      $('upiReferenceSection')?.classList.toggle('hidden', state.paymentMode !== 'UPI / QR');
       if (state.paymentMode === 'UPI / QR' && !state.printQrOnReceipt) {
         state.printQrOnReceipt = true;
         updateQrToggleBtnUI();
@@ -2049,24 +2412,25 @@
     }
 
     function calculateChange() {
-      const total = computeTotals().grandTotal;
+      const totalPaise = computeTotals().grandTotalPaise;
       const input = $('cashTenderedInput');
-      const tendered = Math.max(0, Number(input?.value) || 0);
+      const tenderedPaise = toPaise(input?.value);
+      const tendered = fromPaise(tenderedPaise);
       state.cashTendered = tendered;
-      const change = tendered - total;
+      const changePaise = tenderedPaise - totalPaise;
       const display = $('changeReturnDisplay');
       const hint = $('changeStatusHint');
       const tenderedRow = $('receiptTenderedRow');
       const changeRow = $('receiptChangeRow');
-      if (state.paymentMode === 'CASH' && tendered > 0) {
+      if (state.paymentMode === 'CASH' && tenderedPaise > 0) {
         tenderedRow?.classList.remove('hidden');
         changeRow?.classList.remove('hidden');
-        text('receiptCashTendered', formatMoney(tendered));
-        text('receiptChangeDue', change >= 0 ? formatMoney(change) : `SHORT ${formatMoney(Math.abs(change))}`);
-        if (display) display.textContent = change >= 0 ? formatMoney(change) : `-${formatMoney(Math.abs(change))}`;
-        if (hint) hint.textContent = change >= 0 ? `Return ${formatMoney(change)} to customer` : `Short by ${formatMoney(Math.abs(change))}`;
-        display?.classList.toggle('is-ok', change >= 0);
-        display?.classList.toggle('is-bad', change < 0);
+        text('receiptCashTendered', formatMoney(tenderedPaise, true));
+        text('receiptChangeDue', changePaise >= 0 ? formatMoney(changePaise, true) : `SHORT ${formatMoney(Math.abs(changePaise), true)}`);
+        if (display) display.textContent = changePaise >= 0 ? formatMoney(changePaise, true) : `-${formatMoney(Math.abs(changePaise), true)}`;
+        if (hint) hint.textContent = changePaise >= 0 ? `Return ${formatMoney(changePaise, true)} to customer` : `Short by ${formatMoney(Math.abs(changePaise), true)}`;
+        display?.classList.toggle('is-ok', changePaise >= 0);
+        display?.classList.toggle('is-bad', changePaise < 0);
       } else {
         tenderedRow?.classList.add('hidden');
         changeRow?.classList.add('hidden');
@@ -2138,6 +2502,8 @@
       text('grandTotalBanner', formatMoney(totals.grandTotalPaise, true));
       text('summaryBillAmount', formatMoney(totals.grandTotalPaise, true));
       text('receiptPaymentMode', state.paymentMode);
+      $('receiptReferenceRow')?.classList.toggle('hidden', state.paymentMode !== 'UPI / QR' || !state.paymentReference);
+      text('receiptPaymentReference', state.paymentReference || '--');
 
       const qrSection = $('receiptQrSection');
       if (state.printQrOnReceipt) {
@@ -2186,31 +2552,48 @@
       text('receiptDate', date); text('headerDateDisplay', dateOnly); text('receiptNumber', `#${receiptNo}`); generateBarcodeSVG(`${receiptNo}-${now.getFullYear()}`);
     }
 
-    function saveSequenceNumber() {
-      try { localStorage.setItem(SEQ_STORAGE_KEY, JSON.stringify({ dateKey: getLocalDateKey(), seq: state.receiptSequence })); } catch (e) { showStorageNotice('Receipt sequence could not be saved.'); }
+    async function saveSequenceNumber(nextValue = state.receiptSequence) {
+      return persistStateBundle({ sequence: nextValue });
     }
 
-    function loadSequenceNumber() {
+    async function loadSequenceNumber() {
       state.receiptSequence = 1001;
+      const raw = readStorageValue(SEQ_STORAGE_KEY);
+      if (!raw) return true;
       try {
-        const parsed = JSON.parse(localStorage.getItem(SEQ_STORAGE_KEY) || 'null');
-        if (parsed?.dateKey === getLocalDateKey() && Number.isSafeInteger(Number(parsed.seq)) && Number(parsed.seq) > 0) state.receiptSequence = Number(parsed.seq);
-      } catch (e) { /* use default */ }
+        const parsed = await decryptJson(raw);
+        const sequence = parsed?.kind === 'sequence' ? parsed : parsed;
+        if ((!sequence.dateKey || sequence.dateKey === getLocalDateKey()) && Number.isSafeInteger(Number(sequence.seq)) && Number(sequence.seq) > 0) state.receiptSequence = Number(sequence.seq);
+        return true;
+      } catch (error) {
+        showStorageNotice('The receipt sequence could not be opened. Existing files were left untouched and printing is disabled.');
+        return false;
+      }
+    }
+
+    function ensureNextReceiptSequence() {
+      const used = new Set((memoryVault[getLocalDateKey()] || []).map((record) => String(record.receiptNo || '')));
+      while (used.has(`FZ-${state.receiptSequence}`)) state.receiptSequence += 1;
     }
 
     // ---------------------------------------------------------------------
     // Encrypted sales records and live 62-minute sessions
     // ---------------------------------------------------------------------
-    function saveLiveSessions() {
-      try { localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(liveSessions)); } catch (e) { showStorageNotice('Active session timers could not be saved.'); }
-    }
+    async function saveLiveSessions() { return persistStateBundle(); }
 
-    function loadLiveSessions() {
+    async function loadLiveSessions() {
+      const raw = readStorageValue(SESSIONS_STORAGE_KEY);
+      if (!raw) { liveSessions = []; return true; }
       try {
-        const parsed = JSON.parse(localStorage.getItem(SESSIONS_STORAGE_KEY) || '[]');
+        const parsed = await decryptJson(raw);
+        const sessions = normalizeSessions(parsed);
         const today = getLocalDateKey();
-        liveSessions = Array.isArray(parsed) ? parsed.filter((session) => session.dateKey === today || session.status === 'active') : [];
-      } catch (e) { liveSessions = []; }
+        liveSessions = sessions.filter((session) => session.dateKey === today || session.status === 'active');
+        return true;
+      } catch (error) {
+        showStorageNotice('Active sessions could not be opened. Existing files were left untouched and printing is disabled.');
+        return false;
+      }
     }
 
     function currentCustomer() {
@@ -2229,13 +2612,25 @@
       return valid;
     }
 
-    async function recordCurrentBillToVaultAndTimer() {
+    function billFingerprint() {
+      return JSON.stringify({
+        quantities: state.quantities,
+        customItems: state.customItems,
+        discountPercent: state.discountPercent,
+        paymentMode: state.paymentMode,
+        cashTenderedPaise: toPaise(state.cashTendered),
+        paymentReference: String(state.paymentReference || '').trim(),
+        customer: currentCustomer()
+      });
+    }
+
+    function recordCurrentBillToVaultAndTimer(receiptNo) {
       const now = new Date();
       const dateKey = getLocalDateKey(now);
       const customer = currentCustomer();
       const totals = computeTotals();
-      const receiptNo = `FZ-${state.receiptSequence}`;
-      const name = customer.name || `Guest #${state.receiptSequence}`;
+      const sequenceText = String(receiptNo).match(/FZ-(\d+)/)?.[1] || String(state.receiptSequence);
+      const name = customer.name || `Guest #${sequenceText}`;
       const quantities = { ...state.quantities };
       const customTotal = state.customItems.reduce((sum, item) => sum + (Number(item.qty) || 0) * fromPaise(item.pricePaise ?? toPaise(item.price)), 0);
       const summary = [];
@@ -2253,13 +2648,16 @@
         ext15Qty: quantities.ext15, ext30Qty: quantities.ext30,
         extrasRev: quantities.ext15 * state.prices.ext15 + quantities.ext30 * state.prices.ext30 + customTotal,
         itemsSummary: summary.join(', '), subtotal: totals.subtotal, discountPercent: state.discountPercent,
-        discountAmount: totals.discountAmount, grandTotal: totals.grandTotal, paymentMode: state.paymentMode
+        discountAmount: totals.discountAmount, grandTotal: totals.grandTotal, grandTotalPaise: totals.grandTotalPaise,
+        paymentMode: state.paymentMode, cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : 0,
+        changePaise: state.paymentMode === 'CASH' ? Math.max(0, toPaise(state.cashTendered) - totals.grandTotalPaise) : 0,
+        paymentReference: state.paymentMode === 'UPI / QR' ? String(state.paymentReference || '').trim() : '',
+        recordId: `${dateKey}:${receiptNo}:${now.getTime()}`
       };
       if (!Array.isArray(memoryVault[dateKey])) memoryVault[dateKey] = [];
       const existingIndex = memoryVault[dateKey].findIndex((item) => item.receiptNo === receiptNo);
-      if (existingIndex >= 0) memoryVault[dateKey][existingIndex] = record;
-      else memoryVault[dateKey].push(record);
-      await saveVaultToStorage();
+      if (existingIndex >= 0) throw new Error(`Receipt number ${receiptNo} is already recorded`);
+      memoryVault[dateKey].push(record);
 
       const totalJumpers = quantities.trampoline + quantities.softplay;
       const totalMinutes = totalJumpers > 0 ? 62 + quantities.ext15 * 15 + quantities.ext30 * 30 : 0;
@@ -2281,35 +2679,46 @@
           });
         }
         state.expiredAlertDismissed = false;
-        saveLiveSessions(); renderLiveSessions();
+        renderLiveSessions();
       }
+      return record;
     }
 
-    function startManualSession() {
+    async function startManualSession() {
+      if (!startupComplete || !storageReady) return showToast('Secure storage is not ready. Timer was not started.', 'warning');
       const now = Date.now();
       const customer = currentCustomer();
       const name = customer.name || `Walk-in #${liveSessions.length + 1}`;
+      const previous = liveSessions.map((session) => ({ ...session }));
       liveSessions.unshift({
         id: `sess_${now}_${Math.random().toString(36).slice(2, 8)}`,
-        receiptNo: `FZ-${state.receiptSequence}`, dateKey: getLocalDateKey(),
+        receiptNo: `MANUAL-${now}`, dateKey: getLocalDateKey(),
         customerName: name, customerPhone: customer.phone, summaryText: 'Manual 62m Session', jumpersCount: 1,
         startTime: now, endTime: now + 62 * 60000, durationMins: 62, status: 'active', alerted: false
       });
       state.expiredAlertDismissed = false;
-      saveLiveSessions(); renderLiveSessions(); showToast(`Started 62-min timer for ${name}`);
+      if (!await persistStateBundle()) { liveSessions = previous; renderLiveSessions(); return; }
+      renderLiveSessions(); showToast(`Started 62-min timer for ${name}`);
     }
 
-    async function extendActiveSession(sessionId, addMins, addPrice) {
+    async function extendActiveSession(sessionId, addMins) {
       const session = liveSessions.find((item) => item.id === sessionId && item.status === 'active');
       if (!session) return;
+      if (!startupComplete || !storageReady) return showToast('Secure storage is not ready. Extension was not recorded.', 'warning');
       const minutes = Number(addMins) === 30 ? 30 : 15;
-      const price = minutes === 30 ? 200 : 100;
+      const pricePaise = minutes === 30 ? toPaise(state.prices.ext30) : toPaise(state.prices.ext15);
+      const price = fromPaise(pricePaise);
+      const paymentMode = state.paymentMode;
+      const paymentReference = String(state.paymentReference || '').trim();
+      if (paymentMode === 'UPI / QR' && !paymentReference) return showToast('Enter the confirmed UPI reference before recording this extension.', 'warning');
+      const previousSessions = liveSessions.map((item) => ({ ...item }));
+      const previousVault = normalizeVault(memoryVault);
       session.endTime = Math.max(Date.now(), session.endTime) + minutes * 60000;
       session.durationMins = (Number(session.durationMins) || 62) + minutes;
       session.alerted = false;
       session.summaryText = `${session.summaryText || ''} +${minutes}m`.trim();
       state.expiredAlertDismissed = false;
-      saveLiveSessions(); renderLiveSessions();
+      renderLiveSessions();
 
       const dateKey = getLocalDateKey();
       if (!Array.isArray(memoryVault[dateKey])) memoryVault[dateKey] = [];
@@ -2325,19 +2734,23 @@
         trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0,
         ext15Qty: minutes === 15 ? 1 : 0, ext30Qty: minutes === 30 ? 1 : 0,
         extrasRev: price, itemsSummary: `+${minutes} Mins Extension (${session.customerName})`,
-        subtotal: price, discountPercent: 0, discountAmount: 0, grandTotal: price, paymentMode: 'CASH'
+        subtotal: price, discountPercent: 0, discountAmount: 0, grandTotal: price, grandTotalPaise: pricePaise,
+        paymentMode, cashTenderedPaise: paymentMode === 'CASH' ? pricePaise : 0, changePaise: 0, paymentReference,
+        recordId: `${dateKey}:${extensionNo}:${now.getTime()}`
       });
-      await saveVaultToStorage();
-      showToast(`Extended ${session.customerName} by +${minutes}m (+₹${price} logged)`, 'success', 'Print Slip', () => printQuickExtensionSlip(session, minutes, price));
+      if (!await persistStateBundle()) {
+        liveSessions = previousSessions; memoryVault = previousVault; renderLiveSessions(); return;
+      }
+      showToast(`Extended ${session.customerName} by +${minutes}m (+₹${price} logged)`, 'success', 'Print Slip', () => printQuickExtensionSlip(session, minutes, price, extensionNo, paymentMode, paymentReference));
     }
 
     function snapshotBillState() {
       return {
         quantities: { ...state.quantities }, customItems: state.customItems.map((item) => ({ ...item })),
         discountPercent: state.discountPercent, paymentMode: state.paymentMode, printQrOnReceipt: state.printQrOnReceipt,
-        cashTendered: state.cashTendered, receiptOverride: state.receiptOverride,
+        cashTendered: state.cashTendered, paymentReference: state.paymentReference, receiptOverride: state.receiptOverride,
         name: $('customerNameInput')?.value || '', phone: $('customerPhoneInput')?.value || '',
-        cash: $('cashTenderedInput')?.value || '', customName: $('customItemName')?.value || '', customPrice: $('customItemPrice')?.value || '', discount: $('customDiscountInput')?.value || ''
+        cash: $('cashTenderedInput')?.value || '', paymentRef: $('paymentReferenceInput')?.value || '', customName: $('customItemName')?.value || '', customPrice: $('customItemPrice')?.value || '', discount: $('customDiscountInput')?.value || ''
       };
     }
 
@@ -2345,10 +2758,11 @@
       Object.assign(state.quantities, snapshot.quantities);
       state.customItems = snapshot.customItems;
       state.discountPercent = snapshot.discountPercent; state.paymentMode = snapshot.paymentMode;
-      state.printQrOnReceipt = snapshot.printQrOnReceipt; state.cashTendered = snapshot.cashTendered; state.receiptOverride = snapshot.receiptOverride;
+      state.printQrOnReceipt = snapshot.printQrOnReceipt; state.cashTendered = snapshot.cashTendered; state.paymentReference = snapshot.paymentReference || ''; state.receiptOverride = snapshot.receiptOverride;
       if ($('customerNameInput')) $('customerNameInput').value = snapshot.name;
       if ($('customerPhoneInput')) $('customerPhoneInput').value = snapshot.phone;
       if ($('cashTenderedInput')) $('cashTenderedInput').value = snapshot.cash;
+      if ($('paymentReferenceInput')) $('paymentReferenceInput').value = snapshot.paymentRef || '';
       if ($('customItemName')) $('customItemName').value = snapshot.customName;
       if ($('customItemPrice')) $('customItemPrice').value = snapshot.customPrice;
       if ($('customDiscountInput')) $('customDiscountInput').value = snapshot.discount;
@@ -2356,28 +2770,34 @@
       updateDiscountButtonsUI(); updateQrToggleBtnUI(); setPaymentMode(state.paymentMode); renderReceipt(); refreshTimestamp();
     }
 
-    function printQuickExtensionSlip(session, minutes, price) {
+    async function printQuickExtensionSlip(session, minutes, price, extensionNo, paymentMode, paymentReference) {
       const snapshot = snapshotBillState();
       state.quantities = { trampoline: 0, softplay: 0, ext15: minutes === 15 ? 1 : 0, ext30: minutes === 30 ? 1 : 0 };
-      state.customItems = []; state.discountPercent = 0; state.paymentMode = 'CASH'; state.printQrOnReceipt = false;
-      state.cashTendered = price; state.receiptOverride = `${session.receiptNo}-EXT`;
+      state.customItems = []; state.discountPercent = 0; state.paymentMode = paymentMode; state.printQrOnReceipt = paymentMode === 'UPI / QR' && Boolean(buildQrMarkup(price));
+      state.cashTendered = paymentMode === 'CASH' ? price : 0; state.paymentReference = paymentReference || ''; state.receiptOverride = extensionNo;
       if ($('customerNameInput')) $('customerNameInput').value = session.customerName || '';
       if ($('customerPhoneInput')) $('customerPhoneInput').value = session.customerPhone || '';
-      if ($('cashTenderedInput')) $('cashTenderedInput').value = price;
+      if ($('cashTenderedInput')) $('cashTenderedInput').value = paymentMode === 'CASH' ? price : '';
+      if ($('paymentReferenceInput')) $('paymentReferenceInput').value = paymentReference || '';
       renderReceipt(); refreshTimestamp();
-      printWithCleanup(() => restoreBillState(snapshot), 1800);
+      await printWithCleanup(() => restoreBillState(snapshot));
     }
 
-    function markSessionExited(sessionId) {
+    async function markSessionExited(sessionId) {
       const session = liveSessions.find((item) => item.id === sessionId);
       if (!session) return;
-      session.status = 'exited'; session.exitedAt = Date.now(); saveLiveSessions(); renderLiveSessions(); showToast(`${session.customerName} marked as Exited`);
+      const previous = session.status; const previousExitedAt = session.exitedAt;
+      session.status = 'exited'; session.exitedAt = Date.now();
+      if (!await persistStateBundle()) { session.status = previous; session.exitedAt = previousExitedAt; renderLiveSessions(); return; }
+      renderLiveSessions(); showToast(`${session.customerName} marked as Exited`);
     }
 
-    function acknowledgeAllExpired() {
+    async function acknowledgeAllExpired() {
+      const previous = liveSessions.map((session) => ({ ...session }));
       liveSessions.forEach((session) => { if (session.status === 'active' && session.endTime <= Date.now()) session.alerted = true; });
       state.expiredAlertDismissed = true;
-      $('expiredAlertBanner')?.classList.add('hidden'); saveLiveSessions();
+      $('expiredAlertBanner')?.classList.add('hidden');
+      if (!await persistStateBundle()) { liveSessions = previous; renderLiveSessions(); }
     }
 
     async function playAlertChime() {
@@ -2438,53 +2858,85 @@
       if (expiredNames.length && !state.expiredAlertDismissed) {
         text('expiredAlertText', `TIME EXPIRED: ${expiredNames.join(', ')}`); banner?.classList.remove('hidden');
       } else if (!expiredNames.length || state.expiredAlertDismissed) banner?.classList.add('hidden');
-      if (shouldDing) { state.expiredAlertDismissed = false; saveLiveSessions(); playAlertChime(); }
+      if (shouldDing) { state.expiredAlertDismissed = false; void persistStateBundle(); playAlertChime(); }
     }
 
     // ---------------------------------------------------------------------
     // Print lifecycle and bill reset
     // ---------------------------------------------------------------------
-    function printWithCleanup(cleanup, fallbackMs = 1800) {
-      let finished = false;
-      let timer = null;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        if (timer) clearTimeout(timer);
-        window.removeEventListener('afterprint', finish);
-        try { cleanup(); } catch (error) { console.error('Print cleanup error:', error); }
-      };
-      window.addEventListener('afterprint', finish, { once: true });
-      timer = window.setTimeout(finish, fallbackMs);
-      try { window.print(); } catch (error) { finish(); showToast('Printing is unavailable in this browser.', 'warning'); }
+    function printWithCleanup(cleanup, fallbackMs = 30000) {
+      if (printInProgress) return Promise.resolve('busy');
+      printInProgress = true;
+      return new Promise((resolve) => {
+        let finished = false;
+        let timer = null;
+        const finish = (reason = 'afterprint') => {
+          if (finished) return;
+          finished = true;
+          if (timer) clearTimeout(timer);
+          window.removeEventListener('afterprint', onAfterPrint);
+          printInProgress = false;
+          try { cleanup(reason); } catch (error) { console.error('Print cleanup error:', error); }
+          resolve(reason);
+        };
+        const onAfterPrint = () => finish('afterprint');
+        window.addEventListener('afterprint', onAfterPrint, { once: true });
+        timer = window.setTimeout(() => finish('timeout'), fallbackMs);
+        try { window.print(); } catch (error) { finish('error'); showToast('Printing is unavailable in this browser.', 'warning'); }
+      });
     }
 
     async function triggerPrint(andReset) {
+      if (!startupComplete || !storageReady) return showToast('Secure storage is not ready. Receipt printing is blocked.', 'warning');
+      if (printInProgress) return showToast('A print operation is already in progress.', 'warning');
       const totals = computeTotals();
       const hasItems = Object.values(state.quantities).some((quantity) => quantity > 0) || state.customItems.length > 0;
       if (!hasItems || totals.grandTotal <= 0) return showToast('Please add at least 1 ticket or item to print receipt!', 'warning');
       if (!validateCustomerPhone()) return;
+      if (state.paymentMode === 'CASH' && toPaise(state.cashTendered) < totals.grandTotalPaise) return showToast(`Cash received must be at least ${formatMoney(totals.grandTotalPaise, true)} before printing.`, 'warning');
+      if (state.paymentMode === 'UPI / QR' && !String(state.paymentReference || '').trim()) return showToast('Enter the confirmed UPI reference / UTR before printing.', 'warning');
+      if (state.paymentMode === 'UPI / QR' && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first.', 'warning');
+      const fingerprint = billFingerprint();
+      if (state.committedReceiptNo && state.committedBillFingerprint !== fingerprint) return showToast('This bill was already logged. Reset it before making a new sale.', 'warning');
       refreshTimestamp();
       text('commitStatus', 'Saving encrypted receipt…'); $('commitStatus')?.classList.remove('hidden');
-      await recordCurrentBillToVaultAndTimer();
-      text('commitStatus', 'Receipt safely logged offline');
-      if (andReset) {
-        printWithCleanup(() => {
-          state.receiptSequence += 1; saveSequenceNumber(); resetAll(false); showToast('Timer started (62m) & ready for next customer!');
-        });
-      } else {
-        printWithCleanup(() => { text('commitStatus', ''); $('commitStatus')?.classList.add('hidden'); });
-        showToast('Receipt logged & 62-min session timer started!');
+      if (!state.committedReceiptNo) {
+        const previousVault = normalizeVault(memoryVault);
+        const previousSessions = liveSessions.map((session) => ({ ...session }));
+        const previousSequence = state.receiptSequence;
+        try {
+          ensureNextReceiptSequence();
+          const receiptNo = `FZ-${state.receiptSequence}`;
+          state.receiptSequence += 1;
+          recordCurrentBillToVaultAndTimer(receiptNo);
+          if (!await persistStateBundle()) throw new Error('Receipt could not be durably saved');
+          state.committedReceiptNo = receiptNo;
+          state.committedBillFingerprint = fingerprint;
+          state.receiptOverride = receiptNo;
+        } catch (error) {
+          memoryVault = previousVault; liveSessions = previousSessions; state.receiptSequence = previousSequence; renderLiveSessions();
+          text('commitStatus', ''); $('commitStatus')?.classList.add('hidden');
+          return showToast(error.message || 'Receipt was not saved; nothing was printed.', 'warning');
+        }
       }
+      refreshTimestamp();
+      text('commitStatus', 'Receipt safely logged offline');
+      const result = await printWithCleanup((reason) => {
+        text('commitStatus', ''); $('commitStatus')?.classList.add('hidden');
+        if (andReset && reason === 'afterprint') { resetAll(false); showToast('Timer started (62m) & ready for next customer!'); }
+      });
+      if (result === 'timeout') showToast('Receipt was saved, but the browser did not confirm printing. The bill remains on screen for retry.', 'warning');
+      else if (result === 'afterprint' && !andReset) showToast('Receipt logged & 62-min session timer started!');
     }
 
     function resetAll(promptConfirm) {
       state.quantities = { trampoline: 0, softplay: 0, ext15: 0, ext30: 0 };
-      state.customItems = []; state.discountPercent = 0; state.cashTendered = 0; state.receiptOverride = '';
-      ['customerNameInput', 'customerPhoneInput', 'cashTenderedInput', 'customItemName', 'customItemPrice', 'customDiscountInput'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      state.customItems = []; state.discountPercent = 0; state.paymentMode = 'CASH'; state.printQrOnReceipt = false; state.cashTendered = 0; state.paymentReference = ''; state.receiptOverride = '';
+      state.committedReceiptNo = ''; state.committedBillFingerprint = '';
+      ['customerNameInput', 'customerPhoneInput', 'cashTenderedInput', 'paymentReferenceInput', 'customItemName', 'customItemPrice', 'customDiscountInput'].forEach((id) => { if ($(id)) $(id).value = ''; });
       Object.keys(state.quantities).forEach((key) => text(`qty-${key}`, '0'));
       $('phoneError')?.classList.add('hidden'); $('customerPhoneInput')?.removeAttribute('aria-invalid');
-      updateDiscountButtonsUI(); renderReceipt(); refreshTimestamp();
+      setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); renderReceipt(); refreshTimestamp();
       if (promptConfirm) showToast('Cleared & reset for new customer');
     }
 
@@ -2501,10 +2953,10 @@
     async function submitTrackerPassword(event) {
       event.preventDefault();
       const input = $('trackerPasswordInput');
-      if (!verifyOwnerPassword(input?.value || '')) {
+      if (!await verifyOwnerPassword(input?.value || '')) {
         $('authErrorMsg')?.classList.remove('hidden'); input?.select(); return;
       }
-      closeDialog('authModal'); await loadVaultFromStorage(); initDefaultReportDates(); setReportPeriod('today'); openDialog('trackerModal');
+      closeDialog('authModal'); initDefaultReportDates(); setReportPeriod('today'); openDialog('trackerModal');
     }
 
     function initDefaultReportDates() {
@@ -2544,10 +2996,10 @@
     }
 
     function computeReportAggregates(records) {
-      const aggregate = { totalReceipts: records.length, totalCustomers: 0, trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0, extrasRev: 0, discountTotal: 0, netRevenue: 0, cashRevenue: 0, upiRevenue: 0 };
+      const aggregate = { totalReceipts: records.length, totalAdmissions: 0, trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0, extrasRev: 0, discountTotal: 0, netRevenue: 0, cashRevenue: 0, upiRevenue: 0 };
       records.forEach((record) => {
         const trampoline = Number(record.trampolineQty) || 0; const softplay = Number(record.softplayQty) || 0; const net = Number(record.grandTotal) || 0;
-        aggregate.totalCustomers += trampoline + softplay; aggregate.trampolineQty += trampoline; aggregate.trampolineRev += Number(record.trampolineRev) || 0;
+        aggregate.totalAdmissions += trampoline + softplay; aggregate.trampolineQty += trampoline; aggregate.trampolineRev += Number(record.trampolineRev) || 0;
         aggregate.softplayQty += softplay; aggregate.softplayRev += Number(record.softplayRev) || 0; aggregate.extrasRev += Number(record.extrasRev) || 0;
         aggregate.discountTotal += Number(record.discountAmount) || 0; aggregate.netRevenue += net;
         if (String(record.paymentMode || '').includes('UPI')) aggregate.upiRevenue += net; else aggregate.cashRevenue += net;
@@ -2558,7 +3010,7 @@
     function renderTrackerDashboard() {
       const { label, records, matchingDateKeys } = getFilteredReportData();
       const aggregate = computeReportAggregates(records);
-      text('reportActiveRangeLabel', label); text('kpiTotalCustomers', aggregate.totalCustomers); text('kpiTotalReceipts', `${aggregate.totalReceipts} receipt(s)`);
+      text('reportActiveRangeLabel', label); text('kpiTotalAdmissions', aggregate.totalAdmissions); text('kpiTotalReceipts', `${aggregate.totalReceipts} receipt(s)`);
       text('kpiTrampolineQty', aggregate.trampolineQty); text('kpiTrampolineRev', formatCompactMoney(aggregate.trampolineRev)); text('kpiSoftplayQty', aggregate.softplayQty);
       text('kpiSoftplayRev', formatCompactMoney(aggregate.softplayRev)); text('kpiExtrasRev', formatCompactMoney(aggregate.extrasRev)); text('kpiDiscountTotal', formatCompactMoney(aggregate.discountTotal));
       text('kpiNetRevenue', formatCompactMoney(aggregate.netRevenue)); text('kpiPaymentSplit', `Cash: ${formatCompactMoney(aggregate.cashRevenue)} • UPI: ${formatCompactMoney(aggregate.upiRevenue)}`);
@@ -2568,7 +3020,7 @@
         daySection?.classList.remove('hidden');
         dayBody.innerHTML = matchingDateKeys.length ? matchingDateKeys.slice().reverse().map((key) => {
           const day = computeReportAggregates(memoryVault[key] || []);
-          return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalCustomers)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td class="num">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
+          return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td class="num">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
         }).join('') : '<tr><td colspan="8" class="empty">No dates with recorded transactions in this period.</td></tr>';
       } else { daySection?.classList.add('hidden'); if (dayBody) dayBody.replaceChildren(); }
 
@@ -2580,8 +3032,13 @@
     async function deleteSelectedPeriodHistory() {
       const { label, matchingDateKeys } = getFilteredReportData();
       if (!matchingDateKeys.length) return showToast('No records to clear in this period', 'warning');
+      const activeAffected = liveSessions.filter((session) => session.status === 'active' && matchingDateKeys.includes(session.dateKey));
+      if (activeAffected.length) return showToast('Stop or mark active sessions as Exited before clearing that period.', 'warning');
       if (!window.confirm(`Are you sure you want to permanently delete all encrypted history for ${label}?`)) return;
-      matchingDateKeys.forEach((key) => delete memoryVault[key]); await saveVaultToStorage(); renderTrackerDashboard(); showToast(`Cleared history for ${label}`);
+      const previousVault = normalizeVault(memoryVault);
+      matchingDateKeys.forEach((key) => delete memoryVault[key]);
+      if (!await persistStateBundle()) { memoryVault = previousVault; return; }
+      renderTrackerDashboard(); showToast(`Cleared history for ${label}`);
     }
 
     function downloadBlob(content, filename, type) {
@@ -2592,20 +3049,28 @@
     function exportReportExcel() {
       const { startKey, endKey, label, records, matchingDateKeys } = getFilteredReportData();
       const aggregate = computeReportAggregates(records);
+      const spreadsheetText = (value) => {
+        const raw = String(value ?? '');
+        return escapeHtml(/^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw);
+      };
       const dayRows = matchingDateKeys.map((key) => {
         const day = computeReportAggregates(memoryVault[key] || []);
-        return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalCustomers)}</td><td>${escapeHtml(day.trampolineQty)}</td><td>${escapeHtml(day.trampolineRev)}</td><td>${escapeHtml(day.softplayQty)}</td><td>${escapeHtml(day.softplayRev)}</td><td>${escapeHtml(day.extrasRev)}</td><td>${escapeHtml(day.discountTotal)}</td><td><b>${escapeHtml(day.netRevenue)}</b></td></tr>`;
+        return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)}</td><td>${escapeHtml(day.trampolineRev)}</td><td>${escapeHtml(day.softplayQty)}</td><td>${escapeHtml(day.softplayRev)}</td><td>${escapeHtml(day.extrasRev)}</td><td>${escapeHtml(day.discountTotal)}</td><td><b>${escapeHtml(day.netRevenue)}</b></td></tr>`;
       }).join('');
-      const receiptRows = records.map((record) => `<tr><td>${escapeHtml(record.dateKey)}</td><td>${escapeHtml(record.time || '')}</td><td>#${escapeHtml(record.receiptNo || '')}</td><td>${escapeHtml(record.customerName || '')}</td><td style="mso-number-format:'\\@'">${escapeHtml(record.customerPhone || '')}</td><td>${escapeHtml(record.trampolineQty || 0)}</td><td>${escapeHtml(record.softplayQty || 0)}</td><td>${escapeHtml(record.itemsSummary || '')}</td><td>${escapeHtml(record.subtotal || 0)}</td><td>${escapeHtml(record.discountPercent || 0)}%</td><td>${escapeHtml(record.discountAmount || 0)}</td><td>${escapeHtml(record.paymentMode || 'CASH')}</td><td><b>${escapeHtml(record.grandTotal || 0)}</b></td></tr>`).join('');
-      const html = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><title>FunZuno Sales Report</title></head><body><h2>FUNZUNO POS - SALES &amp; CUSTOMER REPORT (${escapeHtml(label)})</h2><table border="1" cellpadding="5" cellspacing="0"><tr style="background:#10b981;color:#fff;font-weight:bold"><th>Total Receipts</th><th>Total Customers</th><th>Trampoline Qty</th><th>Trampoline Revenue</th><th>Soft Play Qty</th><th>Soft Play Revenue</th><th>Extras</th><th>Discounts</th><th>Cash</th><th>UPI</th><th>NET REVENUE</th></tr><tr><td>${escapeHtml(aggregate.totalReceipts)}</td><td><b>${escapeHtml(aggregate.totalCustomers)}</b></td><td>${escapeHtml(aggregate.trampolineQty)}</td><td>${escapeHtml(aggregate.trampolineRev)}</td><td>${escapeHtml(aggregate.softplayQty)}</td><td>${escapeHtml(aggregate.softplayRev)}</td><td>${escapeHtml(aggregate.extrasRev)}</td><td>${escapeHtml(aggregate.discountTotal)}</td><td>${escapeHtml(aggregate.cashRevenue)}</td><td>${escapeHtml(aggregate.upiRevenue)}</td><td><b>${escapeHtml(aggregate.netRevenue)}</b></td></tr></table><h3>DAY-BY-DAY SUMMARY</h3><table border="1" cellpadding="5" cellspacing="0"><tr style="background:#334155;color:#fff;font-weight:bold"><th>Date</th><th>Receipts</th><th>Customers</th><th>Trampoline Qty</th><th>Trampoline Rev</th><th>Soft Play Qty</th><th>Soft Play Rev</th><th>Extras Rev</th><th>Discounts</th><th>Net Revenue</th></tr>${dayRows}</table><h3>DETAILED RECEIPT &amp; CUSTOMER PHONE LOG</h3><table border="1" cellpadding="5" cellspacing="0"><tr style="background:#1e293b;color:#fff;font-weight:bold"><th>Date</th><th>Time</th><th>Receipt No</th><th>Customer Name</th><th>Customer Phone</th><th>Trampoline Qty</th><th>Soft Play Qty</th><th>Items Summary</th><th>Subtotal</th><th>Discount %</th><th>Discount Amount</th><th>Payment Mode</th><th>Final Paid</th></tr>${receiptRows}</table></body></html>`;
+      const receiptRows = records.map((record) => `<tr><td>${escapeHtml(record.dateKey)}</td><td>${escapeHtml(record.time || '')}</td><td>#${escapeHtml(record.receiptNo || '')}</td><td>${spreadsheetText(record.customerName || '')}</td><td style="mso-number-format:'\\@'">${spreadsheetText(record.customerPhone || '')}</td><td>${escapeHtml(record.trampolineQty || 0)}</td><td>${escapeHtml(record.softplayQty || 0)}</td><td>${spreadsheetText(record.itemsSummary || '')}</td><td>${escapeHtml(record.subtotal || 0)}</td><td>${escapeHtml(record.discountPercent || 0)}%</td><td>${escapeHtml(record.discountAmount || 0)}</td><td>${spreadsheetText(record.paymentMode || 'CASH')}</td><td>${spreadsheetText(record.paymentReference || '')}</td><td>${escapeHtml(fromPaise(record.cashTenderedPaise || 0))}</td><td>${escapeHtml(fromPaise(record.changePaise || 0))}</td><td><b>${escapeHtml(record.grandTotal || 0)}</b></td></tr>`).join('');
+      const html = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><title>FunZuno Sales Report</title></head><body><h2>FUNZUNO POS - SALES &amp; CUSTOMER REPORT (${escapeHtml(label)})</h2><table border="1" cellpadding="5" cellspacing="0"><tr style="background:#10b981;color:#fff;font-weight:bold"><th>Total Receipts</th><th>Total Admissions</th><th>Trampoline Qty</th><th>Trampoline Revenue</th><th>Soft Play Qty</th><th>Soft Play Revenue</th><th>Extras</th><th>Discounts</th><th>Cash</th><th>UPI</th><th>NET REVENUE</th></tr><tr><td>${escapeHtml(aggregate.totalReceipts)}</td><td><b>${escapeHtml(aggregate.totalAdmissions)}</b></td><td>${escapeHtml(aggregate.trampolineQty)}</td><td>${escapeHtml(aggregate.trampolineRev)}</td><td>${escapeHtml(aggregate.softplayQty)}</td><td>${escapeHtml(aggregate.softplayRev)}</td><td>${escapeHtml(aggregate.extrasRev)}</td><td>${escapeHtml(aggregate.discountTotal)}</td><td>${escapeHtml(aggregate.cashRevenue)}</td><td>${escapeHtml(aggregate.upiRevenue)}</td><td><b>${escapeHtml(aggregate.netRevenue)}</b></td></tr></table><h3>DAY-BY-DAY SUMMARY</h3><table border="1" cellpadding="5" cellspacing="0"><tr style="background:#334155;color:#fff;font-weight:bold"><th>Date</th><th>Receipts</th><th>Admissions</th><th>Trampoline Qty</th><th>Trampoline Rev</th><th>Soft Play Qty</th><th>Soft Play Rev</th><th>Extras Rev</th><th>Discounts</th><th>Net Revenue</th></tr>${dayRows}</table><h3>DETAILED RECEIPT &amp; CUSTOMER PHONE LOG</h3><table border="1" cellpadding="5" cellspacing="0"><tr style="background:#1e293b;color:#fff;font-weight:bold"><th>Date</th><th>Time</th><th>Receipt No</th><th>Customer Name</th><th>Customer Phone</th><th>Trampoline Qty</th><th>Soft Play Qty</th><th>Items Summary</th><th>Subtotal</th><th>Discount %</th><th>Discount Amount</th><th>Payment Mode</th><th>UPI Reference</th><th>Cash Received</th><th>Change Returned</th><th>Final Paid</th></tr>${receiptRows}</table></body></html>`;
       downloadBlob(html, `FunZuno_Sales_Customer_Report_${startKey}_to_${endKey}.xls`, 'application/vnd.ms-excel;charset=utf-8'); showToast('Exported Sales & Customer Excel Report (.xls)!');
     }
 
     function exportReportCSV() {
       const { startKey, endKey, records } = getFilteredReportData();
-      const headers = ['Date', 'Time', 'Receipt No', 'Customer Name', 'Customer Phone', 'Trampoline Qty', 'Soft Play Qty', 'Items Summary', 'Subtotal', 'Discount %', 'Discount Amount', 'Payment Mode', 'Grand Total'];
-      const csvEscape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-      const rows = records.map((record) => [record.dateKey, record.time, record.receiptNo, record.customerName || '', record.customerPhone || '', record.trampolineQty || 0, record.softplayQty || 0, record.itemsSummary || '', record.subtotal || 0, record.discountPercent || 0, record.discountAmount || 0, record.paymentMode || 'CASH', record.grandTotal || 0].map(csvEscape).join(','));
+      const headers = ['Date', 'Time', 'Receipt No', 'Customer Name', 'Customer Phone', 'Trampoline Qty', 'Soft Play Qty', 'Items Summary', 'Subtotal', 'Discount %', 'Discount Amount', 'Payment Mode', 'UPI Reference', 'Cash Received', 'Change Returned', 'Grand Total'];
+      const csvEscape = (value) => {
+        const raw = String(value ?? '');
+        const safe = typeof value === 'string' && /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      const rows = records.map((record) => [record.dateKey, record.time, record.receiptNo, record.customerName || '', record.customerPhone || '', record.trampolineQty || 0, record.softplayQty || 0, record.itemsSummary || '', record.subtotal || 0, record.discountPercent || 0, record.discountAmount || 0, record.paymentMode || 'CASH', record.paymentReference || '', fromPaise(record.cashTenderedPaise || 0), fromPaise(record.changePaise || 0), record.grandTotal || 0].map(csvEscape).join(','));
       downloadBlob(`\uFEFF${[headers.map(csvEscape).join(','), ...rows].join('\r\n')}`, `FunZuno_Customer_Sales_Export_${startKey}_to_${endKey}.csv`, 'text/csv;charset=utf-8'); showToast('Exported Customer Sales CSV!');
     }
 
@@ -2613,27 +3078,67 @@
       const { label, records, matchingDateKeys } = getFilteredReportData(); const aggregate = computeReportAggregates(records);
       const dayRows = matchingDateKeys.map((key) => {
         const day = computeReportAggregates(memoryVault[key] || []);
-        return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalCustomers)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
+        return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
       }).join('');
-      const receiptRows = records.map((record) => `<tr><td>${escapeHtml(formatDateKeyPretty(record.dateKey))} ${escapeHtml(record.time || '')}</td><td><b>#${escapeHtml(record.receiptNo || '')}</b></td><td>${escapeHtml(record.customerName || '-')}</td><td>${escapeHtml(record.customerPhone || '-')}</td><td>${escapeHtml(record.itemsSummary || '-')}</td><td>${record.discountAmount > 0 ? `-${escapeHtml(formatMoney(record.discountAmount))}` : '-'}</td><td>${escapeHtml(record.paymentMode || 'CASH')}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatMoney(record.grandTotal || 0))}</td></tr>`).join('');
-      return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>FunZuno A4 Report</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#000;font-size:11px;margin:0}h1{font-size:22px;margin:0}h2{font-size:14px;margin:18px 0 6px;text-transform:uppercase}header{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:10px}header p{margin:4px 0}.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}.kpi{border:1px solid #000;border-radius:6px;padding:8px}.kpi b{display:block;font-size:18px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border-bottom:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top}th{border-bottom:2px solid #000;text-transform:uppercase;font-size:10px}</style></head><body><header><div><h1>FUNZUNO — SALES &amp; CUSTOMER REPORT</h1><p>Period: <b>${escapeHtml(label)}</b></p></div><div style="text-align:right">Generated: ${escapeHtml(new Date().toLocaleString('en-IN'))}<br>Cashier: ${escapeHtml($('receiptCashier')?.textContent || 'Dinesh')}</div></header><div class="kpis"><div class="kpi">Total Customers<b>${escapeHtml(aggregate.totalCustomers)}</b>${escapeHtml(aggregate.totalReceipts)} receipts</div><div class="kpi">Trampoline Park<b>${escapeHtml(aggregate.trampolineQty)}</b>${escapeHtml(formatCompactMoney(aggregate.trampolineRev))}</div><div class="kpi">Soft Play<b>${escapeHtml(aggregate.softplayQty)}</b>${escapeHtml(formatCompactMoney(aggregate.softplayRev))}</div><div class="kpi">Extras / Discounts<b>${escapeHtml(formatCompactMoney(aggregate.extrasRev))}</b>-${escapeHtml(formatCompactMoney(aggregate.discountTotal))}</div><div class="kpi">Net Revenue<b>${escapeHtml(formatCompactMoney(aggregate.netRevenue))}</b>Cash ${escapeHtml(formatCompactMoney(aggregate.cashRevenue))} | UPI ${escapeHtml(formatCompactMoney(aggregate.upiRevenue))}</div></div><h2>Day-by-Day Summary</h2><table><thead><tr><th>Date</th><th>Receipts</th><th>Customers</th><th>Trampoline</th><th>Soft Play</th><th>Extras</th><th>Discounts</th><th>Net Revenue</th></tr></thead><tbody>${dayRows || '<tr><td colspan="8">No dates recorded.</td></tr>'}</tbody></table><h2>Detailed Receipt &amp; Customer Marketing List</h2><table><thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer</th><th>Phone</th><th>Items</th><th>Discount</th><th>Mode</th><th>Paid</th></tr></thead><tbody>${receiptRows || '<tr><td colspan="8">No receipts recorded.</td></tr>'}</tbody></table></body></html>`;
+      const receiptRows = records.map((record) => `<tr><td>${escapeHtml(formatDateKeyPretty(record.dateKey))} ${escapeHtml(record.time || '')}</td><td><b>#${escapeHtml(record.receiptNo || '')}</b></td><td>${escapeHtml(record.customerName || '-')}</td><td>${escapeHtml(record.customerPhone || '-')}</td><td>${escapeHtml(record.itemsSummary || '-')}</td><td>${record.discountAmount > 0 ? `-${escapeHtml(formatMoney(record.discountAmount))}` : '-'}</td><td>${escapeHtml(record.paymentMode || 'CASH')}</td><td>${escapeHtml(record.paymentReference || '-')}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatMoney(record.grandTotal || 0))}</td></tr>`).join('');
+      return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>FunZuno A4 Report</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#000;font-size:11px;margin:0}h1{font-size:22px;margin:0}h2{font-size:14px;margin:18px 0 6px;text-transform:uppercase}header{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:10px}header p{margin:4px 0}.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}.kpi{border:1px solid #000;border-radius:6px;padding:8px}.kpi b{display:block;font-size:18px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border-bottom:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top}th{border-bottom:2px solid #000;text-transform:uppercase;font-size:10px}</style></head><body><header><div><h1>FUNZUNO — SALES &amp; CUSTOMER REPORT</h1><p>Period: <b>${escapeHtml(label)}</b></p></div><div style="text-align:right">Generated: ${escapeHtml(new Date().toLocaleString('en-IN'))}<br>Cashier: ${escapeHtml($('receiptCashier')?.textContent || 'Dinesh')}</div></header><div class="kpis"><div class="kpi">Total Admissions<b>${escapeHtml(aggregate.totalAdmissions)}</b>${escapeHtml(aggregate.totalReceipts)} receipts</div><div class="kpi">Trampoline Park<b>${escapeHtml(aggregate.trampolineQty)}</b>${escapeHtml(formatCompactMoney(aggregate.trampolineRev))}</div><div class="kpi">Soft Play<b>${escapeHtml(aggregate.softplayQty)}</b>${escapeHtml(formatCompactMoney(aggregate.softplayRev))}</div><div class="kpi">Extras / Discounts<b>${escapeHtml(formatCompactMoney(aggregate.extrasRev))}</b>-${escapeHtml(formatCompactMoney(aggregate.discountTotal))}</div><div class="kpi">Net Revenue<b>${escapeHtml(formatCompactMoney(aggregate.netRevenue))}</b>Cash ${escapeHtml(formatCompactMoney(aggregate.cashRevenue))} | UPI ${escapeHtml(formatCompactMoney(aggregate.upiRevenue))}</div></div><h2>Day-by-Day Summary</h2><table><thead><tr><th>Date</th><th>Receipts</th><th>Admissions</th><th>Trampoline</th><th>Soft Play</th><th>Extras</th><th>Discounts</th><th>Net Revenue</th></tr></thead><tbody>${dayRows || '<tr><td colspan="8">No dates recorded.</td></tr>'}</tbody></table><h2>Detailed Receipt &amp; Customer Marketing List</h2><table><thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer</th><th>Phone</th><th>Items</th><th>Discount</th><th>Mode</th><th>UPI Reference</th><th>Paid</th></tr></thead><tbody>${receiptRows || '<tr><td colspan="8">No receipts recorded.</td></tr>'}</tbody></table></body></html>`;
     }
 
     function exportReportHtml() {
       const { startKey, endKey } = getFilteredReportData(); downloadBlob(buildReportHtml(), `FunZuno_A4_Sales_Customer_Report_${startKey}_to_${endKey}.html`, 'text/html;charset=utf-8'); showToast('Downloaded A4 Sales & Customer Report (.html)!');
     }
 
-    function exportReportPDF() {
+    async function exportReportPDF() {
       const area = $('pdfReportPrintArea'); if (!area) return;
       area.innerHTML = buildReportHtml().replace(/^<!DOCTYPE html>[\s\S]*?<body>/i, '').replace(/<\/body>[\s\S]*<\/html>\s*$/i, '');
       const pageStyle = document.createElement('style'); pageStyle.textContent = '@page { size: A4 portrait !important; margin: 10mm !important; }'; document.head.appendChild(pageStyle);
       document.documentElement.classList.add('print-report');
-      printWithCleanup(() => { document.documentElement.classList.remove('print-report'); pageStyle.remove(); area.replaceChildren(); }, 1800);
+      return printWithCleanup(() => { document.documentElement.classList.remove('print-report'); pageStyle.remove(); area.replaceChildren(); });
     }
 
-    function backupVaultJson() {
-      const backup = { app: 'FunZuno POS', version: 2, exportedAt: new Date().toISOString(), vault: memoryVault, config: getParkConfigSnapshot(), sessions: liveSessions };
-      downloadBlob(JSON.stringify(backup, null, 2), `FunZuno_Encrypted_Vault_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8'); showToast('Encrypted vault backup downloaded! Copy this to USB or Google Drive.');
+    async function backupVaultJson() {
+      if (!vaultReady || !startupComplete) { showToast('Secure vault is not ready.', 'warning'); return false; }
+      try {
+        const payload = await encryptJson(buildPersistentSnapshot({ config: getParkConfigSnapshot() }));
+        const backup = { app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), payload };
+        downloadBlob(JSON.stringify(backup, null, 2), `FunZuno_Encrypted_Vault_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+        showToast('Encrypted vault backup downloaded. Store it privately.');
+        return true;
+      } catch (error) { showToast('Encrypted backup could not be created.', 'warning'); return false; }
+    }
+
+    function mergeVaultRecords(current, incoming) {
+      const merged = normalizeVault(current);
+      let added = 0; let conflicts = 0;
+      Object.entries(normalizeVault(incoming)).forEach(([dateKey, records]) => {
+        if (!Array.isArray(merged[dateKey])) merged[dateKey] = [];
+        records.forEach((record) => {
+          const sameId = merged[dateKey].find((item) => item.recordId && item.recordId === record.recordId);
+          const sameReceipt = merged[dateKey].find((item) => item.receiptNo === record.receiptNo);
+          if (sameId || sameReceipt) { if (!sameId || JSON.stringify(sameId) !== JSON.stringify(record)) conflicts++; return; }
+          merged[dateKey].push(record); added++;
+        });
+      });
+      return { merged, added, conflicts };
+    }
+
+    function mergeSessions(current, incoming) {
+      const merged = normalizeSessions(current);
+      let added = 0;
+      normalizeSessions(incoming).forEach((session) => {
+        if (merged.some((item) => item.id === session.id)) return;
+        merged.push(session); added++;
+      });
+      return { merged, added };
+    }
+
+    async function decodeBackupPayload(parsed) {
+      if (parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string') return decryptJson(parsed.payload);
+      if (parsed?.vault && typeof parsed.vault === 'object') {
+        if (!window.confirm('This is an older unencrypted backup. Import it only if you trust this file and delete the original after migration. Continue?')) throw new Error('legacy backup cancelled');
+        return { schemaVersion: 1, vault: parsed.vault, sessions: parsed.sessions, config: parsed.config, sequence: parsed.sequence };
+      }
+      throw new Error('invalid backup format');
     }
 
     function restoreVaultJson(event) {
@@ -2641,13 +3146,26 @@
       const reader = new FileReader();
       reader.onload = async () => {
         try {
+          if (!vaultReady || !startupComplete) throw new Error('vault locked');
           const parsed = JSON.parse(reader.result);
-          if (!parsed || !parsed.vault || typeof parsed.vault !== 'object') throw new Error('invalid');
-          memoryVault = { ...memoryVault, ...parsed.vault }; await saveVaultToStorage();
-          if (parsed.config && typeof parsed.config === 'object') applyParkConfig(parsed.config);
-          if (Array.isArray(parsed.sessions)) { liveSessions = parsed.sessions; saveLiveSessions(); renderLiveSessions(); }
-          renderTrackerDashboard(); showToast('History successfully restored!');
-        } catch (error) { showToast('Failed to read backup file', 'warning'); }
+          const incoming = await decodeBackupPayload(parsed);
+          if (!await backupVaultJson()) throw new Error('current backup failed');
+          const vaultMerge = mergeVaultRecords(memoryVault, incoming.vault);
+          const sessionMerge = mergeSessions(liveSessions, incoming.sessions);
+          const previous = { vault: normalizeVault(memoryVault), sessions: normalizeSessions(liveSessions), config: normalizeConfig(state.park), sequence: state.receiptSequence };
+          memoryVault = vaultMerge.merged;
+          liveSessions = sessionMerge.merged;
+          if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig(incoming.config));
+          const importedSequence = Number(incoming.sequence?.seq ?? incoming.sequence) || 1001;
+          state.receiptSequence = Math.max(state.receiptSequence, importedSequence);
+          ensureNextReceiptSequence();
+          if (!await persistStateBundle()) {
+            memoryVault = previous.vault; liveSessions = previous.sessions; applyParkConfig(previous.config); state.receiptSequence = previous.sequence;
+            throw new Error('restore could not be durably saved');
+          }
+          renderTrackerDashboard(); renderLiveSessions();
+          showToast(`Restore merged ${vaultMerge.added} receipt(s) and ${sessionMerge.added} session(s)${vaultMerge.conflicts ? `; skipped ${vaultMerge.conflicts} collision(s)` : ''}.`);
+        } catch (error) { showToast(error.message === 'legacy backup cancelled' ? 'Restore cancelled.' : 'Failed to validate or restore backup.', 'warning'); }
         event.target.value = '';
       };
       reader.readAsText(file);
@@ -2664,7 +3182,7 @@
         ...state.qrConfig,
         upiId: value('configUpiId', state.qrConfig.upiId),
         upiSuffix: $('configUpiSuffix')?.value || state.qrConfig.upiSuffix || '@ybl',
-        includeAmount: $('configUpiIncludeAmount') ? $('configUpiIncludeAmount').checked : state.qrConfig.includeAmount !== false
+        includeAmount: state.qrConfig.sourceType === 'image' ? false : ($('configUpiIncludeAmount') ? $('configUpiIncludeAmount').checked : state.qrConfig.includeAmount !== false)
       };
       return {
         shop: value('configShopName', state.park.shop || DEFAULT_CONFIG.shop) || DEFAULT_CONFIG.shop,
@@ -2692,23 +3210,42 @@
       renderReceipt();
     }
 
-    function loadParkSettings() {
+    async function loadParkSettings() {
       let config = null;
       try {
-        const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
-        if (raw) config = JSON.parse(raw);
-      } catch (e) { config = null; }
-      if (!config) {
-        try { config = JSON.parse($('fz-seed-config')?.textContent || '{}'); } catch (e) { config = null; }
+        const raw = readStorageValue(CONFIG_STORAGE_KEY);
+        if (raw) {
+          config = await decryptJson(raw);
+          if (config?.kind === 'config') config = config.config;
+        }
+      } catch (error) {
+        showStorageNotice('Park settings could not be opened. Default settings remain active until storage is repaired.');
+        return false;
       }
-      applyParkConfig(config || DEFAULT_CONFIG);
+      if (!config) {
+        try {
+          const legacyRaw = readStorageValue('funzuno_park_config');
+          if (legacyRaw) config = JSON.parse(legacyRaw);
+        } catch (error) { config = null; }
+      }
+      if (!config) {
+        try { config = JSON.parse($('fz-seed-config')?.textContent || '{}'); } catch (error) { config = null; }
+      }
+      applyParkConfig(normalizeConfig(config || DEFAULT_CONFIG));
+      return true;
     }
 
-    function saveParkSettings() {
+    async function saveParkSettings() {
       const config = getParkConfigSnapshot(); const error = $('settingsError');
       if (config.trampPrice <= 0 || config.softPrice <= 0) { if (error) { error.textContent = 'Prices must be greater than zero.'; error.classList.remove('hidden'); } return; }
-      error?.classList.add('hidden'); applyParkConfig(config);
-      try { localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(config)); } catch (e) { showStorageNotice('Park settings could not be saved.'); }
+      if (config.qrConfig.sourceType === 'upi' && config.qrConfig.upiId && !resolveUpiVpa(config.qrConfig.upiId, config.qrConfig.upiSuffix)) {
+        if (error) { error.textContent = 'Enter a valid 10-digit PhonePe number or complete UPI ID (for example, name@ybl).'; error.classList.remove('hidden'); }
+        return;
+      }
+      error?.classList.add('hidden');
+      const previous = normalizeConfig(state.park);
+      applyParkConfig(config);
+      if (!await persistStateBundle({ config })) { applyParkConfig(previous); return; }
       closeDialog('settingsModal'); showToast('Saved Park & QR settings!');
     }
 
@@ -2719,10 +3256,10 @@
       const safeSeed = JSON.stringify(config).replace(/[<>&]/g, (character) => ({ '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' }[character]));
       if (seed) seed.textContent = safeSeed;
       clone.querySelectorAll('dialog[open]').forEach((dialog) => dialog.removeAttribute('open'));
-      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #customItemName, #customItemPrice, #customDiscountInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
+      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #customItemName, #customItemPrice, #customDiscountInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
       ['qty-trampoline', 'qty-softplay', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
-      ['receiptCustomerName', 'receiptCustomerPhone', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
-      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
+      ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
+      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
       const receiptItems = clone.querySelector('#receiptItemsContainer'); if (receiptItems) receiptItems.replaceChildren();
       const sessions = clone.querySelector('#liveSessionsList'); if (sessions) sessions.replaceChildren();
       clone.querySelector('#liveSessionsEmpty')?.classList.remove('hidden');
@@ -2741,7 +3278,7 @@
     }
 
     function downloadWindowsLauncher() {
-      const lines = ['@echo off', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b', ')', 'start "" msedge.exe --app="file:///%APP_FILE%" --kiosk-printing', 'exit'];
+      const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing', 'exit /b 0'];
       downloadBlob(lines.join('\r\n'), 'Start_FunZuno_POS.bat', 'application/octet-stream'); showToast('Downloaded Start_FunZuno_POS.bat launcher!');
     }
 
@@ -2766,10 +3303,14 @@
 
     async function handleExitExport(format) {
       const password = $('exitPasswordInput')?.value || '';
-      if (!verifyOwnerPassword(password)) { $('exitAuthError')?.classList.remove('hidden'); return; }
-      $('exitAuthError')?.classList.add('hidden'); await loadVaultFromStorage(); state.reportFilter.mode = 'today';
-      if (format === 'excel') exportReportExcel(); else { closeDialog('exitModal'); exportReportPDF(); }
-      window.setTimeout(forceCloseWindow, format === 'pdf' ? 2200 : 700);
+      if (!await verifyOwnerPassword(password)) { $('exitAuthError')?.classList.remove('hidden'); return; }
+      $('exitAuthError')?.classList.add('hidden'); state.reportFilter.mode = 'today'; closeDialog('exitModal');
+      if (format === 'excel') exportReportExcel();
+      else {
+        const result = await exportReportPDF();
+        if (result === 'timeout') { showToast('A4 report prepared, but printing was not confirmed. The app remains open so you can retry.', 'warning'); return; }
+      }
+      showToast('Export complete. Close the POS window when you are finished.');
     }
 
     function forceCloseWindow() {
@@ -2804,7 +3345,7 @@
         case 'tender': setTendered(target.dataset.value === 'exact' ? 'exact' : Number(target.dataset.value)); break;
         case 'print': triggerPrint(target.dataset.reset === '1'); break;
         case 'manual-session': startManualSession(); break;
-        case 'session-extend': extendActiveSession(target.dataset.sessionId, Number(target.dataset.mins), Number(target.dataset.price)); break;
+         case 'session-extend': extendActiveSession(target.dataset.sessionId, Number(target.dataset.mins)); break;
         case 'session-exit': markSessionExited(target.dataset.sessionId); break;
         case 'toast-action': { const fn = pendingToastAction; $('toast')?.classList.remove('show'); pendingToastAction = null; if (fn) fn(); break; }
         case 'backup': backupVaultJson(); break;
@@ -2831,16 +3372,19 @@
       if (event.target.id === 'customerNameInput' || event.target.id === 'customerPhoneInput') { if (event.target.id === 'customerPhoneInput') validateCustomerPhone(false); renderReceipt(); }
       else if (event.target.id === 'customDiscountInput') setCustomDiscount(event.target.value);
       else if (event.target.id === 'cashTenderedInput') calculateChange();
+      else if (event.target.id === 'paymentReferenceInput') { state.paymentReference = String(event.target.value || '').trim(); renderReceipt(); }
       else if (event.target.classList.contains('report-filter')) renderTrackerDashboard();
     });
 
     document.addEventListener('change', (event) => {
       if (event.target.id === 'configQrImageInput') handleQrImageUpload(event);
+      else if (event.target.id === 'restoreVaultInput') restoreVaultJson(event);
       else if (event.target.classList.contains('report-filter')) renderTrackerDashboard();
     });
 
     document.addEventListener('submit', (event) => {
       if (event.target.id === 'authForm') submitTrackerPassword(event);
+      else if (event.target.id === 'vaultAccessForm') submitVaultAccess(event);
       else if (event.target.id === 'exitForm') { event.preventDefault(); handleExitExport('excel'); }
     });
 
@@ -2864,9 +3408,21 @@
     });
 
     async function initializeFunZuno() {
-      loadParkSettings(); loadSequenceNumber(); await loadVaultFromStorage(); loadLiveSessions();
-      updateSchemeUI(); setPaymentMode(state.paymentMode); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); renderLiveSessions(); initDefaultReportDates();
-      window.setInterval(renderLiveSessions, 1000);
+      updateSchemeUI(); applyParkConfig(DEFAULT_CONFIG); setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); initDefaultReportDates();
+      if (!hasWebCrypto()) {
+        showStorageNotice('This browser context does not provide Web Crypto. Use current Microsoft Edge or Chrome; printing is disabled until secure storage is available.');
+        return;
+      }
+      const raw = readStorageValue(VAULT_STORAGE_KEY);
+      if (!raw) {
+        openVaultAccessDialog('setup', 'Create an owner password for this computer. It is never stored in the HTML file and is required to protect reports and backups.');
+        return;
+      }
+      if (raw.startsWith('ENC_V1:')) {
+        openVaultAccessDialog('unlock', 'Enter the existing owner password to unlock this POS. Older vaults will be migrated safely after access is verified.');
+      } else {
+        openVaultAccessDialog('legacy', 'This computer has a legacy compatibility vault. Create a new owner password twice so the records can be migrated into secure encrypted storage.');
+      }
     }
 
     window.addEventListener('load', initializeFunZuno, { once: true });

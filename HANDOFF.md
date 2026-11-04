@@ -2,6 +2,18 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.1-wip — Inherited uncommitted audit baseline — 2026-11-04
+
+### Changed files and functions
+
+- Audited inherited uncommitted changes in `FunZuno_POS.html`, `Start_FunZuno_POS.bat`, `CLAUDE.md`, `README.md`, `package.json`, `package-lock.json`, and `tests/pos-static.test.mjs`.
+- Removed the hardcoded credential literal from `tests/pos-static.test.mjs` and replaced it with a structural check against `VAULT_KDF_MATERIAL` assignment.
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.0 — Engineering foundation — 2026-11-04
 
 ### Changed files and functions

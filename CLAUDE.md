@@ -4,7 +4,7 @@
 
 FunZuno POS is a single-file, offline point-of-sale application for a trampoline park and soft-play venue. It sells admission tickets and extensions, prints 80mm thermal receipts, tracks live play sessions, records date-keyed sales, and produces owner-authenticated reports.
 
-The production application is intentionally zero-backend. `FunZuno_POS.html` runs directly from `file://` in a modern browser. Browser `localStorage` holds the encrypted sales vault, live sessions, receipt sequence, and park configuration. The Windows kiosk launcher is a convenience wrapper around Microsoft Edge app mode; it is not a service or a database.
+The production application is intentionally zero-backend. `FunZuno_POS.html` runs directly from `file://` in a modern browser. Browser `localStorage` holds the encrypted sales vault, encrypted live sessions, encrypted receipt sequence, and encrypted park configuration. A first-run owner password is entered by the operator and is never embedded in the HTML file. The Windows kiosk launcher is a convenience wrapper around Microsoft Edge app mode; it is not a service or a database.
 
 ## Domain boundaries and architecture
 
@@ -20,8 +20,8 @@ The browser runtime remains one file. `tests/` and `tools/` support development 
 ## Critical invariants — non-negotiable rules
 
 1. **Offline single-file production:** no CDN, remote font, remote stylesheet, remote icon, API, server, or runtime npm dependency may be introduced into `FunZuno_POS.html`.
-2. **Storage compatibility:** preserve these exact keys and formats: `funzuno_encrypted_vault_v1`, `funzuno_live_sessions_v1`, `funzuno_park_config_v2`, `funzuno_receipt_seq_v1`, `ENC_V1:<saltB64>:<ivB64>:<cipherB64>`, and `OBF_V1:` fallback.
-3. **Vault cryptography:** retain PBKDF2 SHA-256 with 50,000 iterations and AES-GCM-256. Do not log, export, or commit plaintext vault data or credentials.
+2. **Storage compatibility:** preserve these exact keys and formats: `funzuno_encrypted_vault_v1`, `funzuno_live_sessions_v1`, `funzuno_park_config_v2`, `funzuno_receipt_seq_v1`, `ENC_V1:<saltB64>:<ivB64>:<cipherB64>`, and read legacy `OBF_V1:` values only for migration. New writes require Web Crypto and AES-GCM.
+3. **Vault cryptography:** retain PBKDF2 SHA-256 with 50,000 iterations and AES-GCM-256. The owner password is supplied at runtime, never committed, and never exported. Do not log, export, or commit plaintext vault data or credentials.
 4. **Privacy:** customer names, phone numbers, receipts, backups, browser storage, and attached exports are sensitive. Never commit real business data, screenshots, PDFs, CSVs, or JSON backups.
 5. **Thermal printing:** preserve `@page { size: 80mm auto; margin: 0mm; }`, the 72mm printable receipt, high-contrast black print styling, and print-mode UI suppression.
 6. **Pricing and timing:** default prices remain ₹500/₹400/₹100/₹200; ticket printing starts 62 minutes; extensions affect the active session and are logged.
@@ -56,7 +56,7 @@ xdg-open FunZuno_POS.html                     # Linux desktop
 Start_FunZuno_POS.bat                         # Windows Edge kiosk mode
 ```
 
-`npm run build:release` regenerates `ALL_CODE_BUNDLE.txt` and `FunZuno_POS_Offline_Release.zip`. The canonical runtime and launcher filenames remain `FunZuno_POS.html` and `Start_FunZuno_POS.bat` because the launcher resolves them from its own directory.
+`npm run build:release` regenerates `ALL_CODE_BUNDLE.txt` and `FunZuno_POS_Offline_Release.zip`. The app requires an owner password on first launch; existing legacy data is migrated after the previous password is entered. The canonical runtime and launcher filenames remain `FunZuno_POS.html` and `Start_FunZuno_POS.bat` because the launcher resolves them from its own directory.
 
 ## Architecture directory map
 

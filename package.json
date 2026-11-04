@@ -13,5 +13,8 @@
     "lint": "node tools/lint.mjs",
     "check": "npm run lint && npm test",
     "build:release": "node tools/build-release.mjs"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0"
   }
 }

@@ -1349,9 +1349,12 @@
         </div>
       </div>
     </div>
-    <div class="dlg-foot">
-      <button type="button" class="btn btn-subtle" data-action="close-dialog" data-target="settingsModal">Cancel</button>
-      <button type="button" class="btn btn-emerald" data-action="save-settings">Save Settings</button>
+    <div class="dlg-foot wrap" style="justify-content:space-between">
+      <button type="button" class="btn btn-subtle" data-action="change-password"><svg class="ic t-indigo"><use href="#i-lock"/></svg> Change Owner Password</button>
+      <div class="row">
+        <button type="button" class="btn btn-subtle" data-action="close-dialog" data-target="settingsModal">Cancel</button>
+        <button type="button" class="btn btn-emerald" data-action="save-settings">Save Settings</button>
+      </div>
     </div>
   </dialog>
 
@@ -1503,6 +1506,7 @@
     let vaultAccessMode = 'setup';
     let vaultReady = false;
     let vaultReadOnly = false;
+    let activeEncryptionSession = null;
     let startupComplete = false;
     let storageReady = false;
     let printInProgress = false;
@@ -1674,8 +1678,12 @@
 
     async function createEncryptionContext(passphrase = vaultPassphrase) {
       if (!passphrase || !hasWebCrypto()) throw new Error('A secure owner password and Web Crypto are required');
+      if (passphrase === vaultPassphrase && activeEncryptionSession?.passphrase === passphrase && activeEncryptionSession.key && activeEncryptionSession.salt) {
+        return { salt: activeEncryptionSession.salt, key: activeEncryptionSession.key };
+      }
       const salt = crypto.getRandomValues(new Uint8Array(16));
       const key = await deriveAesKey(passphrase, salt);
+      if (passphrase === vaultPassphrase) activeEncryptionSession = { passphrase, salt, key };
       return { salt, key };
     }
 
@@ -1982,6 +1990,7 @@
 
     function setVaultPassphrase(value) {
       vaultPassphrase = String(value || '');
+      activeEncryptionSession = null;
       derivedKeyCache.clear();
     }
 
@@ -2022,8 +2031,10 @@
         if (vaultAccessMode === 'legacy') {
           const legacy = await decryptJson(raw, password);
           memoryVault = normalizeVault(legacy); liveSessions = []; state.receiptSequence = 1001; setVaultPassphrase(password); vaultReady = true;
+          const backupPayload = await encryptJson(buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence }), password);
+          downloadBlob(JSON.stringify({ app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), counts: { dates: Object.keys(memoryVault).length, receipts: Object.values(memoryVault).reduce((s, r) => s + (r?.length || 0), 0), sessions: 0 }, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
           if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Legacy data could not be migrated into encrypted storage.');
-          showToast('Legacy data migrated into the secure vault.');
+          showToast('Legacy data backed up and migrated into the secure vault.');
           return;
         }
         if (vaultAccessMode === 'unlock') {
@@ -2037,7 +2048,9 @@
           memoryVault = normalizeVault(decoded); setVaultPassphrase(password); vaultReady = true;
           const currentFormat = decoded && decoded.schemaVersion === STORAGE_SCHEMA_VERSION && decoded.kind === 'sales-vault';
           if (!currentFormat) {
-            setVaultAccessForm('rotate', 'This vault was created by an older release. Enter a new owner password to migrate it and remove the old embedded-key compatibility risk.');
+            const backupPayload = await encryptJson(buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence }), password);
+            downloadBlob(JSON.stringify({ app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), counts: { dates: Object.keys(memoryVault).length, receipts: Object.values(memoryVault).reduce((s, r) => s + (r?.length || 0), 0), sessions: 0 }, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+            setVaultAccessForm('rotate', 'Pre-migration backup downloaded. This vault was created by an older release — enter a new owner password to migrate it and remove the old embedded-key compatibility risk.');
             return;
           }
           if (!await finishInitialization()) return showVaultAccessError('Secure storage could not be opened completely. Existing files were left untouched.');
@@ -2045,6 +2058,12 @@
         }
         if (vaultAccessMode === 'rotate') {
           setVaultPassphrase(password); vaultReady = true; legacyVaultLoaded = false;
+          if (startupComplete) {
+            if (!await persistStateBundle()) return showVaultAccessError('Password change could not be saved.');
+            closeDialog('vaultAccessModal');
+            showToast('Owner password updated and vault re-encrypted.');
+            return;
+          }
           if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Migration could not be completed. Keep this window open and retry after checking storage permissions.');
           showToast('Secure vault migrated to the new owner password.');
         }
@@ -3247,8 +3266,21 @@
     async function backupVaultJson() {
       if (!vaultReady || !startupComplete) { showToast('Secure vault is not ready.', 'warning'); return false; }
       try {
-        const payload = await encryptJson(buildPersistentSnapshot({ config: getParkConfigSnapshot() }));
-        const backup = { app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), payload };
+        const snapshot = buildPersistentSnapshot({ config: getParkConfigSnapshot() });
+        const combined = getCombinedVault();
+        const dateCount = Object.keys(combined).length;
+        const receiptCount = Object.values(combined).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+        const sessionCount = snapshot.sessions.length;
+        const payload = await encryptJson(snapshot);
+        const backup = {
+          app: 'FunZuno POS',
+          appVersion: APP_VERSION,
+          format: 'ENC_BACKUP_V2',
+          version: STORAGE_SCHEMA_VERSION,
+          exportedAt: new Date().toISOString(),
+          counts: { dates: dateCount, receipts: receiptCount, sessions: sessionCount, sequence: snapshot.sequence },
+          payload
+        };
         downloadBlob(JSON.stringify(backup, null, 2), `FunZuno_Encrypted_Vault_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
         showToast('Encrypted vault backup downloaded. Store it privately.');
         return true;
@@ -3281,7 +3313,17 @@
     }
 
     async function decodeBackupPayload(parsed) {
-      if (parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string') return decryptJson(parsed.payload);
+      if (parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string') {
+        const decoded = await decryptJson(parsed.payload);
+        if (parsed.counts && typeof parsed.counts === 'object') {
+          const combined = mergeVaultRecords(decoded.archives || {}, decoded.vault || {}).merged;
+          const actualReceipts = Object.values(combined).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+          if (Number.isSafeInteger(parsed.counts.receipts) && actualReceipts !== parsed.counts.receipts) {
+            throw new Error('backup integrity count mismatch');
+          }
+        }
+        return decoded;
+      }
       if (parsed?.vault && typeof parsed.vault === 'object') {
         if (!window.confirm('This is an older unencrypted backup. Import it only if you trust this file and delete the original after migration. Continue?')) throw new Error('legacy backup cancelled');
         return { schemaVersion: 1, vault: parsed.vault, sessions: parsed.sessions, config: parsed.config, sequence: parsed.sequence };
@@ -3552,6 +3594,7 @@
         case 'scheme': setExplicitColorScheme(target.dataset.value); break;
         case 'qr-source': selectQrSourceType(target.dataset.value); break;
         case 'clear-qr-image': clearUploadedQrImage(); break;
+        case 'change-password': closeDialog('settingsModal'); openVaultAccessDialog('rotate', 'Enter a new owner password twice to re-encrypt your vault.'); break;
         case 'save-settings': saveParkSettings(); break;
         case 'download-app': downloadStandaloneApp(); break;
         case 'download-launcher': downloadWindowsLauncher(); break;

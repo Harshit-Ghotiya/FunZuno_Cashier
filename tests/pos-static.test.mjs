@@ -145,6 +145,13 @@ test('quarantine, read-only schema skew protection, and monthly archive are pres
   assert.match(html, /id=["']storageUsageMeter["']/);
 });
 
+test('security and privacy: per-unlock CryptoKey caching, backup integrity counts, and password rotation (F1, F2, F3, F4, R11)', async () => {
+  assert.match(runtime, /activeEncryptionSession/);
+  assert.match(runtime, /backup integrity count mismatch/);
+  assert.match(runtime, /FunZuno_PreMigration_Backup_/);
+  assert.match(html, /data-action=["']change-password["']/);
+});
+
 test('restore merge and replace semantics preserve records, detect collisions, and advance sequence', () => {
   const start = runtime.indexOf('function escapeHtml');
   const end = runtime.indexOf('function restoreVaultJson');

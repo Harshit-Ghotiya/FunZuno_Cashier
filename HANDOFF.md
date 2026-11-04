@@ -2,6 +2,19 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.4 — Security, backup integrity counts, and per-unlock key caching (F1, F2, F3, F4, R11) — 2026-11-04
+
+### Changed files and functions
+
+- Cached the active PBKDF2-derived `CryptoKey` and salt per unlock in `activeEncryptionSession` (`createEncryptionContext` / `setVaultPassphrase` in `FunZuno_POS.html`) while continuing to generate a fresh 12-byte random IV for every `encryptJsonWithKey` call.
+- Added pre-migration automatic encrypted backup (`FunZuno_PreMigration_Backup_<date>.json`) before rotating legacy vaults, and added a "Change Owner Password" action in Settings (`data-action="change-password"`).
+- Added `counts` (`dates`, `receipts`, `sessions`, `sequence`) metadata to `ENC_BACKUP_V2` in `backupVaultJson` and verified count integrity in `decodeBackupPayload`.
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.3 — Quarantine read-only protection, capacity meter, and monthly archiving (F5, F19, R9, R10) — 2026-11-04
 
 ### Changed files and functions

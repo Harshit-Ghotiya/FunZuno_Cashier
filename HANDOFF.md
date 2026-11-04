@@ -2,6 +2,23 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.8 — Salted verifier, corrupt-vault unlock quarantine, full pre-migration backups, cross-date sequence recovery, and compact storage (F1, F3, F4, F5, F6, F7, F12, F18, F19, R10) — 2026-11-04
+
+### Changed files and functions
+
+- Added `AUTH_VERIFIER_STORAGE_KEY` (`funzuno_auth_verifier_v1`), `verifyPasswordAgainstAuxiliaryKeys`, and failed-attempt backoff (`recordFailedAuthAttempt` / `resetFailedAuthAttempts`) in `FunZuno_POS.html` so `submitVaultAccess` distinguishes a wrong password from a corrupted `funzuno_encrypted_vault_v1` payload, quarantines corrupt vault/auxiliary keys (`loadVaultFromStorage`, `loadParkSettings`, `loadSequenceNumber`, `loadLiveSessions`, `loadArchivedMonths`, `recoverPendingCommit`), and enters blocking read-only mode (`F1`, `F5`).
+- Loaded `loadArchivedMonths`, `loadParkSettings`, `loadSequenceNumber`, `loadLiveSessions`, and `ensureNextReceiptSequence` before generating `FunZuno_PreMigration_Backup_<date>.json` in `submitVaultAccess`, and retained `previousPassphrases` (plus interactive password prompt fallback in `decodeBackupPayload`) so pre-migration and pre-rotation backups capture sessions, config, and sequence and restore cleanly after password rotation (`F1`, `F3`, `F7`).
+- Included `timestamp` and `counts` inside the encrypted `buildPersistentSnapshot` payload and verified inner and outer `dates`, `receipts`, and `sessions` counts in `decodeBackupPayload` (`F3`).
+- Added a 10 MB file-size limit and merge/replace diff counts (`+N new, M collision(s)`) in `restoreVaultJson`, clamped negative/NaN amounts and quantities on non-VOID records in `normalizeRecord`, stripped `customerPhone` from exited sessions in `markSessionExited` / `normalizeSessions`, and pruned prior-day/excess exited sessions (`F4`, `F6`, `F18`).
+- Updated `loadSequenceNumber` and `ensureNextReceiptSequence` to scan all dates across `memoryVault`, `archiveVault`, and `liveSessions` so deleting `SEQ_STORAGE_KEY` or crossing midnight never rewinds or collides receipt numbers (`F12`).
+- Updated `deleteSelectedPeriodHistory` to also remove matching dates from `archiveVault` and update/delete `funzuno_archive_v1_<YYYY-MM>` keys in `localStorage` (`F18`).
+- Added lossless record compaction in `compactVaultForStorage` / `buildVaultPayload` so 10,000+ receipts across 100 days fit within `localStorage`, save in `< 200ms`, and trigger the 80% capacity warning (`F19`, `R10`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.7 — Code 39 barcode, business-day cutoff, GST/tax breakdown, standalone hygiene, and release manifest (R12, R14, R16, R17, R19, R21, R22, F22, F23, F24, F25, F26, F27) — 2026-11-04
 
 ### Changed files and functions

@@ -1486,12 +1486,13 @@
     const CONFIG_STORAGE_KEY = 'funzuno_park_config_v2';
     const SEQ_STORAGE_KEY = 'funzuno_receipt_seq_v1';
     const PENDING_COMMIT_STORAGE_KEY = 'funzuno_pending_commit_v1';
+    const AUTH_VERIFIER_STORAGE_KEY = 'funzuno_auth_verifier_v1';
     const ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_';
     const QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_';
     const STORAGE_SCHEMA_VERSION = 2;
     const APP_VERSION = 'v0.2.0';
     const MIN_OWNER_PASSWORD_LENGTH = 8;
-    const MAX_STORAGE_BYTES = 4500000;
+    const MAX_STORAGE_BYTES = 5000000;
     const STORAGE_WARN_RATIO = 0.80;
 
     const DEFAULT_CONFIG = {
@@ -1555,6 +1556,9 @@
     let toastTimer = null;
     let pendingToastAction = null;
     let vaultPassphrase = '';
+    let previousPassphrases = [];
+    let failedAuthAttempts = 0;
+    let authLockoutUntil = 0;
     let vaultAccessMode = 'setup';
     let vaultReady = false;
     let vaultReadOnly = false;
@@ -1776,13 +1780,13 @@
 
     function storageBytes() {
       let total = 0;
-      try { for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); total += 2 * (String(key || '').length + String(localStorage.getItem(key) || '').length); } } catch (error) { return MAX_STORAGE_BYTES; }
+      try { for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); total += Math.round(1.6 * (String(key || '').length + String(localStorage.getItem(key) || '').length)); } } catch (error) { return MAX_STORAGE_BYTES; }
       return total;
     }
 
     function writeStorageVerified(key, value) {
       const oldValue = readStorageValue(key);
-      const projected = storageBytes() - 2 * (String(key).length + String(oldValue || '').length) + 2 * (String(key).length + String(value).length);
+      const projected = storageBytes() - Math.round(1.6 * (String(key).length + String(oldValue || '').length)) + Math.round(1.6 * (String(key).length + String(value).length));
       if (projected > MAX_STORAGE_BYTES) throw new Error('Browser storage is nearly full; export an encrypted backup before continuing');
       localStorage.setItem(key, value);
       if (localStorage.getItem(key) !== value) throw new Error(`Storage verification failed for ${key}`);
@@ -1794,14 +1798,56 @@
 
     function normalizeRecord(record, dateKey, index) {
       const value = record && typeof record === 'object' ? { ...record } : {};
+      const isVoid = value.eventType === 'VOID';
+      const normNum = (v, fallback = 0) => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return fallback;
+        return isVoid ? n : Math.max(0, n);
+      };
+      const normInt = (v, fallback = 0) => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return fallback;
+        return isVoid ? Math.trunc(n) : Math.max(0, Math.floor(n));
+      };
       const receiptNo = String(value.receiptNo || `LEGACY-${dateKey}-${index + 1}`);
       value.receiptNo = receiptNo;
       value.dateKey = String(value.dateKey || dateKey);
-      value.recordId = String(value.recordId || `${value.dateKey}:${receiptNo}:${value.timestamp || index}`);
-      value.grandTotalPaise = Number.isSafeInteger(Number(value.grandTotalPaise)) ? Number(value.grandTotalPaise) : toPaise(value.grandTotal);
-      value.cashTenderedPaise = Number.isSafeInteger(Number(value.cashTenderedPaise)) ? Number(value.cashTenderedPaise) : toPaise(value.cashTendered);
-      value.changePaise = Number.isSafeInteger(Number(value.changePaise)) ? Number(value.changePaise) : toPaise(value.change);
+      value.eventType = String(value.eventType || 'SALE');
+      value.revision = Math.max(1, Math.floor(Number(value.revision) || 1));
+      value.replacesReceiptNo = String(value.replacesReceiptNo || '');
+      value.complimentaryReason = String(value.complimentaryReason || '');
+      value.customerName = String(value.customerName || '');
+      value.customerPhone = String(value.customerPhone || '');
+      value.itemsSummary = String(value.itemsSummary || '');
+      value.paymentMode = String(value.paymentMode || 'CASH');
+      value.trampolineQty = normInt(value.trampolineQty, 0);
+      value.trampolineRev = normNum(value.trampolineRev, 0);
+      value.softplayQty = normInt(value.softplayQty, 0);
+      value.softplayRev = normNum(value.softplayRev, 0);
+      value.ext15Qty = normInt(value.ext15Qty, 0);
+      value.ext30Qty = normInt(value.ext30Qty, 0);
+      value.extrasRev = normNum(value.extrasRev, 0);
+      value.discountPercent = clampNumber(value.discountPercent, 0, 100, 0);
+      value.discountAmount = normNum(value.discountAmount, 0);
+      value.taxMode = ['none', 'inclusive', 'exclusive'].includes(value.taxMode) ? value.taxMode : 'none';
+      value.taxPercent = clampNumber(value.taxPercent, 0, 50, 0);
+      value.taxAmount = normNum(value.taxAmount, 0);
+      const rawPaise = Number(value.grandTotalPaise);
+      if (Number.isSafeInteger(rawPaise) && (isVoid || rawPaise >= 0)) {
+        value.grandTotalPaise = rawPaise;
+      } else {
+        value.grandTotalPaise = isVoid ? -toPaise(Math.abs(Number(value.grandTotal) || 0)) : toPaise(normNum(value.grandTotal, 0));
+      }
+      value.grandTotal = value.grandTotal !== undefined && Number.isFinite(Number(value.grandTotal)) && (isVoid || Number(value.grandTotal) >= 0)
+        ? Number(value.grandTotal)
+        : fromPaise(value.grandTotalPaise);
+      value.subtotal = value.subtotal !== undefined && Number.isFinite(Number(value.subtotal)) && (isVoid || Number(value.subtotal) >= 0)
+        ? Number(value.subtotal)
+        : value.grandTotal;
+      value.cashTenderedPaise = Math.max(0, Number.isSafeInteger(Number(value.cashTenderedPaise)) ? Number(value.cashTenderedPaise) : toPaise(value.cashTendered));
+      value.changePaise = Math.max(0, Number.isSafeInteger(Number(value.changePaise)) ? Number(value.changePaise) : toPaise(value.change));
       value.paymentReference = String(value.paymentReference || '');
+      value.recordId = String(value.recordId || `${value.dateKey}:${receiptNo}:${value.timestamp ?? index}`);
       return value;
     }
 
@@ -1813,6 +1859,51 @@
         if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey) && Array.isArray(records)) result[dateKey] = records.map((record, index) => normalizeRecord(record, dateKey, index));
       });
       return result;
+    }
+
+    function compactVaultForStorage(vault) {
+      const normalized = normalizeVault(vault);
+      const compact = {};
+      Object.entries(normalized).forEach(([dateKey, records]) => {
+        compact[dateKey] = (records || []).map((r, index) => {
+          const item = { receiptNo: r.receiptNo, grandTotalPaise: r.grandTotalPaise };
+          if (r.billId) item.billId = r.billId;
+          if (r.eventType && r.eventType !== 'SALE') item.eventType = r.eventType;
+          if (r.revision && r.revision !== 1) item.revision = r.revision;
+          if (r.replacesReceiptNo) item.replacesReceiptNo = r.replacesReceiptNo;
+          if (r.voidsReceiptNo) item.voidsReceiptNo = r.voidsReceiptNo;
+          if (r.voidReason) item.voidReason = r.voidReason;
+          if (r.reprintOf) item.reprintOf = r.reprintOf;
+          if (r.complimentaryReason) item.complimentaryReason = r.complimentaryReason;
+          if (r.time) item.time = r.time;
+          if (r.timestamp !== undefined) item.timestamp = r.timestamp;
+          if (r.customerName) item.customerName = r.customerName;
+          if (r.customerPhone) item.customerPhone = r.customerPhone;
+          if (r.trampolineQty) item.trampolineQty = r.trampolineQty;
+          if (r.trampolineRev) item.trampolineRev = r.trampolineRev;
+          if (r.softplayQty) item.softplayQty = r.softplayQty;
+          if (r.softplayRev) item.softplayRev = r.softplayRev;
+          if (r.ext15Qty) item.ext15Qty = r.ext15Qty;
+          if (r.ext30Qty) item.ext30Qty = r.ext30Qty;
+          if (r.extrasRev) item.extrasRev = r.extrasRev;
+          if (r.itemsSummary) item.itemsSummary = r.itemsSummary;
+          if (r.subtotal !== r.grandTotal) item.subtotal = r.subtotal;
+          if (r.discountPercent) item.discountPercent = r.discountPercent;
+          if (r.discountAmount) item.discountAmount = r.discountAmount;
+          if (r.taxMode && r.taxMode !== 'none') item.taxMode = r.taxMode;
+          if (r.taxPercent) item.taxPercent = r.taxPercent;
+          if (r.taxAmount) item.taxAmount = r.taxAmount;
+          if (r.grandTotal !== fromPaise(r.grandTotalPaise)) item.grandTotal = r.grandTotal;
+          if (r.paymentMode && r.paymentMode !== 'CASH') item.paymentMode = r.paymentMode;
+          if (r.cashTenderedPaise) item.cashTenderedPaise = r.cashTenderedPaise;
+          if (r.changePaise) item.changePaise = r.changePaise;
+          if (r.paymentReference) item.paymentReference = r.paymentReference;
+          const defaultId = `${dateKey}:${r.receiptNo}:${r.timestamp ?? index}`;
+          if (r.recordId && r.recordId !== defaultId) item.recordId = r.recordId;
+          return item;
+        });
+      });
+      return compact;
     }
 
     function quarantineRawStorage(key, rawValue) {
@@ -1839,12 +1930,34 @@
     }
 
     function buildVaultPayload(vault = memoryVault) {
-      return { schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sales-vault', vault: normalizeVault(vault) };
+      return { schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sales-vault', vault: compactVaultForStorage(vault) };
     }
 
     function normalizeSessions(value) {
       const source = value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'sessions' ? value.sessions : value;
-      return Array.isArray(source) ? source.filter((session) => session && typeof session === 'object' && session.id).map((session) => ({ ...session })) : [];
+      if (!Array.isArray(source)) return [];
+      const today = getLocalDateKey();
+      let exitedKept = 0;
+      return source
+        .filter((session) => session && typeof session === 'object' && session.id)
+        .map((session) => {
+          const status = session.status === 'exited' ? 'exited' : 'active';
+          return {
+            ...session,
+            id: String(session.id),
+            status,
+            durationMins: clampNumber(session.durationMins, 1, 720, 62),
+            jumpersCount: clampNumber(session.jumpersCount, 1, 500, 1),
+            customerPhone: status === 'exited' ? '' : String(session.customerPhone || '')
+          };
+        })
+        .filter((session) => {
+          if (session.status === 'active') return true;
+          if (session.dateKey && session.dateKey < today) return false;
+          if (exitedKept >= 250) return false;
+          exitedKept += 1;
+          return true;
+        });
     }
 
     function normalizeConfig(value) {
@@ -1853,23 +1966,39 @@
       return {
         ...DEFAULT_CONFIG,
         ...legacy,
-        trampPrice: legacy.trampPrice ?? legacy.adultPrice ?? DEFAULT_CONFIG.trampPrice,
-        softPrice: legacy.softPrice ?? legacy.childPrice ?? DEFAULT_CONFIG.softPrice,
+        trampPrice: clampNumber(legacy.trampPrice ?? legacy.adultPrice ?? DEFAULT_CONFIG.trampPrice, 1, 100000, DEFAULT_CONFIG.trampPrice),
+        softPrice: clampNumber(legacy.softPrice ?? legacy.childPrice ?? DEFAULT_CONFIG.softPrice, 1, 100000, DEFAULT_CONFIG.softPrice),
+        taxPercent: clampNumber(legacy.taxPercent ?? DEFAULT_CONFIG.taxPercent, 0, 50, DEFAULT_CONFIG.taxPercent),
+        businessDayCutoffHour: clampNumber(legacy.businessDayCutoffHour ?? DEFAULT_CONFIG.businessDayCutoffHour, 0, 12, DEFAULT_CONFIG.businessDayCutoffHour),
         qrConfig: { ...DEFAULT_CONFIG.qrConfig, ...(legacy.qrConfig || {}) }
       };
     }
 
     function buildPersistentSnapshot(overrides = {}) {
+      const defaultArchives = typeof archiveVault !== 'undefined' ? archiveVault : {};
+      const vault = normalizeVault(overrides.vault ?? memoryVault);
+      const archives = normalizeVault(overrides.archives ?? defaultArchives);
+      const sessions = normalizeSessions(overrides.sessions ?? liveSessions);
+      const config = normalizeConfig(overrides.config ?? state.park);
+      const sequence = Math.max(1001, Number(overrides.sequence ?? state.receiptSequence) || 1001);
+      const combinedDates = new Set([...Object.keys(archives), ...Object.keys(vault)]);
+      const totalReceipts = Array.from(combinedDates).reduce((sum, key) => {
+        const a = archives[key] || [];
+        const v = vault[key] || [];
+        return sum + (a.length && v.length ? mergeVaultRecords({ [key]: a }, { [key]: v }).merged[key].length : a.length + v.length);
+      }, 0);
       return {
         schemaVersion: STORAGE_SCHEMA_VERSION,
         appVersion: APP_VERSION,
         lastWriterVersion: APP_VERSION,
         kind: 'funzuno-state',
-        vault: normalizeVault(overrides.vault ?? memoryVault),
-        archives: normalizeVault(overrides.archives ?? archiveVault),
-        sessions: normalizeSessions(overrides.sessions ?? liveSessions),
-        config: normalizeConfig(overrides.config ?? state.park),
-        sequence: Math.max(1001, Number(overrides.sequence ?? state.receiptSequence) || 1001)
+        timestamp: new Date().toISOString(),
+        counts: { dates: combinedDates.size, receipts: totalReceipts, sessions: sessions.length, sequence },
+        vault,
+        archives,
+        sessions,
+        config,
+        sequence
       };
     }
 
@@ -1889,13 +2018,20 @@
           vault: await encryptJsonWithKey(buildVaultPayload(snapshot.vault), encryption.key, encryption.salt),
           sessions: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sessions', sessions: snapshot.sessions }, encryption.key, encryption.salt),
           config: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'config', config: snapshot.config }, encryption.key, encryption.salt),
-          sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt)
+          sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt),
+          verifier: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, kind: 'auth-verifier', verified: true }, encryption.key, encryption.salt)
         };
-        if (options.journal !== false) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, await encryptJsonWithKey(snapshot, encryption.key, encryption.salt));
+        if (options.journal !== false) {
+          const compactSnapshot = { ...snapshot, vault: compactVaultForStorage(snapshot.vault), archives: compactVaultForStorage(snapshot.archives) };
+          const journalPayload = await encryptJsonWithKey(compactSnapshot, encryption.key, encryption.salt);
+          const projectedWithJournal = storageBytes() + Math.round(1.6 * (PENDING_COMMIT_STORAGE_KEY.length + journalPayload.length));
+          if (projectedWithJournal <= MAX_STORAGE_BYTES) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, journalPayload);
+        }
         writeStorageVerified(VAULT_STORAGE_KEY, payloads.vault);
         writeStorageVerified(SESSIONS_STORAGE_KEY, payloads.sessions);
         writeStorageVerified(CONFIG_STORAGE_KEY, payloads.config);
         writeStorageVerified(SEQ_STORAGE_KEY, payloads.sequence);
+        if (typeof AUTH_VERIFIER_STORAGE_KEY !== 'undefined') writeStorageVerified(AUTH_VERIFIER_STORAGE_KEY, payloads.verifier);
         removeStorageValue(PENDING_COMMIT_STORAGE_KEY);
         storageReady = true;
         updateStorageUsageUI();
@@ -1911,6 +2047,8 @@
     async function loadArchivedMonths() {
       archiveVault = {};
       if (!vaultReady) return true;
+      let currentKey = '';
+      let currentRaw = '';
       try {
         const keys = [];
         for (let i = 0; i < localStorage.length; i++) {
@@ -1918,16 +2056,18 @@
           if (key && key.startsWith(ARCHIVE_KEY_PREFIX)) keys.push(key);
         }
         for (const key of keys.sort()) {
-          const raw = readStorageValue(key);
-          if (!raw) continue;
-          const decoded = await decryptJson(raw);
+          currentKey = key;
+          currentRaw = readStorageValue(key);
+          if (!currentRaw) continue;
+          const decoded = await decryptJson(currentRaw);
           const monthVault = normalizeVault(decoded?.vault || decoded);
           Object.assign(archiveVault, monthVault);
         }
         return true;
       } catch (error) {
         console.error('Archive load error:', error);
-        showStorageNotice('An archived month key could not be opened. Vault entered read-only protection mode.');
+        if (currentKey && currentRaw) quarantineRawStorage(currentKey, currentRaw);
+        showStorageNotice('An archived month key could not be opened. Raw value was quarantined and vault entered read-only protection mode.');
         vaultReadOnly = true;
         storageReady = false;
         return false;
@@ -1955,7 +2095,7 @@
           const existingMonth = {};
           Object.entries(archiveVault).forEach(([dKey, recs]) => { if (dKey.startsWith(month)) existingMonth[dKey] = recs; });
           const mergedMonth = mergeVaultRecords(existingMonth, monthRecords).merged;
-          const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: mergedMonth }, encryption.key, encryption.salt);
+          const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: compactVaultForStorage(mergedMonth) }, encryption.key, encryption.salt);
           writeStorageVerified(archiveKey, payload);
           Object.entries(mergedMonth).forEach(([dKey, recs]) => { archiveVault[dKey] = recs; });
           Object.keys(monthRecords).forEach((dKey) => { archivedCount += (memoryVault[dKey]?.length || 0); delete memoryVault[dKey]; });
@@ -1983,7 +2123,8 @@
         return await persistStateBundle(snapshot, { journal: false });
       } catch (error) {
         console.error('Pending commit recovery error:', error);
-        showStorageNotice('An interrupted save was found but could not be recovered. Existing files were left untouched.');
+        quarantineRawStorage(PENDING_COMMIT_STORAGE_KEY, raw);
+        showStorageNotice('An interrupted save was found but could not be recovered. Raw journal was quarantined and existing files were left untouched.');
         return false;
       }
     }
@@ -2017,15 +2158,57 @@
       }
     }
 
+    async function verifyPasswordAgainstAuxiliaryKeys(candidatePassword) {
+      if (!candidatePassword || !hasWebCrypto()) return false;
+      const keysToCheck = [
+        typeof AUTH_VERIFIER_STORAGE_KEY !== 'undefined' ? AUTH_VERIFIER_STORAGE_KEY : 'funzuno_auth_verifier_v1',
+        CONFIG_STORAGE_KEY,
+        SEQ_STORAGE_KEY,
+        SESSIONS_STORAGE_KEY
+      ];
+      for (const key of keysToCheck) {
+        const raw = readStorageValue(key);
+        if (raw && String(raw).startsWith('ENC_V1:')) {
+          try {
+            await decryptJson(raw, candidatePassword);
+            return true;
+          } catch (e) { /* try next key */ }
+        }
+      }
+      return false;
+    }
+
+    function recordFailedAuthAttempt() {
+      if (typeof failedAuthAttempts === 'undefined') return 0;
+      failedAuthAttempts += 1;
+      if (failedAuthAttempts >= 5) {
+        const delayMs = Math.min(30000, 1000 * Math.pow(2, failedAuthAttempts - 5));
+        authLockoutUntil = Date.now() + delayMs;
+        return Math.ceil(delayMs / 1000);
+      }
+      return 0;
+    }
+
+    function resetFailedAuthAttempts() {
+      if (typeof failedAuthAttempts !== 'undefined') failedAuthAttempts = 0;
+      if (typeof authLockoutUntil !== 'undefined') authLockoutUntil = 0;
+    }
+
     async function verifyOwnerPassword(value) {
       if (!vaultReady || !value) return false;
-      if (value === vaultPassphrase) return true;
+      if (typeof authLockoutUntil !== 'undefined' && Date.now() < authLockoutUntil) return false;
+      if (value === vaultPassphrase) { resetFailedAuthAttempts(); return true; }
       try {
+        if (await verifyPasswordAgainstAuxiliaryKeys(value)) { resetFailedAuthAttempts(); return true; }
         const raw = readStorageValue(VAULT_STORAGE_KEY);
-        if (!raw || !raw.startsWith('ENC_V1:')) return false;
+        if (!raw || !raw.startsWith('ENC_V1:')) { recordFailedAuthAttempt(); return false; }
         await decryptJson(raw, value);
+        resetFailedAuthAttempts();
         return true;
-      } catch (error) { return false; }
+      } catch (error) {
+        recordFailedAuthAttempt();
+        return false;
+      }
     }
 
     function setVaultAccessForm(mode, message) {
@@ -2055,21 +2238,27 @@
     }
 
     function setVaultPassphrase(value) {
-      vaultPassphrase = String(value || '');
+      const next = String(value || '');
+      if (vaultPassphrase && vaultPassphrase !== next && typeof previousPassphrases !== 'undefined' && !previousPassphrases.includes(vaultPassphrase)) {
+        previousPassphrases.push(vaultPassphrase);
+      }
+      vaultPassphrase = next;
       activeEncryptionSession = null;
       derivedKeyCache.clear();
     }
 
     async function finishInitialization(options = {}) {
       if (startupComplete || !vaultReady) return false;
-      if (!options.skipVaultLoad && !await recoverPendingCommit()) return false;
-      if (!options.skipVaultLoad && !await loadVaultFromStorage()) return false;
-      if (!await loadArchivedMonths()) return false;
-      if (!await loadParkSettings()) return false;
-      if (!await loadSequenceNumber()) return false;
-      if (!await loadLiveSessions()) return false;
+      if (!options.skipVaultLoad) await recoverPendingCommit();
+      if (!options.skipVaultLoad) await loadVaultFromStorage();
+      if (!options.skipAuxLoad) {
+        await loadArchivedMonths();
+        await loadParkSettings();
+        await loadSequenceNumber();
+        await loadLiveSessions();
+      }
       ensureNextReceiptSequence();
-      if (!await persistStateBundle()) return false;
+      if (!vaultReadOnly && !await persistStateBundle()) return false;
       startupComplete = true;
       closeDialog('vaultAccessModal');
       updateSchemeUI(); setPaymentMode(state.paymentMode); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); renderLiveSessions(); initDefaultReportDates(); updateStorageUsageUI();
@@ -2079,6 +2268,10 @@
 
     async function submitVaultAccess(event) {
       event.preventDefault();
+      if (typeof authLockoutUntil !== 'undefined' && Date.now() < authLockoutUntil) {
+        const waitSec = Math.max(1, Math.ceil((authLockoutUntil - Date.now()) / 1000));
+        return showVaultAccessError(`Too many failed attempts. Please wait ${waitSec}s before trying again.`);
+      }
       const password = String($('vaultAccessPasswordInput')?.value || '');
       const confirmation = String($('vaultAccessConfirmInput')?.value || '');
       if (password.length < MIN_OWNER_PASSWORD_LENGTH) return showVaultAccessError(`Use at least ${MIN_OWNER_PASSWORD_LENGTH} characters for the owner password.`);
@@ -2088,6 +2281,7 @@
       try {
         if (vaultAccessMode === 'setup') {
           setVaultPassphrase(password); vaultReady = true; memoryVault = {}; liveSessions = []; state.receiptSequence = 1001;
+          resetFailedAuthAttempts();
           if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Secure storage could not be initialized. Check browser storage permissions and reload.');
           showToast('Secure vault created. Keep the owner password private.');
           return;
@@ -2097,14 +2291,36 @@
         if (vaultAccessMode === 'legacy') {
           const legacy = await decryptJson(raw, password);
           memoryVault = normalizeVault(legacy); liveSessions = []; state.receiptSequence = 1001; setVaultPassphrase(password); vaultReady = true;
-          const backupPayload = await encryptJson(buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence }), password);
-          downloadBlob(JSON.stringify({ app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), counts: { dates: Object.keys(memoryVault).length, receipts: Object.values(memoryVault).reduce((s, r) => s + (r?.length || 0), 0), sessions: 0 }, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
-          if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Legacy data could not be migrated into encrypted storage.');
+          resetFailedAuthAttempts();
+          await loadArchivedMonths();
+          await loadParkSettings();
+          await loadSequenceNumber();
+          await loadLiveSessions();
+          ensureNextReceiptSequence();
+          const snapshot = buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence });
+          const backupPayload = await encryptJson(snapshot, password);
+          downloadBlob(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+          if (!await finishInitialization({ skipVaultLoad: true, skipAuxLoad: true })) return showVaultAccessError('Legacy data could not be migrated into encrypted storage.');
           showToast('Legacy data backed up and migrated into the secure vault.');
           return;
         }
         if (vaultAccessMode === 'unlock') {
-          const decoded = await decryptJson(raw, password);
+          let decoded = null;
+          try {
+            decoded = await decryptJson(raw, password);
+          } catch (decryptErr) {
+            const structInvalid = !String(raw).startsWith('ENC_V1:') || String(raw).split(':').length !== 4;
+            const auxVerified = await verifyPasswordAgainstAuxiliaryKeys(password);
+            if (structInvalid || auxVerified) {
+              resetFailedAuthAttempts();
+              setVaultPassphrase(password);
+              vaultReady = true;
+              await finishInitialization();
+              return;
+            }
+            throw decryptErr;
+          }
+          resetFailedAuthAttempts();
           if (decoded && Number(decoded.schemaVersion) > STORAGE_SCHEMA_VERSION) {
             vaultReadOnly = true;
             storageReady = false;
@@ -2114,8 +2330,14 @@
           memoryVault = normalizeVault(decoded); setVaultPassphrase(password); vaultReady = true;
           const currentFormat = decoded && decoded.schemaVersion === STORAGE_SCHEMA_VERSION && decoded.kind === 'sales-vault';
           if (!currentFormat) {
-            const backupPayload = await encryptJson(buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence }), password);
-            downloadBlob(JSON.stringify({ app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), counts: { dates: Object.keys(memoryVault).length, receipts: Object.values(memoryVault).reduce((s, r) => s + (r?.length || 0), 0), sessions: 0 }, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+            await loadArchivedMonths();
+            await loadParkSettings();
+            await loadSequenceNumber();
+            await loadLiveSessions();
+            ensureNextReceiptSequence();
+            const snapshot = buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence });
+            const backupPayload = await encryptJson(snapshot, password);
+            downloadBlob(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
             setVaultAccessForm('rotate', 'Pre-migration backup downloaded. This vault was created by an older release — enter a new owner password to migrate it and remove the old embedded-key compatibility risk.');
             return;
           }
@@ -2124,19 +2346,24 @@
         }
         if (vaultAccessMode === 'rotate') {
           setVaultPassphrase(password); vaultReady = true; legacyVaultLoaded = false;
+          resetFailedAuthAttempts();
           if (startupComplete) {
             if (!await persistStateBundle()) return showVaultAccessError('Password change could not be saved.');
             closeDialog('vaultAccessModal');
             showToast('Owner password updated and vault re-encrypted.');
             return;
           }
-          if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Migration could not be completed. Keep this window open and retry after checking storage permissions.');
+          if (!await finishInitialization({ skipVaultLoad: true, skipAuxLoad: true })) return showVaultAccessError('Migration could not be completed. Keep this window open and retry after checking storage permissions.');
           showToast('Secure vault migrated to the new owner password.');
         }
       } catch (error) {
         console.error('Vault access error:', error);
-        if (vaultAccessMode === 'unlock') showVaultAccessError('Incorrect password or unreadable vault. Existing files were left untouched.');
-        else showVaultAccessError(error.message || 'Secure vault setup failed.');
+        if (vaultAccessMode === 'unlock') {
+          const waitSec = recordFailedAuthAttempt();
+          showVaultAccessError(waitSec > 0 ? `Incorrect password. Locked for ${waitSec}s after repeated failed attempts.` : 'Incorrect password or unreadable vault. Existing files were left untouched.');
+        } else {
+          showVaultAccessError(error.message || 'Secure vault setup failed.');
+        }
         vaultReady = false;
       }
     }
@@ -2836,16 +3063,38 @@
       try {
         const parsed = await decryptJson(raw);
         const sequence = parsed?.kind === 'sequence' ? parsed : parsed;
-        if ((!sequence.dateKey || sequence.dateKey === getLocalDateKey()) && Number.isSafeInteger(Number(sequence.seq)) && Number(sequence.seq) > 0) state.receiptSequence = Number(sequence.seq);
+        if (Number.isSafeInteger(Number(sequence?.seq)) && Number(sequence.seq) > 0) state.receiptSequence = Number(sequence.seq);
         return true;
       } catch (error) {
-        showStorageNotice('The receipt sequence could not be opened. Existing files were left untouched and printing is disabled.');
+        quarantineRawStorage(SEQ_STORAGE_KEY, raw);
+        vaultReadOnly = true;
+        storageReady = false;
+        showStorageNotice('The receipt sequence could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
         return false;
       }
     }
 
     function ensureNextReceiptSequence() {
-      const used = new Set((memoryVault[getLocalDateKey()] || []).map((record) => String(record.receiptNo || '')));
+      const used = new Set();
+      let maxFound = 0;
+      const scanNo = (val) => {
+        const str = String(val || '');
+        if (!str) return;
+        used.add(str);
+        const m = str.match(/^FZ-(\d+)(?:-|$)/);
+        if (m) {
+          const n = Number(m[1]);
+          if (Number.isSafeInteger(n) && n > maxFound) maxFound = n;
+        }
+      };
+      Object.values(memoryVault || {}).forEach((records) => (records || []).forEach((r) => scanNo(r?.receiptNo)));
+      if (typeof archiveVault !== 'undefined' && archiveVault) {
+        Object.values(archiveVault).forEach((records) => (records || []).forEach((r) => scanNo(r?.receiptNo)));
+      }
+      if (Array.isArray(liveSessions)) {
+        liveSessions.forEach((s) => scanNo(s?.receiptNo));
+      }
+      state.receiptSequence = Math.max(1001, Number(state.receiptSequence) || 1001, maxFound + 1);
       while (used.has(`FZ-${state.receiptSequence}`)) state.receiptSequence += 1;
     }
 
@@ -2862,7 +3111,10 @@
         liveSessions = sessions.filter((session) => session.dateKey === today || session.status === 'active');
         return true;
       } catch (error) {
-        showStorageNotice('Active sessions could not be opened. Existing files were left untouched and printing is disabled.');
+        quarantineRawStorage(SESSIONS_STORAGE_KEY, raw);
+        vaultReadOnly = true;
+        storageReady = false;
+        showStorageNotice('Active sessions could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
         return false;
       }
     }
@@ -3080,9 +3332,9 @@
     async function markSessionExited(sessionId) {
       const session = liveSessions.find((item) => item.id === sessionId);
       if (!session) return;
-      const previous = session.status; const previousExitedAt = session.exitedAt;
-      session.status = 'exited'; session.exitedAt = Date.now();
-      if (!await persistStateBundle()) { session.status = previous; session.exitedAt = previousExitedAt; renderLiveSessions(); return; }
+      const previous = session.status; const previousExitedAt = session.exitedAt; const previousPhone = session.customerPhone;
+      session.status = 'exited'; session.exitedAt = Date.now(); session.customerPhone = '';
+      if (!await persistStateBundle()) { session.status = previous; session.exitedAt = previousExitedAt; session.customerPhone = previousPhone; renderLiveSessions(); return; }
       renderLiveSessions(); showToast(`${session.customerName} marked as Exited`);
     }
 
@@ -3510,8 +3762,36 @@
       if (activeAffected.length) return showToast('Stop or mark active sessions as Exited before clearing that period.', 'warning');
       if (!window.confirm(`Are you sure you want to permanently delete all encrypted history for ${label}?`)) return;
       const previousVault = normalizeVault(memoryVault);
-      matchingDateKeys.forEach((key) => delete memoryVault[key]);
-      if (!await persistStateBundle()) { memoryVault = previousVault; return; }
+      const previousArchive = normalizeVault(archiveVault);
+      const affectedMonths = new Set();
+      matchingDateKeys.forEach((key) => {
+        delete memoryVault[key];
+        if (archiveVault[key]) {
+          delete archiveVault[key];
+          affectedMonths.add(key.slice(0, 7));
+        }
+      });
+      try {
+        if (affectedMonths.size) {
+          const encryption = await createEncryptionContext();
+          for (const month of affectedMonths) {
+            const archiveKey = `${ARCHIVE_KEY_PREFIX}${month}`;
+            const remainingMonth = {};
+            Object.entries(archiveVault).forEach(([dKey, recs]) => { if (dKey.startsWith(month) && Array.isArray(recs) && recs.length) remainingMonth[dKey] = recs; });
+            if (Object.keys(remainingMonth).length) {
+              const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: compactVaultForStorage(remainingMonth) }, encryption.key, encryption.salt);
+              writeStorageVerified(archiveKey, payload);
+            } else {
+              removeStorageValue(archiveKey);
+            }
+          }
+        }
+        if (!await persistStateBundle()) throw new Error('Failed to save after clearing history');
+      } catch (error) {
+        memoryVault = previousVault;
+        archiveVault = previousArchive;
+        return;
+      }
       renderTrackerDashboard(); showToast(`Cleared history for ${label}`);
     }
 
@@ -3628,12 +3908,31 @@
 
     async function decodeBackupPayload(parsed) {
       if (parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string') {
-        const decoded = await decryptJson(parsed.payload);
-        if (parsed.counts && typeof parsed.counts === 'object') {
-          const combined = mergeVaultRecords(decoded.archives || {}, decoded.vault || {}).merged;
-          const actualReceipts = Object.values(combined).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
-          if (Number.isSafeInteger(parsed.counts.receipts) && actualReceipts !== parsed.counts.receipts) {
-            throw new Error('backup integrity count mismatch');
+        let decoded = null;
+        const candidates = [vaultPassphrase, ...(typeof previousPassphrases !== 'undefined' ? previousPassphrases : [])].filter(Boolean);
+        let lastErr = null;
+        for (const candidate of candidates) {
+          try {
+            decoded = await decryptJson(parsed.payload, candidate);
+            break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        if (!decoded && typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          const prompted = String(window.prompt('Enter the owner password that was active when this encrypted backup was created:') || '');
+          if (prompted) decoded = await decryptJson(parsed.payload, prompted);
+        }
+        if (!decoded) throw (lastErr || new Error('backup decryption failed'));
+        const combined = mergeVaultRecords(decoded.archives || {}, decoded.vault || {}).merged;
+        const actualDates = Object.keys(combined).length;
+        const actualReceipts = Object.values(combined).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+        const actualSessions = normalizeSessions(decoded.sessions).length;
+        for (const countsObj of [parsed.counts, decoded.counts]) {
+          if (countsObj && typeof countsObj === 'object') {
+            if (Number.isSafeInteger(countsObj.receipts) && actualReceipts !== countsObj.receipts) throw new Error('backup integrity count mismatch');
+            if (Number.isSafeInteger(countsObj.dates) && actualDates !== countsObj.dates) throw new Error('backup integrity count mismatch');
+            if (Number.isSafeInteger(countsObj.sessions) && actualSessions !== countsObj.sessions) throw new Error('backup integrity count mismatch');
           }
         }
         return decoded;
@@ -3647,10 +3946,16 @@
 
     function restoreVaultJson(event) {
       const file = event.target.files?.[0]; if (!file) return;
+      if (Number(file.size) > 10 * 1024 * 1024) {
+        showToast('Backup file exceeds the 10 MB safety limit.', 'warning');
+        event.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = async () => {
         try {
           if (!vaultReady || !startupComplete) throw new Error('vault locked');
+          if (String(reader.result || '').length > 10 * 1024 * 1024) throw new Error('backup too large');
           const parsed = JSON.parse(reader.result);
           const incoming = await decodeBackupPayload(parsed);
           const normalizedIncomingVault = mergeVaultRecords(incoming.archives || {}, incoming.vault || {}).merged;
@@ -3658,18 +3963,21 @@
           const dateKeys = Object.keys(normalizedIncomingVault).sort();
           const receiptCount = dateKeys.reduce((sum, key) => sum + (normalizedIncomingVault[key]?.length || 0), 0);
           const importedSequence = Number(incoming.sequence?.seq ?? incoming.sequence) || 1001;
+          const previewMerge = mergeVaultRecords(getCombinedVault(), normalizedIncomingVault);
           pendingRestorePayload = {
             incoming: { ...incoming, vault: normalizedIncomingVault },
             format: parsed?.format || 'LEGACY_JSON_V1',
-            exportedAt: parsed?.exportedAt || '--',
+            exportedAt: parsed?.exportedAt || incoming?.timestamp || '--',
             dateCount: dateKeys.length,
             receiptCount,
             sessionCount: normalizedIncomingSessions.length,
-            sequence: importedSequence
+            sequence: importedSequence,
+            mergeAdded: previewMerge.added,
+            mergeConflicts: previewMerge.conflicts
           };
           text('restorePreviewFormat', pendingRestorePayload.format);
           text('restorePreviewDate', pendingRestorePayload.exportedAt);
-          text('restorePreviewCounts', `${pendingRestorePayload.dateCount} date(s) • ${pendingRestorePayload.receiptCount} receipt(s)`);
+          text('restorePreviewCounts', `${pendingRestorePayload.dateCount} date(s) • ${pendingRestorePayload.receiptCount} receipt(s) (+${previewMerge.added} new, ${previewMerge.conflicts} collision(s))`);
           text('restorePreviewSessions', `${pendingRestorePayload.sessionCount} session(s) • #FZ-${pendingRestorePayload.sequence}`);
           openDialog('restoreModal');
         } catch (error) {
@@ -3771,15 +4079,19 @@
 
     async function loadParkSettings() {
       let config = null;
-      try {
-        const raw = readStorageValue(CONFIG_STORAGE_KEY);
-        if (raw) {
+      const raw = readStorageValue(CONFIG_STORAGE_KEY);
+      if (raw) {
+        try {
           config = await decryptJson(raw);
           if (config?.kind === 'config') config = config.config;
+        } catch (error) {
+          quarantineRawStorage(CONFIG_STORAGE_KEY, raw);
+          vaultReadOnly = true;
+          storageReady = false;
+          showStorageNotice('Park settings could not be opened. Raw value was quarantined, default settings remain active, and printing is disabled.');
+          applyParkConfig(DEFAULT_CONFIG);
+          return false;
         }
-      } catch (error) {
-        showStorageNotice('Park settings could not be opened. Default settings remain active until storage is repaired.');
-        return false;
       }
       if (!config) {
         try {

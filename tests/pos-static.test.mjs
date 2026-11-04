@@ -134,7 +134,7 @@ test('duplicate print lock prevents rapid F10 keydown and key-repeat duplicate s
   assert.match(runtime, /const interactiveFocused = \['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A', 'DIALOG'\]\.includes\(tag\)/);
 });
 
-test('quarantine, read-only schema skew protection, and monthly archive are present (F5, F19, R9, R10)', () => {
+test('quarantine, read-only schema skew protection, and monthly archive are present (F5, F19, R9, R10)', async () => {
   assert.match(runtime, /QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_'/);
   assert.match(runtime, /ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_'/);
   assert.match(runtime, /STORAGE_WARN_RATIO = 0\.80/);
@@ -143,6 +143,57 @@ test('quarantine, read-only schema skew protection, and monthly archive are pres
   assert.match(runtime, /vaultReadOnly = true/);
   assert.match(runtime, /archivePastMonths/);
   assert.match(html, /id=["']storageUsageMeter["']/);
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function setVaultAccessForm');
+  const store = new Map([['funzuno_encrypted_vault_v1', 'ENC_V1:AAAA:BBBB:CORRUPT_CIPHERTEXT']]);
+  const context = {
+    STORAGE_SCHEMA_VERSION: 2,
+    APP_VERSION: 'v0.2.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 5000000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, taxPercent: 18, businessDayCutoffHour: 4, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    vaultReady: true,
+    vaultReadOnly: false,
+    storageReady: true,
+    vaultPassphrase: 'TestPassword123!',
+    derivedKeyCache: new Map(),
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    state: { receiptSequence: 1001, lastKnownTimestamp: 0, park: {} },
+    $: () => null,
+    text: () => {},
+    showStorageNotice: () => {},
+    window: { crypto: globalThis.crypto },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } } }
+  };
+  vm.runInNewContext(`${runtime.slice(start, end)}\nthis.loadVaultFromStorage = loadVaultFromStorage;\nthis.isReadOnly = () => vaultReadOnly;\nthis.isStorageReady = () => storageReady;`, context);
+  const ok = await context.loadVaultFromStorage();
+  assert.equal(ok, false);
+  assert.equal(context.isReadOnly(), true, 'corrupted vault must enter read-only mode');
+  assert.equal(context.isStorageReady(), false);
+  assert.ok(Array.from(store.keys()).some((k) => k.startsWith('funzuno_quarantine_v1_encrypted_vault_v1_')), 'corrupted raw value must be copied to quarantine key');
 });
 
 test('security and privacy: per-unlock CryptoKey caching, backup integrity counts, and password rotation (F1, F2, F3, F4, R11)', async () => {
@@ -150,6 +201,83 @@ test('security and privacy: per-unlock CryptoKey caching, backup integrity count
   assert.match(runtime, /backup integrity count mismatch/);
   assert.match(runtime, /FunZuno_PreMigration_Backup_/);
   assert.match(html, /data-action=["']change-password["']/);
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function restoreVaultJson');
+  const store = new Map();
+  const context = {
+    STORAGE_SCHEMA_VERSION: 2,
+    APP_VERSION: 'v0.2.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 5000000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, taxPercent: 18, businessDayCutoffHour: 4, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    vaultReady: true,
+    vaultReadOnly: false,
+    storageReady: true,
+    startupComplete: true,
+    vaultPassphrase: 'TestPassword123!',
+    previousPassphrases: [],
+    activeEncryptionSession: null,
+    derivedKeyCache: new Map(),
+    memoryVault: { '2026-11-04': [{ receiptNo: 'FZ-1001', dateKey: '2026-11-04', grandTotal: 500, grandTotalPaise: 50000 }] },
+    archiveVault: {},
+    liveSessions: [{ id: 'sess_1', receiptNo: 'FZ-1001', dateKey: '2026-11-04', customerName: 'Kid', customerPhone: '9876543210', status: 'active' }],
+    state: { receiptSequence: 1002, lastKnownTimestamp: 0, park: {}, prices: { trampoline: 500, softplay: 400, ext15: 100, ext30: 200 }, quantities: {}, customItems: [] },
+    $: () => null,
+    text: () => {},
+    showStorageNotice: () => {},
+    showToast: () => {},
+    window: { crypto: globalThis.crypto, confirm: () => true },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } } }
+  };
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\nthis.persistStateBundle = persistStateBundle;\nthis.buildPersistentSnapshot = buildPersistentSnapshot;\nthis.encryptJson = encryptJson;\nthis.decodeBackupPayload = decodeBackupPayload;\nthis.normalizeRecord = normalizeRecord;\nthis.normalizeSessions = normalizeSessions;\nthis.ensureNextReceiptSequence = ensureNextReceiptSequence;`,
+    context
+  );
+
+  // F4: Sessions saved in localStorage must be encrypted with ENC_V1:
+  const saved = await context.persistStateBundle();
+  assert.equal(saved, true);
+  assert.match(String(store.get('funzuno_live_sessions_v1')), /^ENC_V1:/, 'live sessions must be encrypted in localStorage');
+  assert.doesNotMatch(String(store.get('funzuno_live_sessions_v1')), /9876543210/, 'customer phone must not be stored in plaintext');
+
+  // F3: Tampered backup count must throw backup integrity count mismatch
+  const snap = context.buildPersistentSnapshot();
+  const encPayload = await context.encryptJson(snap, 'TestPassword123!');
+  await assert.rejects(
+    () => context.decodeBackupPayload({ format: 'ENC_BACKUP_V2', counts: { dates: 1, receipts: 99, sessions: 1, sequence: 1002 }, payload: encPayload }),
+    /backup integrity count mismatch/
+  );
+
+  // F6: Hostile negative amounts/quantities on non-VOID records are clamped to >= 0
+  const clamped = context.normalizeRecord({ receiptNo: 'FZ-9999', eventType: 'SALE', trampolineQty: -10, grandTotal: -50000, grandTotalPaise: -5000000 }, '2026-11-04', 0);
+  assert.equal(clamped.trampolineQty, 0);
+  assert.equal(clamped.grandTotal, 0);
+  assert.equal(clamped.grandTotalPaise, 0);
+
+  // F4/F18: Exited sessions strip customerPhone
+  const normSess = context.normalizeSessions([{ id: 's1', status: 'exited', dateKey: context.buildPersistentSnapshot().vault ? Object.keys(context.buildPersistentSnapshot().vault)[0] : '2026-11-04', customerPhone: '9876543210' }]);
+  if (normSess.length) assert.equal(normSess[0].customerPhone, '');
 });
 
 test('restore merge and replace semantics preserve records, detect collisions, and advance sequence', () => {

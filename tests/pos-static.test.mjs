@@ -134,6 +134,17 @@ test('duplicate print lock prevents rapid F10 keydown and key-repeat duplicate s
   assert.match(runtime, /const interactiveFocused = \['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A', 'DIALOG'\]\.includes\(tag\)/);
 });
 
+test('quarantine, read-only schema skew protection, and monthly archive are present (F5, F19, R9, R10)', () => {
+  assert.match(runtime, /QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_'/);
+  assert.match(runtime, /ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_'/);
+  assert.match(runtime, /STORAGE_WARN_RATIO = 0\.80/);
+  assert.match(runtime, /quarantineRawStorage\(VAULT_STORAGE_KEY,\s*raw\)/);
+  assert.match(runtime, /Number\(value\.schemaVersion\) > STORAGE_SCHEMA_VERSION/);
+  assert.match(runtime, /vaultReadOnly = true/);
+  assert.match(runtime, /archivePastMonths/);
+  assert.match(html, /id=["']storageUsageMeter["']/);
+});
+
 test('restore merge and replace semantics preserve records, detect collisions, and advance sequence', () => {
   const start = runtime.indexOf('function escapeHtml');
   const end = runtime.indexOf('function restoreVaultJson');

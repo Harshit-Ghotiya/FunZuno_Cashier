@@ -2,6 +2,19 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.3 — Quarantine read-only protection, capacity meter, and monthly archiving (F5, F19, R9, R10) — 2026-11-04
+
+### Changed files and functions
+
+- Added `quarantineRawStorage`, `vaultReadOnly` protection, and future-schema detection (`schemaVersion > STORAGE_SCHEMA_VERSION`) in `FunZuno_POS.html` so unreadable or newer vaults enter read-only mode without overwriting existing storage.
+- Added `#storageUsageMeter`, `updateStorageUsageUI` (80% warning threshold), `loadArchivedMonths`, `archivePastMonths`, and `getCombinedVault` so past months can be archived into `funzuno_archive_v1_<YYYY-MM>` keys while remaining visible in reports and backups.
+- Added test assertions in `tests/pos-static.test.mjs`.
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.2 — Synchronous duplicate print lock and key-repeat guard (R2, F12) — 2026-11-04
 
 ### Changed files and functions

@@ -1157,12 +1157,14 @@
         <div class="row wrap">
           <h2 id="trackerModalTitle" style="font-size:18px;font-weight:900"><svg class="ic ic-lg t-indigo"><use href="#i-chart"/></svg> FunZuno Private Sales &amp; Customer Vault</h2>
           <span class="badge badge-emerald" style="font-size:10px;text-transform:uppercase">AES-GCM Encrypted Offline</span>
+          <span id="storageUsageMeter" class="badge badge-subtle mono" style="font-size:10px" title="Local storage capacity used">Storage: 0%</span>
         </div>
         <p class="fs-sm muted" style="margin-top:.15rem">Filter by Today, Single Date, Weekly, Monthly, or a Custom Range and export to Excel, CSV or PDF</p>
       </div>
       <div class="row wrap">
         <button type="button" class="btn btn-amber" data-action="backup" title="Save a backup file to USB / Google Drive"><svg class="ic"><use href="#i-save"/></svg> Backup Vault (.json)</button>
         <button type="button" class="btn btn-subtle" data-action="restore" title="Restore history from a backup file"><svg class="ic t-amber"><use href="#i-upload"/></svg> Restore</button>
+        <button type="button" class="btn btn-subtle" data-action="archive-months" title="Move past months into encrypted archive keys to free primary vault capacity"><svg class="ic t-indigo"><use href="#i-calendar"/></svg> Archive Past Months</button>
         <input type="file" id="restoreVaultInput" accept=".json,application/json" class="hidden">
         <button type="button" class="btn btn-emerald" data-action="export-excel"><svg class="ic"><use href="#i-file"/></svg> Export Excel (.xls)</button>
         <button type="button" class="btn btn-subtle" data-action="export-csv"><svg class="ic t-emerald"><use href="#i-file"/></svg> Export CSV</button>
@@ -1441,9 +1443,13 @@
     const CONFIG_STORAGE_KEY = 'funzuno_park_config_v2';
     const SEQ_STORAGE_KEY = 'funzuno_receipt_seq_v1';
     const PENDING_COMMIT_STORAGE_KEY = 'funzuno_pending_commit_v1';
+    const ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_';
+    const QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_';
     const STORAGE_SCHEMA_VERSION = 2;
+    const APP_VERSION = 'v0.2.0';
     const MIN_OWNER_PASSWORD_LENGTH = 8;
     const MAX_STORAGE_BYTES = 4500000;
+    const STORAGE_WARN_RATIO = 0.80;
 
     const DEFAULT_CONFIG = {
       shop: 'FUNZUNO',
@@ -1488,6 +1494,7 @@
     };
 
     let memoryVault = {};
+    let archiveVault = {};
     let liveSessions = [];
     let audioContext = null;
     let toastTimer = null;
@@ -1495,6 +1502,7 @@
     let vaultPassphrase = '';
     let vaultAccessMode = 'setup';
     let vaultReady = false;
+    let vaultReadOnly = false;
     let startupComplete = false;
     let storageReady = false;
     let printInProgress = false;
@@ -1736,8 +1744,31 @@
       return result;
     }
 
+    function quarantineRawStorage(key, rawValue) {
+      if (!rawValue) return;
+      try {
+        const suffix = key.replace(/^funzuno_/, '');
+        localStorage.setItem(`${QUARANTINE_KEY_PREFIX}${suffix}_${Date.now()}`, String(rawValue));
+      } catch (e) { /* best-effort quarantine */ }
+    }
+
+    function updateStorageUsageUI() {
+      const used = storageBytes();
+      const ratio = Math.min(1, used / MAX_STORAGE_BYTES);
+      const percent = Math.round(ratio * 100);
+      const meter = $('storageUsageMeter');
+      if (meter) {
+        meter.textContent = `Storage: ${percent}% (${Math.round(used / 1024)} KB)`;
+        meter.className = `badge mono ${ratio >= STORAGE_WARN_RATIO ? 'badge-rose' : ratio >= 0.6 ? 'badge-amber' : 'badge-subtle'}`;
+      }
+      if (ratio >= STORAGE_WARN_RATIO) {
+        showStorageNotice(`Browser storage is at ${percent}% capacity (>= 80% threshold). Export an encrypted backup and click "Archive Past Months" in Reports.`);
+      }
+      return { used, ratio, percent };
+    }
+
     function buildVaultPayload(vault = memoryVault) {
-      return { schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'sales-vault', vault: normalizeVault(vault) };
+      return { schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sales-vault', vault: normalizeVault(vault) };
     }
 
     function normalizeSessions(value) {
@@ -1760,8 +1791,11 @@
     function buildPersistentSnapshot(overrides = {}) {
       return {
         schemaVersion: STORAGE_SCHEMA_VERSION,
+        appVersion: APP_VERSION,
+        lastWriterVersion: APP_VERSION,
         kind: 'funzuno-state',
         vault: normalizeVault(overrides.vault ?? memoryVault),
+        archives: normalizeVault(overrides.archives ?? archiveVault),
         sessions: normalizeSessions(overrides.sessions ?? liveSessions),
         config: normalizeConfig(overrides.config ?? state.park),
         sequence: Math.max(1001, Number(overrides.sequence ?? state.receiptSequence) || 1001)
@@ -1769,6 +1803,10 @@
     }
 
     async function persistStateBundle(overrides = {}, options = {}) {
+      if (vaultReadOnly) {
+        showStorageNotice('Vault is in read-only mode (newer schema or quarantined storage). Saves and printing are blocked.');
+        return false;
+      }
       if (!vaultReady || !vaultPassphrase || !hasWebCrypto()) {
         showStorageNotice('Secure storage is locked or unavailable. No receipt can be printed yet.');
         return false;
@@ -1778,9 +1816,9 @@
         const encryption = await createEncryptionContext();
         const payloads = {
           vault: await encryptJsonWithKey(buildVaultPayload(snapshot.vault), encryption.key, encryption.salt),
-          sessions: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'sessions', sessions: snapshot.sessions }, encryption.key, encryption.salt),
-          config: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'config', config: snapshot.config }, encryption.key, encryption.salt),
-          sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt)
+          sessions: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sessions', sessions: snapshot.sessions }, encryption.key, encryption.salt),
+          config: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'config', config: snapshot.config }, encryption.key, encryption.salt),
+          sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt)
         };
         if (options.journal !== false) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, await encryptJsonWithKey(snapshot, encryption.key, encryption.salt));
         writeStorageVerified(VAULT_STORAGE_KEY, payloads.vault);
@@ -1789,13 +1827,76 @@
         writeStorageVerified(SEQ_STORAGE_KEY, payloads.sequence);
         removeStorageValue(PENDING_COMMIT_STORAGE_KEY);
         storageReady = true;
-        if (storageBytes() > MAX_STORAGE_BYTES * 0.75) showStorageNotice('Browser storage is over 75% full. Export an encrypted backup and archive older history soon.');
+        updateStorageUsageUI();
         return true;
       } catch (error) {
         console.error('Persistent state save error:', error);
         showStorageNotice(`Secure state could not be saved: ${error.message || 'check browser storage permissions'}. Printing is blocked.`);
         storageReady = false;
         return false;
+      }
+    }
+
+    async function loadArchivedMonths() {
+      archiveVault = {};
+      if (!vaultReady) return true;
+      try {
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key && key.startsWith(ARCHIVE_KEY_PREFIX)) keys.push(key);
+        }
+        for (const key of keys.sort()) {
+          const raw = readStorageValue(key);
+          if (!raw) continue;
+          const decoded = await decryptJson(raw);
+          const monthVault = normalizeVault(decoded?.vault || decoded);
+          Object.assign(archiveVault, monthVault);
+        }
+        return true;
+      } catch (error) {
+        console.error('Archive load error:', error);
+        showStorageNotice('An archived month key could not be opened. Vault entered read-only protection mode.');
+        vaultReadOnly = true;
+        storageReady = false;
+        return false;
+      }
+    }
+
+    async function archivePastMonths() {
+      if (!startupComplete || !storageReady || vaultReadOnly) return showToast('Vault is not writable right now.', 'warning');
+      const currentMonth = getLocalDateKey().slice(0, 7);
+      const pastKeys = Object.keys(memoryVault).filter((dateKey) => dateKey.slice(0, 7) < currentMonth).sort();
+      if (!pastKeys.length) return showToast('No past-month records in the primary vault to archive.', 'warning');
+      const byMonth = {};
+      pastKeys.forEach((dateKey) => {
+        const month = dateKey.slice(0, 7);
+        if (!byMonth[month]) byMonth[month] = {};
+        byMonth[month][dateKey] = memoryVault[dateKey];
+      });
+      const previousVault = normalizeVault(memoryVault);
+      const previousArchive = normalizeVault(archiveVault);
+      try {
+        const encryption = await createEncryptionContext();
+        let archivedCount = 0;
+        for (const [month, monthRecords] of Object.entries(byMonth)) {
+          const archiveKey = `${ARCHIVE_KEY_PREFIX}${month}`;
+          const existingMonth = {};
+          Object.entries(archiveVault).forEach(([dKey, recs]) => { if (dKey.startsWith(month)) existingMonth[dKey] = recs; });
+          const mergedMonth = mergeVaultRecords(existingMonth, monthRecords).merged;
+          const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: mergedMonth }, encryption.key, encryption.salt);
+          writeStorageVerified(archiveKey, payload);
+          Object.entries(mergedMonth).forEach(([dKey, recs]) => { archiveVault[dKey] = recs; });
+          Object.keys(monthRecords).forEach((dKey) => { archivedCount += (memoryVault[dKey]?.length || 0); delete memoryVault[dKey]; });
+        }
+        if (!await persistStateBundle()) throw new Error('Primary vault save failed after archiving');
+        renderTrackerDashboard();
+        updateStorageUsageUI();
+        showToast(`Archived ${archivedCount} receipt(s) across ${Object.keys(byMonth).length} month(s) into encrypted storage.`);
+      } catch (error) {
+        memoryVault = previousVault;
+        archiveVault = previousArchive;
+        showToast(error.message || 'Monthly archive could not be completed.', 'warning');
       }
     }
 
@@ -1822,13 +1923,22 @@
       if (!raw) { memoryVault = {}; return true; }
       try {
         const value = await decryptJson(raw);
+        if (value && Number(value.schemaVersion) > STORAGE_SCHEMA_VERSION) {
+          vaultReadOnly = true;
+          storageReady = false;
+          showStorageNotice(`This vault was saved by a newer version (schema v${value.schemaVersion}). Running in read-only mode to prevent data loss.`);
+          return false;
+        }
         const candidate = normalizeVault(value);
         memoryVault = candidate;
         legacyVaultLoaded = !(value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'sales-vault');
         return true;
       } catch (error) {
         console.error('Vault load error:', error);
-        showStorageNotice('The saved vault could not be opened. Existing files were left untouched and printing is disabled.');
+        quarantineRawStorage(VAULT_STORAGE_KEY, raw);
+        vaultReadOnly = true;
+        storageReady = false;
+        showStorageNotice('The saved vault could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
         return false;
       }
     }
@@ -1879,6 +1989,7 @@
       if (startupComplete || !vaultReady) return false;
       if (!options.skipVaultLoad && !await recoverPendingCommit()) return false;
       if (!options.skipVaultLoad && !await loadVaultFromStorage()) return false;
+      if (!await loadArchivedMonths()) return false;
       if (!await loadParkSettings()) return false;
       if (!await loadSequenceNumber()) return false;
       if (!await loadLiveSessions()) return false;
@@ -1886,7 +1997,7 @@
       if (!await persistStateBundle()) return false;
       startupComplete = true;
       closeDialog('vaultAccessModal');
-      updateSchemeUI(); setPaymentMode(state.paymentMode); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); renderLiveSessions(); initDefaultReportDates();
+      updateSchemeUI(); setPaymentMode(state.paymentMode); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); renderLiveSessions(); initDefaultReportDates(); updateStorageUsageUI();
       window.setInterval(renderLiveSessions, 1000);
       return true;
     }
@@ -1917,6 +2028,12 @@
         }
         if (vaultAccessMode === 'unlock') {
           const decoded = await decryptJson(raw, password);
+          if (decoded && Number(decoded.schemaVersion) > STORAGE_SCHEMA_VERSION) {
+            vaultReadOnly = true;
+            storageReady = false;
+            showStorageNotice(`This vault was written by a newer release (schema v${decoded.schemaVersion}). Read-only mode enabled.`);
+            return showVaultAccessError(`Vault schema v${decoded.schemaVersion} is newer than this app (v${STORAGE_SCHEMA_VERSION}). Open the latest FunZuno_POS.html.`);
+          }
           memoryVault = normalizeVault(decoded); setVaultPassphrase(password); vaultReady = true;
           const currentFormat = decoded && decoded.schemaVersion === STORAGE_SCHEMA_VERSION && decoded.kind === 'sales-vault';
           if (!currentFormat) {
@@ -2992,6 +3109,19 @@
       renderTrackerDashboard();
     }
 
+    function getCombinedVault() {
+      const combined = {};
+      Object.entries(archiveVault).forEach(([dateKey, records]) => {
+        if (Array.isArray(records) && records.length) combined[dateKey] = records.slice();
+      });
+      Object.entries(memoryVault).forEach(([dateKey, records]) => {
+        if (!Array.isArray(records) || !records.length) return;
+        if (!combined[dateKey]) combined[dateKey] = records.slice();
+        else combined[dateKey] = mergeVaultRecords({ [dateKey]: combined[dateKey] }, { [dateKey]: records }).merged[dateKey];
+      });
+      return combined;
+    }
+
     function getFilteredReportData() {
       const today = getLocalDateKey(); let startKey = today; let endKey = today; let label = `Today (${formatDateKeyPretty(today)})`;
       const mode = state.reportFilter.mode;
@@ -3006,9 +3136,10 @@
         startKey = $('reportFromDate')?.value || today; endKey = $('reportToDate')?.value || today;
         if (startKey > endKey) [startKey, endKey] = [endKey, startKey]; label = `${formatDateKeyPretty(startKey)} to ${formatDateKeyPretty(endKey)}`;
       }
-      const matchingDateKeys = Object.keys(memoryVault).filter((key) => key >= startKey && key <= endKey).sort();
-      const records = matchingDateKeys.flatMap((key) => Array.isArray(memoryVault[key]) ? memoryVault[key] : []);
-      return { startKey, endKey, label, records, matchingDateKeys };
+      const combinedVault = getCombinedVault();
+      const matchingDateKeys = Object.keys(combinedVault).filter((key) => key >= startKey && key <= endKey).sort();
+      const records = matchingDateKeys.flatMap((key) => Array.isArray(combinedVault[key]) ? combinedVault[key] : []);
+      return { startKey, endKey, label, records, matchingDateKeys, combinedVault };
     }
 
     function computeReportAggregates(records) {
@@ -3024,7 +3155,8 @@
     }
 
     function renderTrackerDashboard() {
-      const { label, records, matchingDateKeys } = getFilteredReportData();
+      updateStorageUsageUI();
+      const { label, records, matchingDateKeys, combinedVault } = getFilteredReportData();
       const aggregate = computeReportAggregates(records);
       text('reportActiveRangeLabel', label); text('kpiTotalAdmissions', aggregate.totalAdmissions); text('kpiTotalReceipts', `${aggregate.totalReceipts} receipt(s)`);
       text('kpiTrampolineQty', aggregate.trampolineQty); text('kpiTrampolineRev', formatCompactMoney(aggregate.trampolineRev)); text('kpiSoftplayQty', aggregate.softplayQty);
@@ -3035,7 +3167,7 @@
       if (!['today', 'single'].includes(state.reportFilter.mode)) {
         daySection?.classList.remove('hidden');
         dayBody.innerHTML = matchingDateKeys.length ? matchingDateKeys.slice().reverse().map((key) => {
-          const day = computeReportAggregates(memoryVault[key] || []);
+          const day = computeReportAggregates(combinedVault[key] || []);
           return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td class="num">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
         }).join('') : '<tr><td colspan="8" class="empty">No dates with recorded transactions in this period.</td></tr>';
       } else { daySection?.classList.add('hidden'); if (dayBody) dayBody.replaceChildren(); }
@@ -3063,14 +3195,14 @@
     }
 
     function exportReportExcel() {
-      const { startKey, endKey, label, records, matchingDateKeys } = getFilteredReportData();
+      const { startKey, endKey, label, records, matchingDateKeys, combinedVault } = getFilteredReportData();
       const aggregate = computeReportAggregates(records);
       const spreadsheetText = (value) => {
         const raw = String(value ?? '');
         return escapeHtml(/^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw);
       };
       const dayRows = matchingDateKeys.map((key) => {
-        const day = computeReportAggregates(memoryVault[key] || []);
+        const day = computeReportAggregates(combinedVault[key] || []);
         return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)}</td><td>${escapeHtml(day.trampolineRev)}</td><td>${escapeHtml(day.softplayQty)}</td><td>${escapeHtml(day.softplayRev)}</td><td>${escapeHtml(day.extrasRev)}</td><td>${escapeHtml(day.discountTotal)}</td><td><b>${escapeHtml(day.netRevenue)}</b></td></tr>`;
       }).join('');
       const receiptRows = records.map((record) => `<tr><td>${escapeHtml(record.dateKey)}</td><td>${escapeHtml(record.time || '')}</td><td>#${escapeHtml(record.receiptNo || '')}</td><td>${spreadsheetText(record.customerName || '')}</td><td style="mso-number-format:'\\@'">${spreadsheetText(record.customerPhone || '')}</td><td>${escapeHtml(record.trampolineQty || 0)}</td><td>${escapeHtml(record.softplayQty || 0)}</td><td>${spreadsheetText(record.itemsSummary || '')}</td><td>${escapeHtml(record.subtotal || 0)}</td><td>${escapeHtml(record.discountPercent || 0)}%</td><td>${escapeHtml(record.discountAmount || 0)}</td><td>${spreadsheetText(record.paymentMode || 'CASH')}</td><td>${spreadsheetText(record.paymentReference || '')}</td><td>${escapeHtml(fromPaise(record.cashTenderedPaise || 0))}</td><td>${escapeHtml(fromPaise(record.changePaise || 0))}</td><td><b>${escapeHtml(record.grandTotal || 0)}</b></td></tr>`).join('');
@@ -3091,9 +3223,9 @@
     }
 
     function buildReportHtml() {
-      const { label, records, matchingDateKeys } = getFilteredReportData(); const aggregate = computeReportAggregates(records);
+      const { label, records, matchingDateKeys, combinedVault } = getFilteredReportData(); const aggregate = computeReportAggregates(records);
       const dayRows = matchingDateKeys.map((key) => {
-        const day = computeReportAggregates(memoryVault[key] || []);
+        const day = computeReportAggregates(combinedVault[key] || []);
         return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
       }).join('');
       const receiptRows = records.map((record) => `<tr><td>${escapeHtml(formatDateKeyPretty(record.dateKey))} ${escapeHtml(record.time || '')}</td><td><b>#${escapeHtml(record.receiptNo || '')}</b></td><td>${escapeHtml(record.customerName || '-')}</td><td>${escapeHtml(record.customerPhone || '-')}</td><td>${escapeHtml(record.itemsSummary || '-')}</td><td>${record.discountAmount > 0 ? `-${escapeHtml(formatMoney(record.discountAmount))}` : '-'}</td><td>${escapeHtml(record.paymentMode || 'CASH')}</td><td>${escapeHtml(record.paymentReference || '-')}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatMoney(record.grandTotal || 0))}</td></tr>`).join('');
@@ -3165,13 +3297,13 @@
           if (!vaultReady || !startupComplete) throw new Error('vault locked');
           const parsed = JSON.parse(reader.result);
           const incoming = await decodeBackupPayload(parsed);
-          const normalizedIncomingVault = normalizeVault(incoming.vault);
+          const normalizedIncomingVault = mergeVaultRecords(incoming.archives || {}, incoming.vault || {}).merged;
           const normalizedIncomingSessions = normalizeSessions(incoming.sessions);
           const dateKeys = Object.keys(normalizedIncomingVault).sort();
           const receiptCount = dateKeys.reduce((sum, key) => sum + (normalizedIncomingVault[key]?.length || 0), 0);
           const importedSequence = Number(incoming.sequence?.seq ?? incoming.sequence) || 1001;
           pendingRestorePayload = {
-            incoming,
+            incoming: { ...incoming, vault: normalizedIncomingVault },
             format: parsed?.format || 'LEGACY_JSON_V1',
             exportedAt: parsed?.exportedAt || '--',
             dateCount: dateKeys.length,
@@ -3408,6 +3540,7 @@
         case 'backup': backupVaultJson(); break;
         case 'restore': $('restoreVaultInput')?.click(); break;
         case 'confirm-restore': applyConfirmedRestore(target.dataset.mode); break;
+        case 'archive-months': archivePastMonths(); break;
         case 'export-excel': exportReportExcel(); break;
         case 'export-csv': exportReportCSV(); break;
         case 'export-pdf': exportReportPDF(); break;

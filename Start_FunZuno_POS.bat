@@ -18,5 +18,7 @@ if not defined EDGE_EXE (
   exit /b 1
 )
 set "APP_URL=file:///%APP_FILE:\=/%"
-start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing
+set "APP_URL=%APP_URL:#=%23%"
+set "APP_URL=%APP_URL: =%20%"
+start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing --disable-session-crashed-bubble
 exit /b 0

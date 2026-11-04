@@ -337,3 +337,180 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
   assert.equal(agg.totalAdmissions, 2);
   assert.equal(agg.netRevenue, 1000);
 });
+
+test('QR reference matrices (v1-v10 and 47/58/78/103-byte UPI) match and pass both jsQR and an independent strict ISO/IEC 18004 decoder (R3, F16, F17, R20)', () => {
+  const fixture = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/qr-reference-matrices.json'), 'utf8'));
+  const start = runtime.indexOf('const QR_VERSIONS_L');
+  const end = runtime.indexOf('function handleQrImageUpload');
+  const context = {
+    TextEncoder,
+    state: {
+      receiptOverride: 'FZ-1001',
+      receiptSequence: 1001,
+      qrConfig: { sourceType: 'upi', upiId: '9876543210', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' }
+    },
+    $: (id) => (id === 'receiptShopName' ? { textContent: 'FUNZUNO' } : null),
+    escapeHtml: (s) => String(s),
+    fromPaise: (p) => p / 100,
+    toPaise: (v) => Math.round(Number(v) * 100),
+    formatMoney: (v) => `₹${Number(v).toFixed(2)}`
+  };
+  vm.runInNewContext(`${runtime.slice(start, end)}\nthis.generateQRMatrixWithMask = generateQRMatrixWithMask;\nthis.generateQRMatrix = generateQRMatrix;\nthis.QR_VERSIONS_L = QR_VERSIONS_L;\nthis.buildQrMarkup = buildQrMarkup;\nthis.resolveUpiVpa = resolveUpiVpa;`, context);
+
+  // Independent strict ISO/IEC 18004 verifier & Byte-mode decoder (does not use jsQR)
+  function strictDecodeQrMatrix(matrix) {
+    const size = matrix.length;
+    const version = (size - 17) / 4;
+    const info = context.QR_VERSIONS_L[version];
+    assert.ok(info, `Unsupported QR size ${size}`);
+    // 1. Strict check of timing modules (6,8) and (8,6) and fixed dark module (size-8, 8)
+    if (matrix[6][8] !== 1 || matrix[8][6] !== 1 || matrix[size - 8][8] !== 1) {
+      throw new Error('Missing required timing module (6,8)/(8,6) or dark module (size-8,8)');
+    }
+    // 2. Read format bits from both copies and verify equality
+    let formatA = 0;
+    let formatB = 0;
+    for (let i = 0; i < 15; i++) {
+      const bitA = i < 6 ? matrix[i][8] : i < 8 ? matrix[i + 1][8] : matrix[size - 15 + i][8];
+      const bitB = i < 8 ? matrix[8][size - i - 1] : i < 9 ? matrix[8][15 - i] : matrix[8][15 - i - 1];
+      if (bitA) formatA |= (1 << i);
+      if (bitB) formatB |= (1 << i);
+    }
+    assert.equal(formatA, formatB, 'Format information copies must match');
+    const unmaskedFormat = formatA ^ 0x5412;
+    const mask = (unmaskedFormat >>> 10) & 0b111;
+
+    // 3. Build reserved map to extract data & EC codewords
+    const reserved = Array.from({ length: size }, () => Array(size).fill(false));
+    const markBox = (r0, c0, h, w) => {
+      for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) {
+        if (r >= 0 && r < size && c >= 0 && c < size) reserved[r][c] = true;
+      }
+    };
+    markBox(0, 0, 9, 9);
+    markBox(0, size - 8, 9, 8);
+    markBox(size - 8, 0, 8, 9);
+    for (const r of info.align) for (const c of info.align) {
+      if ((r < 9 && c < 9) || (r < 9 && c >= size - 8) || (r >= size - 8 && c < 9)) continue;
+      markBox(r - 2, c - 2, 5, 5);
+    }
+    for (let i = 8; i < size - 8; i++) { reserved[6][i] = true; reserved[i][6] = true; }
+    if (version >= 7) {
+      markBox(0, size - 11, 6, 3);
+      markBox(size - 11, 0, 3, 6);
+    }
+
+    const maskFns = [
+      (r, c) => (r + c) % 2 === 0,
+      (r, c) => r % 2 === 0,
+      (r, c) => c % 3 === 0,
+      (r, c) => (r + c) % 3 === 0,
+      (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+      (r, c) => (r * c) % 2 + (r * c) % 3 === 0,
+      (r, c) => ((r * c) % 2 + (r * c) % 3) % 2 === 0,
+      (r, c) => ((r + c) % 2 + (r * c) % 3) % 2 === 0
+    ];
+    const bits = [];
+    let upward = true;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right--;
+      for (let vert = 0; vert < size; vert++) {
+        const r = upward ? size - 1 - vert : vert;
+        for (let j = 0; j < 2; j++) {
+          const c = right - j;
+          if (reserved[r][c]) continue;
+          let bit = matrix[r][c];
+          if (maskFns[mask](r, c)) bit ^= 1;
+          bits.push(bit);
+        }
+      }
+      upward = !upward;
+    }
+    const codewords = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) {
+      let b = 0;
+      for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+      codewords.push(b);
+    }
+    // De-interleave data blocks
+    const blocks = [];
+    for (const g of info.groups) for (let b = 0; b < g.count; b++) blocks.push({ dataLen: g.data, data: [] });
+    const maxDataLen = Math.max(...blocks.map((b) => b.dataLen));
+    let idx = 0;
+    for (let i = 0; i < maxDataLen; i++) {
+      for (const b of blocks) if (i < b.dataLen) b.data.push(codewords[idx++]);
+    }
+    const dataBytes = blocks.flatMap((b) => b.data);
+    const dataBits = [];
+    for (const byte of dataBytes) for (let b = 7; b >= 0; b--) dataBits.push((byte >>> b) & 1);
+    const readBits = (offset, len) => {
+      let val = 0;
+      for (let i = 0; i < len; i++) val = (val << 1) | dataBits[offset + i];
+      return val;
+    };
+    const mode = readBits(0, 4);
+    assert.equal(mode, 0b0100, 'Expected Byte mode (0100)');
+    const countBits = version < 10 ? 8 : 16;
+    const len = readBits(4, countBits);
+    const out = new Uint8Array(len);
+    for (let i = 0; i < len; i++) out[i] = readBits(4 + countBits + i * 8, 8);
+    return new TextDecoder().decode(out);
+  }
+
+  // Verify the strict decoder catches the old 3-module bug if any of the 3 modules is zeroed
+  const v3Sample = context.generateQRMatrixWithMask(fixture.versionsMask0.v3.payload, 0);
+  for (const [r, c] of [[6, 8], [8, 6], [v3Sample.length - 8, 8]]) {
+    const broken = v3Sample.map((row) => row.slice());
+    broken[r][c] = 0;
+    assert.throws(() => strictDecodeQrMatrix(broken), /Missing required timing module/);
+  }
+
+  // Verify all versions 1-10 against fixture and strict decoder
+  for (const [verKey, entry] of Object.entries(fixture.versionsMask0)) {
+    const matrix = context.generateQRMatrixWithMask(entry.payload, 0);
+    assert.equal(matrix.length, entry.size, `${verKey} size mismatch`);
+    assert.deepEqual(Array.from(matrix, (r) => r.join('')), entry.rows, `${verKey} reference matrix mismatch`);
+    assert.equal(strictDecodeQrMatrix(matrix), entry.payload, `${verKey} strict decode mismatch`);
+  }
+
+  // Verify 47, 58, 78, and 103 byte UPI payloads with reference fixture, strict decoder, and jsQR
+  for (const [key, entry] of Object.entries(fixture.upiPayloadsBestMask)) {
+    const matrix = context.generateQRMatrix(entry.payload);
+    assert.equal(Buffer.byteLength(entry.payload), entry.byteLength);
+    assert.deepEqual(Array.from(matrix, (r) => r.join('')), entry.rows, `${key} reference matrix mismatch`);
+    assert.equal(strictDecodeQrMatrix(matrix), entry.payload, `${key} strict decode mismatch`);
+
+    const quiet = 4;
+    const scale = 4;
+    const modules = matrix.length + quiet * 2;
+    const px = modules * scale;
+    const pixels = new Uint8ClampedArray(px * px * 4).fill(255);
+    for (let r = 0; r < matrix.length; r++) for (let c = 0; c < matrix.length; c++) if (matrix[r][c]) {
+      for (let y = 0; y < scale; y++) for (let x = 0; x < scale; x++) {
+        const i = (((r + quiet) * scale + y) * px + (c + quiet) * scale + x) * 4;
+        pixels[i] = 0; pixels[i + 1] = 0; pixels[i + 2] = 0; pixels[i + 3] = 255;
+      }
+    }
+    const decoded = jsQR(pixels, px, px, { inversionAttempts: 'dontInvert' });
+    assert.equal(decoded?.data, entry.payload, `${key} jsQR decode mismatch`);
+  }
+
+  // R20: literal '@' in pa=, tn=<receiptNo>, and VPA validation
+  const markup = context.buildQrMarkup(500);
+  assert.match(markup.uri, /^upi:\/\/pay\?pa=9876543210@ybl&pn=FUNZUNO&cu=INR&tn=FZ-1001&am=500\.00$/);
+  assert.equal(context.resolveUpiVpa('invalid@@vpa'), '');
+});
+
+test('A4 report scoped styles and Windows launcher parity (R4, R5, R8, R18)', () => {
+  assert.match(runtime, /#pdfReportPrintArea \.rpt-/);
+  assert.match(runtime, /Send A4 Report to the Windows default printer/);
+  assert.match(html, /Driver Preferences/);
+
+  const batFile = fs.readFileSync(path.join(root, 'Start_FunZuno_POS.bat'), 'utf8').replace(/\r\n/g, '\n').trim();
+  const fnMatch = runtime.match(/function downloadWindowsLauncher\(\)\s*\{\s*const lines = (\[[\s\S]*?\]);/);
+  assert.ok(fnMatch, 'downloadWindowsLauncher lines array must be discoverable');
+  const generatedLines = vm.runInNewContext(fnMatch[1]);
+  assert.equal(generatedLines.join('\n').trim(), batFile, 'in-app launcher generator must match Start_FunZuno_POS.bat byte-for-byte');
+  assert.match(batFile, /--disable-session-crashed-bubble/);
+  assert.match(batFile, /%APP_URL:#=%23%/);
+});

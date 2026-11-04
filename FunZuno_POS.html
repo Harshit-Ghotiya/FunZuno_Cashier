@@ -1293,9 +1293,10 @@
         <label for="exitPasswordInput" class="sr-only">Owner password</label>
         <input type="password" id="exitPasswordInput" class="input" placeholder="Enter owner password" aria-describedby="exitAuthError">
         <p id="exitAuthError" class="field-error hidden" role="alert">Incorrect password!</p>
-        <div class="grid-2-fixed" style="gap:.5rem">
-          <button type="button" class="btn btn-emerald" data-action="exit-export" data-format="excel" style="padding:.55rem"><svg class="ic"><use href="#i-file"/></svg> Export Excel &amp; Exit</button>
-          <button type="button" class="btn btn-indigo" data-action="exit-export" data-format="pdf" style="padding:.55rem"><svg class="ic"><use href="#i-printer"/></svg> Export PDF &amp; Exit</button>
+        <div class="grid-3-fixed" style="gap:.5rem">
+          <button type="button" class="btn btn-emerald" data-action="exit-export" data-format="excel" style="padding:.55rem"><svg class="ic"><use href="#i-file"/></svg> Export Excel</button>
+          <button type="button" class="btn btn-subtle" data-action="exit-export" data-format="html" style="padding:.55rem"><svg class="ic"><use href="#i-download"/></svg> A4 Report (.html)</button>
+          <button type="button" class="btn btn-indigo" data-action="exit-export" data-format="pdf" style="padding:.55rem"><svg class="ic"><use href="#i-printer"/></svg> Print A4 PDF</button>
         </div>
       </form>
       <div class="row-between divider-top">
@@ -1403,14 +1404,15 @@
       <button type="button" class="dlg-close" data-action="close-dialog" data-target="setupGuideModal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
     </div>
     <div class="dlg-body stack muted">
-      <p style="color:var(--text);font-weight:500">When the Windows Print window opens for the first time, check these 4 settings once (Windows remembers them):</p>
+      <p style="color:var(--text);font-weight:500">When the Windows Print window opens for the first time, check these settings once (Windows and the printer driver remember them):</p>
       <div class="panel subtle">
         <div class="kv"><b>1. Printer Destination:</b><span class="mono t-emerald fw-800">TVS RP 3200 Lite (or POS-80)</span></div>
-        <div class="kv"><b>2. Paper Size:</b><span class="mono fw-800" style="color:var(--text)">80mm / 80 x 297mm / Roll 80mm</span></div>
-        <div class="kv"><b>3. Margins:</b><span class="mono t-emerald fw-800">None (or Minimum)</span></div>
+        <div class="kv"><b>2. Paper Size (Driver):</b><span class="mono fw-800" style="color:var(--text)">80mm / 80 x 297mm / Roll 80mm (72mm printable)</span></div>
+        <div class="kv"><b>3. Margins &amp; Scale:</b><span class="mono t-emerald fw-800">Margins: None (0mm) • Scale: 100%</span></div>
         <div class="kv"><b>4. Headers and Footers:</b><span class="mono t-rose fw-800">Unchecked (OFF)</span></div>
+        <div class="kv"><b>5. Auto-Cutter (Driver Preferences):</b><span class="mono fw-800" style="color:var(--text)">Cut After Print / Partial Cut</span></div>
       </div>
-      <p>Tip: Launching through <b>Start_FunZuno_POS.bat</b> enables silent 1-click printing (<span class="mono">--kiosk-printing</span>) to the Windows default printer — set the TVS printer as default.</p>
+      <p>Tip: Launching through <b>Start_FunZuno_POS.bat</b> enables silent 1-click printing (<span class="mono">--kiosk-printing</span>) to the Windows default printer. Because Chromium uses the Windows driver's paper roll definition during silent kiosk printing, ensure the TVS RP 3200 Lite driver Printing Preferences are set to an <b>80mm Roll</b> with <b>0mm margins</b> and set as the Windows Default Printer.</p>
     </div>
     <div class="dlg-foot">
       <button type="button" class="btn btn-emerald" data-action="close-dialog" data-target="setupGuideModal" autofocus>Got It</button>
@@ -2271,10 +2273,18 @@
         if (!reserved[i][6]) setFunction(i, 6, i % 2 === 0);
       }
 
-      // Reserve both format-information copies and the fixed dark module.
+      // Reserve both format-information copies without overwriting timing modules (6,8)/(8,6), then set the fixed dark module (size-8, 8).
+      for (let i = 0; i < 9; i++) {
+        if (i !== 6) {
+          setFunction(8, i, false);
+          setFunction(i, 8, false);
+        }
+      }
+      for (let i = 0; i < 8; i++) {
+        setFunction(8, size - 1 - i, false);
+        if (i < 7) setFunction(size - 1 - i, 8, false);
+      }
       setFunction(size - 8, 8, true);
-      for (let i = 0; i < 9; i++) { setFunction(8, i, false); setFunction(i, 8, false); }
-      for (let i = 0; i < 8; i++) { setFunction(8, size - 1 - i, false); setFunction(size - 1 - i, 8, false); }
 
       if (version >= 7) {
         const versionBits = qrVersionBits(version);
@@ -2384,7 +2394,7 @@
       const raw = String(rawValue || '').trim();
       if (!raw) return '';
       const candidate = /^\d{10}$/.test(raw) ? `${raw}${suffix || '@ybl'}` : raw;
-      return /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}@[A-Za-z0-9.-]{2,63}$/.test(candidate) ? candidate : '';
+      return /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(candidate) ? candidate : '';
     }
 
     function getResolvedUpiVpa() { return resolveUpiVpa(state.qrConfig.upiId, state.qrConfig.upiSuffix); }
@@ -2399,11 +2409,15 @@
       const vpa = getResolvedUpiVpa();
       if (!vpa) return null;
       const shop = encodeURIComponent($('receiptShopName')?.textContent || 'FUNZUNO');
-      let uri = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${shop}&cu=INR`;
+      const safeVpa = encodeURIComponent(vpa).replace(/%40/g, '@');
+      const receiptNo = state.receiptOverride || `FZ-${state.receiptSequence}`;
+      let uri = `upi://pay?pa=${safeVpa}&pn=${shop}&cu=INR`;
+      if (receiptNo) uri += `&tn=${encodeURIComponent(receiptNo)}`;
       if (state.qrConfig.includeAmount && Number(total) > 0) uri += `&am=${fromPaise(toPaise(total)).toFixed(2)}`;
       return {
         html: createQrSvgElement(uri, pxSize),
-        caption: `UPI: ${vpa}${state.qrConfig.includeAmount && Number(total) > 0 ? ` • ${formatMoney(total)}` : ''}`
+        caption: `UPI: ${vpa}${state.qrConfig.includeAmount && Number(total) > 0 ? ` • ${formatMoney(total)}` : ''}`,
+        uri
       };
     }
 
@@ -3461,7 +3475,7 @@
         return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
       }).join('');
       const receiptRows = records.map((record) => `<tr><td>${escapeHtml(formatDateKeyPretty(record.dateKey))} ${escapeHtml(record.time || '')}</td><td><b>#${escapeHtml(record.receiptNo || '')}</b></td><td>${escapeHtml(record.customerName || '-')}</td><td>${escapeHtml(record.customerPhone || '-')}</td><td>${escapeHtml(record.itemsSummary || '-')}</td><td>${record.discountAmount > 0 ? `-${escapeHtml(formatMoney(record.discountAmount))}` : '-'}</td><td>${escapeHtml(record.paymentMode || 'CASH')}</td><td>${escapeHtml(record.paymentReference || '-')}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatMoney(record.grandTotal || 0))}</td></tr>`).join('');
-      return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>FunZuno A4 Report</title><style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:Arial,sans-serif;color:#000;font-size:11px;margin:0}h1{font-size:22px;margin:0}h2{font-size:14px;margin:18px 0 6px;text-transform:uppercase}header{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:10px}header p{margin:4px 0}.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}.kpi{border:1px solid #000;border-radius:6px;padding:8px}.kpi b{display:block;font-size:18px;margin-top:4px}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border-bottom:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top}th{border-bottom:2px solid #000;text-transform:uppercase;font-size:10px}</style></head><body><header><div><h1>FUNZUNO — SALES &amp; CUSTOMER REPORT</h1><p>Period: <b>${escapeHtml(label)}</b></p></div><div style="text-align:right">Generated: ${escapeHtml(new Date().toLocaleString('en-IN'))}<br>Cashier: ${escapeHtml($('receiptCashier')?.textContent || 'Dinesh')}</div></header><div class="kpis"><div class="kpi">Total Admissions<b>${escapeHtml(aggregate.totalAdmissions)}</b>${escapeHtml(aggregate.totalReceipts)} receipts</div><div class="kpi">Trampoline Park<b>${escapeHtml(aggregate.trampolineQty)}</b>${escapeHtml(formatCompactMoney(aggregate.trampolineRev))}</div><div class="kpi">Soft Play<b>${escapeHtml(aggregate.softplayQty)}</b>${escapeHtml(formatCompactMoney(aggregate.softplayRev))}</div><div class="kpi">Extras / Discounts<b>${escapeHtml(formatCompactMoney(aggregate.extrasRev))}</b>-${escapeHtml(formatCompactMoney(aggregate.discountTotal))}</div><div class="kpi">Net Revenue<b>${escapeHtml(formatCompactMoney(aggregate.netRevenue))}</b>Cash ${escapeHtml(formatCompactMoney(aggregate.cashRevenue))} | UPI ${escapeHtml(formatCompactMoney(aggregate.upiRevenue))}</div></div><h2>Day-by-Day Summary</h2><table><thead><tr><th>Date</th><th>Receipts</th><th>Admissions</th><th>Trampoline</th><th>Soft Play</th><th>Extras</th><th>Discounts</th><th>Net Revenue</th></tr></thead><tbody>${dayRows || '<tr><td colspan="8">No dates recorded.</td></tr>'}</tbody></table><h2>Detailed Receipt &amp; Customer Marketing List</h2><table><thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer</th><th>Phone</th><th>Items</th><th>Discount</th><th>Mode</th><th>UPI Reference</th><th>Paid</th></tr></thead><tbody>${receiptRows || '<tr><td colspan="8">No receipts recorded.</td></tr>'}</tbody></table></body></html>`;
+      return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>FunZuno A4 Report</title><style id="fzReportStyle">@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body,.rpt-root{font-family:Arial,sans-serif;color:#000;background:#fff;font-size:11px;margin:0}.rpt-root h1{font-size:22px;margin:0}.rpt-root h2{font-size:14px;margin:18px 0 6px;text-transform:uppercase}.rpt-header{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:10px}.rpt-header p{margin:4px 0}.rpt-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}.rpt-kpi{border:1px solid #000;border-radius:6px;padding:8px}.rpt-kpi b{display:block;font-size:18px;margin-top:4px}.rpt-table{width:100%;border-collapse:collapse;margin-bottom:16px}.rpt-table th,.rpt-table td{border-bottom:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top}.rpt-table th{border-bottom:2px solid #000;text-transform:uppercase;font-size:10px}</style></head><body><div class="rpt-root"><header class="rpt-header"><div><h1>FUNZUNO — SALES &amp; CUSTOMER REPORT</h1><p>Period: <b>${escapeHtml(label)}</b></p></div><div style="text-align:right">Generated: ${escapeHtml(new Date().toLocaleString('en-IN'))}<br>Cashier: ${escapeHtml($('receiptCashier')?.textContent || 'Dinesh')}</div></header><div class="rpt-kpis"><div class="rpt-kpi">Total Admissions<b>${escapeHtml(aggregate.totalAdmissions)}</b>${escapeHtml(aggregate.totalReceipts)} receipts</div><div class="rpt-kpi">Trampoline Park<b>${escapeHtml(aggregate.trampolineQty)}</b>${escapeHtml(formatCompactMoney(aggregate.trampolineRev))}</div><div class="rpt-kpi">Soft Play<b>${escapeHtml(aggregate.softplayQty)}</b>${escapeHtml(formatCompactMoney(aggregate.softplayRev))}</div><div class="rpt-kpi">Extras / Discounts<b>${escapeHtml(formatCompactMoney(aggregate.extrasRev))}</b>-${escapeHtml(formatCompactMoney(aggregate.discountTotal))}</div><div class="rpt-kpi">Net Revenue<b>${escapeHtml(formatCompactMoney(aggregate.netRevenue))}</b>Cash ${escapeHtml(formatCompactMoney(aggregate.cashRevenue))} | UPI ${escapeHtml(formatCompactMoney(aggregate.upiRevenue))}</div></div><h2>Day-by-Day Summary</h2><table class="rpt-table"><thead><tr><th>Date</th><th>Receipts</th><th>Admissions</th><th>Trampoline</th><th>Soft Play</th><th>Extras</th><th>Discounts</th><th>Net Revenue</th></tr></thead><tbody>${dayRows || '<tr><td colspan="8">No dates recorded.</td></tr>'}</tbody></table><h2>Detailed Receipt &amp; Customer Marketing List</h2><table class="rpt-table"><thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer</th><th>Phone</th><th>Items</th><th>Discount</th><th>Mode</th><th>UPI Reference</th><th>Paid</th></tr></thead><tbody>${receiptRows || '<tr><td colspan="8">No receipts recorded.</td></tr>'}</tbody></table></div></body></html>`;
     }
 
     function exportReportHtml() {
@@ -3470,7 +3484,14 @@
 
     async function exportReportPDF() {
       const area = $('pdfReportPrintArea'); if (!area) return;
-      area.innerHTML = buildReportHtml().replace(/^<!DOCTYPE html>[\s\S]*?<body>/i, '').replace(/<\/body>[\s\S]*<\/html>\s*$/i, '');
+      if (typeof window.confirm === 'function' && !window.confirm('Send A4 Report to the Windows default printer (TVS RP 3200 Lite / POS-80)? In kiosk mode (--kiosk-printing), this prints directly to the default printer. Cancel and use "A4 Report (.html)" to save a standalone A4 file instead.')) {
+        return 'cancelled';
+      }
+      const fullHtml = buildReportHtml();
+      const styleMatch = fullHtml.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+      const bodyMatch = fullHtml.match(/<body>([\s\S]*?)<\/body>/i);
+      const scopedStyle = (styleMatch ? styleMatch[1] : '').replace(/\.rpt-/g, '#pdfReportPrintArea .rpt-');
+      area.innerHTML = `<style>${scopedStyle}</style>${bodyMatch ? bodyMatch[1] : ''}`;
       const pageStyle = document.createElement('style'); pageStyle.textContent = '@page { size: A4 portrait !important; margin: 10mm !important; }'; document.head.appendChild(pageStyle);
       document.documentElement.classList.add('print-report');
       return printWithCleanup(() => { document.documentElement.classList.remove('print-report'); pageStyle.remove(); area.replaceChildren(); });
@@ -3722,7 +3743,7 @@
     }
 
     function downloadWindowsLauncher() {
-      const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing', 'exit /b 0'];
+      const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'set "APP_URL=%APP_URL:#=%23%"', 'set "APP_URL=%APP_URL: =%20%"', 'start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing --disable-session-crashed-bubble', 'exit /b 0'];
       downloadBlob(lines.join('\r\n'), 'Start_FunZuno_POS.bat', 'application/octet-stream'); showToast('Downloaded Start_FunZuno_POS.bat launcher!');
     }
 
@@ -3750,8 +3771,10 @@
       if (!await verifyOwnerPassword(password)) { $('exitAuthError')?.classList.remove('hidden'); return; }
       $('exitAuthError')?.classList.add('hidden'); state.reportFilter.mode = 'today'; closeDialog('exitModal');
       if (format === 'excel') exportReportExcel();
+      else if (format === 'html') exportReportHtml();
       else {
         const result = await exportReportPDF();
+        if (result === 'cancelled') return;
         if (result === 'timeout') { showToast('A4 report prepared, but printing was not confirmed. The app remains open so you can retry.', 'warning'); return; }
       }
       showToast('Export complete. Close the POS window when you are finished.');

@@ -2,6 +2,21 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.6 — QR 3-module fix, reference fixtures, scoped A4 report CSS, and launcher parity (R3, R4, R5, R8, R18, R20, F16, F17, F21) — 2026-11-04
+
+### Changed files and functions
+
+- Fixed the 3 overwritten QR modules in `generateQRMatrixWithMask` (`FunZuno_POS.html`): preserved timing modules `(6, 8)` and `(8, 6)` during format-area reservation and placed the fixed dark module `(size - 8, 8)` after the reservation loops (`R3`).
+- Updated `resolveUpiVpa` and `buildQrMarkup` to keep `@` literal in `pa=`, include `&tn=<receiptNo>`, and validate VPAs (`R20`).
+- Added committed reference QR matrices for versions 1–10 and 47/58/78/103-byte UPI payloads in `tests/fixtures/qr-reference-matrices.json` plus an independent strict ISO/IEC 18004 decoder in `tests/pos-static.test.mjs` alongside `jsQR` (`R3`, `F16`, `F17`).
+- Preserved and scoped the A4 report stylesheet under `#pdfReportPrintArea .rpt-*` in `exportReportPDF` and `buildReportHtml`, added a confirmation naming the default printer before printing A4 PDF, and surfaced A4 `.html` download in `#exitModal` (`R5`).
+- Updated `#setupGuideModal` and `README.md` with explicit Windows TVS RP 3200 Lite driver paper-size/margin/cutter instructions (`R4`), and updated `Start_FunZuno_POS.bat` and `downloadWindowsLauncher()` with `--disable-session-crashed-bubble`, URL `#`/space escaping, and a byte-for-byte parity test (`R8`, `R18`, `F21`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.5 — Accounting audit trail, reprint/void-reissue, manual timer isolation, and complimentary bills (F8, F9, F10, F11, R6, R7, R13, R15) — 2026-11-04
 
 ### Changed files and functions

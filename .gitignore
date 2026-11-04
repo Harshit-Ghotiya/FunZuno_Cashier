@@ -2,14 +2,23 @@
 .DS_Store
 .opencode/
 data.db
+*.db
+*.sqlite
+*.sqlite3
+*.bak
 node_modules/
 npm-debug.log*
 
 # Generated personal exports and backups
+backups/
+exports/
 FunZuno_*.csv
 FunZuno_*.xls
 FunZuno_A4_*.html
 FunZuno_*.json
+*Backup*.json
+*Export*.csv
+*Report*.xls
 *.pdf
 *.png
 

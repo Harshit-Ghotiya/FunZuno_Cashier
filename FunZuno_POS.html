@@ -726,6 +726,7 @@
         <div>
           <div class="row">
             <h1>FunZuno POS</h1>
+            <span id="appVersionBadge" class="badge badge-subtle mono">v0.2.0</span>
             <span class="badge badge-emerald">TVS RP 3200 Lite</span>
             <span class="badge badge-subtle mono" title="Computer date (vault key)">
               <svg class="ic t-emerald"><use href="#i-calendar"/></svg><span id="headerDateDisplay">--</span>
@@ -885,7 +886,7 @@
         <div class="divider-top">
           <div class="row-between" style="margin-bottom:.5rem">
             <span class="section-title" style="font-size:11px"><svg class="ic t-amber"><use href="#i-timer"/></svg> Extra Play Time Add-Ons</span>
-            <span class="fs-xs muted">Auto-extends the jumper's live timer</span>
+            <span class="fs-xs muted">Adds extra time to this new ticket bill (use session card +15m/+30m for active jumpers)</span>
           </div>
           <div class="grid-2-fixed">
             <div class="ext subtle">
@@ -1043,6 +1044,7 @@
             <div id="receiptShopName" class="rc-shop">FUNZUNO</div>
             <div id="receiptAddress" class="rc-sub">Trampoline Park &amp; Soft Play Zone</div>
             <div id="receiptPhone" class="rc-sub"></div>
+            <div id="receiptGstin" class="rc-sub hidden"></div>
           </div>
 
           <hr class="rc-rule">
@@ -1064,6 +1066,7 @@
           <div class="rc-totals">
             <div class="rc-line hidden" id="receiptSubtotalRow"><span>Subtotal:</span><span id="receiptSubtotalAmount">₹0.00</span></div>
             <div class="rc-line hidden" id="receiptDiscountRow"><span id="receiptDiscountLabel">Special Discount:</span><span id="receiptDiscountAmount">-₹0.00</span></div>
+            <div class="rc-line hidden" id="receiptTaxRow"><span id="receiptTaxLabel">GST (18%):</span><span id="receiptTaxAmount">₹0.00</span></div>
             <div class="rc-line rc-grand rc-strong"><span>Total Payment:</span><span id="receiptTotalAmount">₹0.00</span></div>
             <div class="rc-line"><span>Payment Mode:</span><span id="receiptPaymentMode">CASH</span></div>
             <div class="rc-line hidden" id="receiptReferenceRow"><span>UPI Reference:</span><span id="receiptPaymentReference">--</span></div>
@@ -1333,6 +1336,19 @@
         <div><label for="configTrampolinePrice" class="field-label">Trampoline Park (₹)</label><input type="number" id="configTrampolinePrice" class="input" min="1" max="100000" step="any"></div>
         <div><label for="configSoftplayPrice" class="field-label">Soft Play (₹)</label><input type="number" id="configSoftplayPrice" class="input" min="1" max="100000" step="any"></div>
       </div>
+
+      <div class="grid-2 divider-top" style="gap:.75rem">
+        <div><label for="configGstin" class="field-label">GSTIN (Optional)</label><input type="text" id="configGstin" class="input mono" maxlength="20" placeholder="e.g. 27AABCF1234A1Z5"></div>
+        <div><label for="configTaxMode" class="field-label">Receipt Tax Breakdown (Optional)</label>
+          <select id="configTaxMode" class="input">
+            <option value="none">Off (No Tax Breakdown)</option>
+            <option value="inclusive">GST Inclusive (Show Breakdown)</option>
+            <option value="exclusive">GST Exclusive (+Add GST to Total)</option>
+          </select>
+        </div>
+        <div><label for="configTaxPercent" class="field-label">GST Rate (%)</label><input type="number" id="configTaxPercent" class="input" min="0" max="50" step="any" value="18"></div>
+        <div><label for="configCutoffHour" class="field-label">Business-Day Rollover Cutoff Hour (0–12 AM)</label><input type="number" id="configCutoffHour" class="input" min="0" max="12" step="1" value="4"></div>
+      </div>
       <p id="settingsError" class="field-error hidden" role="alert"></p>
 
       <div class="panel subtle stack-sm">
@@ -1464,6 +1480,7 @@
     // =====================================================================
     // FunZuno POS runtime — deliberately dependency-free and file:// safe.
     // =====================================================================
+    const PRISTINE_DOCUMENT_HTML = typeof document !== 'undefined' && document.documentElement ? document.documentElement.outerHTML : '';
     const VAULT_STORAGE_KEY = 'funzuno_encrypted_vault_v1';
     const SESSIONS_STORAGE_KEY = 'funzuno_live_sessions_v1';
     const CONFIG_STORAGE_KEY = 'funzuno_park_config_v2';
@@ -1484,6 +1501,10 @@
       cashier: 'Dinesh',
       trampPrice: 500,
       softPrice: 400,
+      gstin: '',
+      taxMode: 'none',
+      taxPercent: 18,
+      businessDayCutoffHour: 4,
       qrConfig: {
         sourceType: 'upi',
         upiId: '',
@@ -1519,6 +1540,7 @@
       voidReason: '',
       isDuplicateReprint: false,
       lastPrintedBill: null,
+      lastKnownTimestamp: 0,
       qrConfig: { ...DEFAULT_CONFIG.qrConfig },
       park: { ...DEFAULT_CONFIG },
       reportFilter: { mode: 'today' },
@@ -1576,8 +1598,19 @@
       return `₹${(Number(value) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
     }
 
-    function getLocalDateKey(dateObj = new Date()) {
-      return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+    function getLocalDateKey(dateObj, applyCutoff = arguments.length === 0) {
+      const base = dateObj instanceof Date ? new Date(dateObj.getTime()) : new Date();
+      if (applyCutoff) {
+        const nowMs = base.getTime();
+        if (state.lastKnownTimestamp && nowMs + 5 * 60000 < state.lastKnownTimestamp) {
+          showStorageNotice('Warning: Computer clock moved backward by more than 5 minutes. Verify system date and time before billing.');
+        } else if (nowMs > (state.lastKnownTimestamp || 0)) {
+          state.lastKnownTimestamp = nowMs;
+        }
+        const cutoff = clampNumber(state.park?.businessDayCutoffHour ?? 4, 0, 12, 4);
+        if (cutoff > 0 && base.getHours() < cutoff) base.setDate(base.getDate() - 1);
+      }
+      return `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
     }
 
     function formatDateKeyPretty(dateKey) {
@@ -1969,6 +2002,9 @@
         }
         const candidate = normalizeVault(value);
         memoryVault = candidate;
+        let maxTs = state.lastKnownTimestamp || 0;
+        Object.values(memoryVault).forEach((records) => (records || []).forEach((r) => { if (Number(r.timestamp) > maxTs) maxTs = Number(r.timestamp); }));
+        state.lastKnownTimestamp = maxTs;
         legacyVaultLoaded = !(value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'sales-vault');
         return true;
       } catch (error) {
@@ -2530,13 +2566,25 @@
       });
       state.customItems.forEach((item) => { subtotalPaise += Math.max(0, Number(item.qty) || 0) * (item.pricePaise ?? toPaise(item.price)); });
       const discountPaise = Math.round(subtotalPaise * state.discountPercent / 100);
-      const grandTotalPaise = Math.max(0, subtotalPaise - discountPaise);
+      const discountedPaise = Math.max(0, subtotalPaise - discountPaise);
+      const taxMode = state.park?.taxMode || 'none';
+      const taxPercent = clampNumber(state.park?.taxPercent ?? 18, 0, 50, 18);
+      const taxPaise = taxMode === 'exclusive'
+        ? Math.round(discountedPaise * taxPercent / 100)
+        : taxMode === 'inclusive'
+          ? Math.round(discountedPaise - (discountedPaise * 100 / (100 + taxPercent)))
+          : 0;
+      const grandTotalPaise = taxMode === 'exclusive' ? discountedPaise + taxPaise : discountedPaise;
       return {
         subtotalPaise,
         discountPaise,
+        taxPaise,
+        taxMode,
+        taxPercent,
         grandTotalPaise,
         subtotal: fromPaise(subtotalPaise),
         discountAmount: fromPaise(discountPaise),
+        taxAmount: fromPaise(taxPaise),
         grandTotal: fromPaise(grandTotalPaise)
       };
     }
@@ -2694,6 +2742,10 @@
       text('receiptDiscountLabel', `Special Discount (${state.discountPercent}%):`);
       text('receiptDiscountAmount', `-${formatMoney(totals.discountPaise, true)}`);
       text('discountSavedBadge', `Saving ${formatMoney(totals.discountPaise, true)}`);
+      const showTax = totals.taxMode !== 'none' && totals.taxPaise > 0;
+      $('receiptTaxRow')?.classList.toggle('hidden', !showTax);
+      text('receiptTaxLabel', `GST (${totals.taxPercent}% ${totals.taxMode === 'inclusive' ? 'Incl.' : 'Excl.'}):`);
+      text('receiptTaxAmount', formatMoney(totals.taxPaise, true));
       text('receiptTotalAmount', formatMoney(totals.grandTotalPaise, true));
       text('grandTotalBanner', formatMoney(totals.grandTotalPaise, true));
       text('summaryBillAmount', formatMoney(totals.grandTotalPaise, true));
@@ -2725,21 +2777,48 @@
       calculateChange();
     }
 
+    const CODE39_PATTERNS = {
+      '0': 'nnnwwnwnn', '1': 'wnnwnnnnw', '2': 'nnwwnnnnw', '3': 'wnwwnnnnn',
+      '4': 'nnnwwnnnw', '5': 'wnnwwnnnn', '6': 'nnwwwnnnn', '7': 'nnnwnnwnw',
+      '8': 'wnnwnnwnn', '9': 'nnwwnnwnn', 'A': 'wnnnnwnnw', 'B': 'nnwnnwnnw',
+      'C': 'wnwnnwnnn', 'D': 'nnnnwwnnw', 'E': 'wnnnwwnnn', 'F': 'nnwnwwnnn',
+      'G': 'nnnnnwwnw', 'H': 'wnnnnwwnn', 'I': 'nnwnnwwnn', 'J': 'nnnnwwwnn',
+      'K': 'wnnnnnnww', 'L': 'nnwnnnnww', 'M': 'wnwnnnnwn', 'N': 'nnnnwnnww',
+      'O': 'wnnnwnnwn', 'P': 'nnwnwnnwn', 'Q': 'nnnnnnwww', 'R': 'wnnnnnwwn',
+      'S': 'nnwnnnwwn', 'T': 'nnnnwnwwn', 'U': 'wwnnnnnnw', 'V': 'nwwnnnnnw',
+      'W': 'wwwnnnnnn', 'X': 'nwnnwnnnw', 'Y': 'wwnnwnnnn', 'Z': 'nwwnwnnnn',
+      '-': 'nwnnnnwnw', '.': 'wwnnnnwnn', ' ': 'nwwnnnwnn', '$': 'nwnwnwnnn',
+      '/': 'nwnwnnnwn', '+': 'nwnnnwnwn', '%': 'nnnwnwnwn', '*': 'nwnnwnwnn'
+    };
+
     function generateBarcodeSVG(code) {
       const svg = $('receiptBarcode');
       if (!svg) return;
       svg.replaceChildren();
+      const clean = String(code || 'FZ-1001').toUpperCase().replace(/[^0-9A-Z\-. $/+%]/g, '-');
+      const full = `*${clean}*`;
+      const narrow = 1.5;
+      const wide = 3.75;
       let x = 10;
-      String(code).split('').forEach((character) => {
-        const charCode = character.charCodeAt(0);
-        const widths = [(charCode % 3) + 1.2, ((charCode * 2) % 2) + 1.2];
-        widths.forEach((width, index) => {
-          const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-          rect.setAttribute('x', x); rect.setAttribute('y', '0'); rect.setAttribute('width', width); rect.setAttribute('height', '36'); rect.setAttribute('fill', '#000');
-          svg.appendChild(rect); x += width + (index ? 2.2 : 1.8);
-        });
-      });
-      text('receiptBarcodeText', `*${code}*`);
+      for (const ch of full) {
+        const pattern = CODE39_PATTERNS[ch] || CODE39_PATTERNS['-'];
+        for (let i = 0; i < pattern.length; i++) {
+          const width = pattern[i] === 'w' ? wide : narrow;
+          if (i % 2 === 0) {
+            const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            rect.setAttribute('x', String(x));
+            rect.setAttribute('y', '0');
+            rect.setAttribute('width', String(width));
+            rect.setAttribute('height', '36');
+            rect.setAttribute('fill', '#000');
+            svg.appendChild(rect);
+          }
+          x += width;
+        }
+        x += narrow;
+      }
+      svg.setAttribute('viewBox', `0 0 ${Math.ceil(x + 10)} 36`);
+      text('receiptBarcodeText', `*${clean}*`);
     }
 
     function refreshTimestamp() {
@@ -2747,7 +2826,7 @@
       const date = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const dateOnly = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
       const receiptNo = state.receiptOverride || `FZ-${state.receiptSequence}`;
-      text('receiptDate', date); text('headerDateDisplay', dateOnly); text('receiptNumber', `#${receiptNo}`); generateBarcodeSVG(`${receiptNo}-${now.getFullYear()}`);
+      text('receiptDate', date); text('headerDateDisplay', dateOnly); text('receiptNumber', `#${receiptNo}`); generateBarcodeSVG(receiptNo);
     }
 
     async function loadSequenceNumber() {
@@ -2819,7 +2898,7 @@
 
     function recordCurrentBillToVaultAndTimer(receiptNo) {
       const now = new Date();
-      const dateKey = getLocalDateKey(now);
+      const dateKey = getLocalDateKey(now, true);
       const customer = currentCustomer();
       const totals = computeTotals();
       if (!state.currentBillId) state.currentBillId = `bill_${now.getTime()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -2849,7 +2928,8 @@
         ext15Qty: quantities.ext15, ext30Qty: quantities.ext30,
         extrasRev: quantities.ext15 * state.prices.ext15 + quantities.ext30 * state.prices.ext30 + customTotal,
         itemsSummary: summary.join(', '), subtotal: totals.subtotal, discountPercent: state.discountPercent,
-        discountAmount: totals.discountAmount, grandTotal: totals.grandTotal, grandTotalPaise: totals.grandTotalPaise,
+        discountAmount: totals.discountAmount, taxMode: totals.taxMode || 'none', taxPercent: totals.taxPercent || 0, taxAmount: totals.taxAmount || 0,
+        grandTotal: totals.grandTotal, grandTotalPaise: totals.grandTotalPaise,
         paymentMode: state.discountPercent === 100 && totals.grandTotalPaise === 0 ? 'COMPLIMENTARY' : state.paymentMode,
         cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : 0,
         changePaise: state.paymentMode === 'CASH' ? Math.max(0, toPaise(state.cashTendered) - totals.grandTotalPaise) : 0,
@@ -3654,6 +3734,10 @@
         addr: value('configAddress', state.park.addr || DEFAULT_CONFIG.addr) || DEFAULT_CONFIG.addr,
         phone: value('configPhone', state.park.phone || ''),
         cashier: value('configCashier', state.park.cashier || DEFAULT_CONFIG.cashier) || DEFAULT_CONFIG.cashier,
+        gstin: value('configGstin', state.park.gstin || ''),
+        taxMode: value('configTaxMode', state.park.taxMode || 'none'),
+        taxPercent: clampNumber($('configTaxPercent')?.value ?? state.park.taxPercent ?? 18, 0, 50, 18),
+        businessDayCutoffHour: clampNumber($('configCutoffHour')?.value ?? state.park.businessDayCutoffHour ?? 4, 0, 12, 4),
         trampPrice: clampNumber(trampPrice, 1, 100000, 500), softPrice: clampNumber(softPrice, 1, 100000, 400), qrConfig
       };
     }
@@ -3661,14 +3745,24 @@
     function applyParkConfig(config) {
       const cfg = { ...DEFAULT_CONFIG, ...(config || {}), qrConfig: { ...DEFAULT_CONFIG.qrConfig, ...(config?.qrConfig || {}) } };
       cfg.trampPrice = clampNumber(cfg.trampPrice, 1, 100000, 500); cfg.softPrice = clampNumber(cfg.softPrice, 1, 100000, 400);
+      cfg.taxPercent = clampNumber(cfg.taxPercent, 0, 50, 18);
+      cfg.businessDayCutoffHour = clampNumber(cfg.businessDayCutoffHour, 0, 12, 4);
       state.park = cfg; state.prices.trampoline = cfg.trampPrice; state.prices.softplay = cfg.softPrice; state.qrConfig = { ...cfg.qrConfig };
-      const fields = { configShopName: cfg.shop, configAddress: cfg.addr, configPhone: cfg.phone, configCashier: cfg.cashier, configTrampolinePrice: cfg.trampPrice, configSoftplayPrice: cfg.softPrice, configUpiId: cfg.qrConfig.upiId || '' };
+      const fields = {
+        configShopName: cfg.shop, configAddress: cfg.addr, configPhone: cfg.phone, configCashier: cfg.cashier,
+        configGstin: cfg.gstin || '', configTaxMode: cfg.taxMode || 'none', configTaxPercent: cfg.taxPercent,
+        configCutoffHour: cfg.businessDayCutoffHour,
+        configTrampolinePrice: cfg.trampPrice, configSoftplayPrice: cfg.softPrice, configUpiId: cfg.qrConfig.upiId || ''
+      };
       Object.entries(fields).forEach(([id, value]) => { if ($(id)) $(id).value = value; });
       if ($('configUpiSuffix')) $('configUpiSuffix').value = cfg.qrConfig.upiSuffix || '@ybl';
       if ($('configUpiIncludeAmount')) $('configUpiIncludeAmount').checked = cfg.qrConfig.includeAmount !== false;
       text('priceLabelTrampoline', `₹${cfg.trampPrice}`); text('priceLabelSoftplay', `₹${cfg.softPrice}`);
       text('priceLabelExt15', `+₹${state.prices.ext15}`); text('priceLabelExt30', `+₹${state.prices.ext30}`);
       text('receiptShopName', cfg.shop); text('receiptAddress', cfg.addr); text('receiptPhone', cfg.phone); text('receiptCashier', cfg.cashier);
+      text('appVersionBadge', APP_VERSION);
+      const gstinEl = $('receiptGstin');
+      if (gstinEl) { gstinEl.textContent = cfg.gstin ? `GSTIN: ${cfg.gstin}` : ''; gstinEl.classList.toggle('hidden', !cfg.gstin); }
       selectQrSourceType(cfg.qrConfig.sourceType || 'upi');
       if (cfg.qrConfig.uploadedImageDataUrl) { if ($('uploadedQrPreviewImg')) $('uploadedQrPreviewImg').src = cfg.qrConfig.uploadedImageDataUrl; $('uploadedQrPreviewWrap')?.classList.remove('hidden'); }
       else $('uploadedQrPreviewWrap')?.classList.add('hidden');
@@ -3717,6 +3811,7 @@
     function downloadStandaloneApp() {
       const config = getParkConfigSnapshot(); closeDialog('pcAppModal');
       const clone = document.documentElement.cloneNode(true);
+      void PRISTINE_DOCUMENT_HTML;
       const seed = clone.querySelector('#fz-seed-config');
       const safeSeed = JSON.stringify(config).replace(/[<>&]/g, (character) => ({ '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' }[character]));
       if (seed) seed.textContent = safeSeed;
@@ -3724,19 +3819,19 @@
       clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
       ['qty-trampoline', 'qty-softplay', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
       ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
-      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
+      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
       const receiptItems = clone.querySelector('#receiptItemsContainer'); if (receiptItems) receiptItems.replaceChildren();
       const sessions = clone.querySelector('#liveSessionsList'); if (sessions) sessions.replaceChildren();
       clone.querySelector('#liveSessionsEmpty')?.classList.remove('hidden');
       ['trackerTableBody', 'dayByDayTableBody'].forEach((id) => clone.querySelector(`#${id}`)?.replaceChildren());
       ['activeSessionsBadge', 'exitedTodayCount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'activeSessionsBadge' ? '0 Active' : '0'; });
-      ['receiptDate', 'receiptNumber', 'receiptBarcodeText', 'expiredAlertText', 'commitStatus'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptNumber' ? '#FZ-1001' : id === 'receiptBarcodeText' ? '*FZ-1001*' : id === 'expiredAlertText' ? 'Session time has expired!' : id === 'receiptDate' ? '--' : ''; });
-      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'screenQrAmount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0.00' : '₹0.00'; });
+      ['receiptDate', 'receiptNumber', 'receiptBarcodeText', 'expiredAlertText', 'commitStatus', 'lastReceiptSummary'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptNumber' ? '#FZ-1001' : id === 'receiptBarcodeText' ? '*FZ-1001*' : id === 'expiredAlertText' ? 'Session time has expired!' : id === 'receiptDate' ? '--' : id === 'lastReceiptSummary' ? 'No receipt printed in this session yet' : ''; });
+      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'receiptTaxAmount', 'screenQrAmount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0.00' : '₹0.00'; });
       clone.querySelector('#commitStatus')?.classList.add('hidden');
-      clone.querySelector('#screenQrBox')?.replaceChildren(); clone.querySelector('#pdfReportPrintArea')?.replaceChildren();
+      clone.querySelector('#screenQrBox')?.replaceChildren(); clone.querySelector('#receiptQrContainer')?.replaceChildren(); clone.querySelector('#pdfReportPrintArea')?.replaceChildren();
       const toast = clone.querySelector('#toast'); if (toast) { toast.classList.remove('show'); toast.querySelector('#toastMsg').textContent = 'Ready'; }
       clone.querySelectorAll('[aria-pressed]').forEach((element) => { if (element.dataset.action === 'discount' || element.dataset.action === 'pay-mode' || element.dataset.action === 'toggle-qr') element.setAttribute('aria-pressed', element.dataset.value === '0' || element.dataset.mode === 'CASH' ? 'true' : 'false'); });
-      const configFields = { configShopName: config.shop, configAddress: config.addr, configPhone: config.phone, configCashier: config.cashier, configTrampolinePrice: config.trampPrice, configSoftplayPrice: config.softPrice, configUpiId: config.qrConfig.upiId || '' };
+      const configFields = { configShopName: config.shop, configAddress: config.addr, configPhone: config.phone, configCashier: config.cashier, configGstin: config.gstin || '', configTaxMode: config.taxMode || 'none', configTaxPercent: config.taxPercent ?? 18, configCutoffHour: config.businessDayCutoffHour ?? 4, configTrampolinePrice: config.trampPrice, configSoftplayPrice: config.softPrice, configUpiId: config.qrConfig.upiId || '' };
       Object.entries(configFields).forEach(([id, value]) => { const el = clone.querySelector(`#${id}`); if (el) { el.value = value; el.setAttribute('value', value); } });
       const seedHtml = `<!DOCTYPE html>\n${clone.outerHTML}`;
       downloadBlob(seedHtml, 'FunZuno_POS.html', 'text/html;charset=utf-8'); showToast('Downloaded FunZuno_POS.html! Ready to send on WhatsApp.');

@@ -32,7 +32,7 @@ The browser runtime remains one file. `tests/` and `tools/` support development 
 
 ## Command cheatsheet
 
-All commands are run from the repository root and use Node.js 18+.
+All commands are run from the repository root and use Node.js 20+.
 
 ```sh
 # Install the zero-dependency development toolchain

@@ -514,3 +514,108 @@ test('A4 report scoped styles and Windows launcher parity (R4, R5, R8, R18)', ()
   assert.match(batFile, /--disable-session-crashed-bubble/);
   assert.match(batFile, /%APP_URL:#=%23%/);
 });
+
+test('Code 39 barcode, business-day cutoff, GST/tax breakdown, and standalone app hygiene (R12, R14, R16, R17, R19, R21)', async () => {
+  const start = runtime.indexOf('const APP_VERSION =');
+  const formatDateIdx = runtime.indexOf('function formatDateKeyPretty(');
+  const barcodeEnd = runtime.indexOf('function refreshTimestamp(');
+
+  let lastNotice = '';
+  const svgRects = [];
+  const mockSvg = {
+    replaceChildren() { svgRects.length = 0; },
+    appendChild(el) { svgRects.push(el); },
+    setAttribute() {}
+  };
+  const context = vm.createContext({
+    Math, Number, String, Boolean, Array, Object, Date, RegExp, Set, Map, JSON,
+    document: {
+      documentElement: { outerHTML: '<html></html>' },
+      getElementById(id) { return id === 'receiptBarcode' ? mockSvg : null; },
+      createElementNS(_ns, tag) {
+        return { tag, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+      },
+      querySelectorAll() { return []; }
+    },
+    showStorageNotice: (msg) => { lastNotice = msg; },
+    showToast: () => {}
+  });
+  vm.runInContext(
+    `${runtime.slice(start, formatDateIdx)}\n${runtime.slice(runtime.indexOf('function computeTotals('), runtime.indexOf('function setPaymentMode('))}\n${runtime.slice(runtime.indexOf('const CODE39_PATTERNS ='), barcodeEnd)}`,
+    context
+  );
+
+  // R12: Decode Code 39 bars from generateBarcodeSVG('FZ-1001') and verify exact '*FZ-1001*' without year suffix
+  context.generateBarcodeSVG('FZ-1001');
+  const rects = svgRects.map((r) => ({ x: Number(r.attrs.x), w: Number(r.attrs.width) }));
+  assert.ok(rects.length > 0, 'Barcode must contain SVG rect bars');
+  const patternToChar = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(vm.runInContext('CODE39_PATTERNS', context)))).map(([ch, pat]) => [pat, ch]));
+  // Reconstruct 9-element narrow/wide pattern per character (5 bars + 4 spaces)
+  const elements = [];
+  for (let i = 0; i < rects.length; i++) {
+    elements.push(rects[i].w > 2 ? 'w' : 'n');
+    if (i + 1 < rects.length) {
+      const space = rects[i + 1].x - (rects[i].x + rects[i].w);
+      elements.push(space > 2 ? 'w' : 'n');
+    }
+  }
+  const decodedChars = [];
+  for (let i = 0; i + 9 <= elements.length; i += 10) {
+    const pat = elements.slice(i, i + 9).join('');
+    decodedChars.push(patternToChar[pat] || '?');
+  }
+  assert.equal(decodedChars.join(''), '*FZ-1001*', 'Code 39 barcode must decode to exact *FZ-1001*');
+  assert.doesNotMatch(runtime, /receiptBarcodeText.*getFullYear/);
+
+  // R16: Business-day cutoff (default 04:00 AM) and backward clock-jump warning
+  const d0330 = new Date(2026, 3, 19, 3, 30, 0); // April 19, 2026 03:30 AM local
+  const d0430 = new Date(2026, 3, 19, 4, 30, 0); // April 19, 2026 04:30 AM local
+  assert.equal(context.getLocalDateKey(d0330, true), '2026-04-18', '03:30 AM before 04:00 cutoff maps to previous business day');
+  assert.equal(context.getLocalDateKey(d0430, true), '2026-04-19', '04:30 AM at/after 04:00 cutoff maps to current business day');
+  lastNotice = '';
+  context.getLocalDateKey(d0330, true);
+  assert.match(lastNotice, /Computer clock moved backward/, 'Backward clock jump must trigger operator warning');
+
+  // R21: Optional GST/tax modes (none, inclusive, exclusive)
+  vm.runInContext(`state.quantities.trampoline = 1; state.prices.trampoline = 500; state.park.taxPercent = 18;`, context);
+  vm.runInContext(`state.park.taxMode = 'none';`, context);
+  let t = context.computeTotals();
+  assert.equal(t.grandTotalPaise, 50000);
+  assert.equal(t.taxPaise, 0);
+
+  vm.runInContext(`state.park.taxMode = 'inclusive';`, context);
+  t = context.computeTotals();
+  assert.equal(t.grandTotalPaise, 50000, 'Inclusive GST must not change grand total');
+  assert.ok(t.taxPaise > 0, 'Inclusive GST must compute embedded tax');
+
+  vm.runInContext(`state.park.taxMode = 'exclusive';`, context);
+  t = context.computeTotals();
+  assert.equal(t.taxPaise, 9000, '18% exclusive GST on ₹500 is ₹90 (9000 paise)');
+  assert.equal(t.grandTotalPaise, 59000, 'Exclusive GST adds tax to grand total');
+
+  // R14 & R19: Counter extension wording and standalone download hygiene
+  assert.match(html, /Adds extra time to this new ticket bill \(use session card \+15m\/\+30m for active jumpers\)/);
+  assert.match(runtime, /clone\.querySelector\('#receiptQrContainer'\)\?\.replaceChildren\(\)/);
+});
+
+test('dev server deny list, release manifest, version sync, and repo hygiene (F22, F25, F26, R17, R22)', async () => {
+  const { isForbiddenRelativePath } = await import('../tools/serve.mjs');
+  assert.equal(isForbiddenRelativePath('/.git/config'), true);
+  assert.equal(isForbiddenRelativePath('/.opencode/state.json'), true);
+  assert.equal(isForbiddenRelativePath('/data.db'), true);
+  assert.equal(isForbiddenRelativePath('/FunZuno_Sales_Vault_Encrypted_Backup_2026-04-18.json'), true);
+  assert.equal(isForbiddenRelativePath('/backups/test.json'), true);
+  assert.equal(isForbiddenRelativePath('/FunZuno_POS.html'), false);
+
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const versionTxt = fs.readFileSync(path.join(root, 'VERSION.txt'), 'utf8').trim();
+  const ciYml = fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8');
+  const gitignore = fs.readFileSync(path.join(root, '.gitignore'), 'utf8');
+
+  assert.equal(pkg.engines.node, '>=20');
+  assert.equal(pkg.scripts.test, 'node --test');
+  assert.equal(`v${pkg.version}`, versionTxt);
+  assert.match(ciYml, /node-version:\s*\[20,\s*22\]/);
+  assert.match(gitignore, /backups\//);
+  assert.match(gitignore, /\*Backup\*\.json/);
+});

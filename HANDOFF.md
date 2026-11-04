@@ -2,6 +2,23 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.7 — Code 39 barcode, business-day cutoff, GST/tax breakdown, standalone hygiene, and release manifest (R12, R14, R16, R17, R19, R21, R22, F22, F23, F24, F25, F26, F27) — 2026-11-04
+
+### Changed files and functions
+
+- Replaced the pseudo-random decorative barcode in `generateBarcodeSVG` (`FunZuno_POS.html`) with a standard Code 39 symbology table (`CODE39_PATTERNS`) encoding the exact `*<receiptNo>*` string without appending the year (`R12`).
+- Clarified counter extension wording (`R14`) and added configurable business-day cutoff hour (`businessDayCutoffHour`, default `4` = 04:00 AM) plus backward clock-jump detection in `getLocalDateKey` (`R16`).
+- Added visible `#appVersionBadge` (`R17`), optional GSTIN (`#configGstin`, `#receiptGstin`) and tax mode/rate (`none`, `inclusive`, `exclusive` in `computeTotals` and `renderReceipt`) (`R21`), and ensured `downloadStandaloneApp` clears `#receiptQrContainer`, `#receiptGstin`, and `#receiptTaxRow` (`R19`).
+- Hardened `tools/serve.mjs` with a deny list (`isForbiddenRelativePath`) blocking dotfiles/directories, databases, and backup/report/export artifacts with HTTP 403 (`F22`).
+- Updated `tools/build-release.mjs` to assert version parity across `FunZuno_POS.html`, `VERSION.txt`, and `package.json`, include `RELEASE_MANIFEST.json` (with SHA-256 hashes and byte sizes) in `FunZuno_POS_Offline_Release.zip` and `ALL_CODE_BUNDLE.txt`, and bundle all config/lock files (`F25`, `R17`).
+- Updated `.gitignore` and `tools/lint.mjs` to block tracked backup/report/export files (`F26`), set `engines.node` to `>=20`, and configured `.github/workflows/ci.yml` to run on Node 20 and 22 (`R22`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- `npm run build:release`: **PASS — deterministic `ALL_CODE_BUNDLE.txt` and `FunZuno_POS_Offline_Release.zip` generated and verified across repeated runs**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.6 — QR 3-module fix, reference fixtures, scoped A4 report CSS, and launcher parity (R3, R4, R5, R8, R18, R20, F16, F17, F21) — 2026-11-04
 
 ### Changed files and functions

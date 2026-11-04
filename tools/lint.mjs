@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -18,8 +19,21 @@ const unreferencedFunctions = declaredFunctions.filter((name) => (runtime.match(
 const fileInputIds = [...html.matchAll(/<input\b[^>]*type=["']file["'][^>]*>/gi)].map(([tag]) => tag.match(/\bid=["']([^"']+)["']/i)?.[1] || '<missing-id>');
 const changeBlock = runtime.match(/document\.addEventListener\(\s*['"]change['"][\s\S]*?\}\s*\)\s*;/)?.[0] || '';
 const unwiredFileInputs = fileInputIds.filter((id) => id === '<missing-id>' || !changeBlock.includes(`'${id}'`) && !changeBlock.includes(`"${id}"`));
+let trackedFiles = [];
+try {
+  trackedFiles = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+} catch {
+  trackedFiles = fs.readdirSync(root);
+}
+const leakedExports = trackedFiles.filter((entry) => /(?:^|\/)FunZuno_.*(?:Backup|Report|Export).*\.(?:json|csv|xls|html)$/i.test(entry) || /\.(?:db|sqlite|sqlite3|bak)$/i.test(entry) || /^\.opencode\//i.test(entry));
+const versionTxt = fs.readFileSync(path.join(root, 'VERSION.txt'), 'utf8').trim();
+const pkgVersion = `v${JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version}`;
+const runtimeVersion = runtime.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
 
 assert.ok(runtime, 'missing production runtime');
+assert.equal(runtimeVersion, versionTxt, 'APP_VERSION must match VERSION.txt');
+assert.equal(versionTxt, pkgVersion, 'VERSION.txt must match package.json version');
+assert.deepEqual(leakedExports, [], `private backup/export files tracked in repository: ${leakedExports.join(', ')}`);
 assert.doesNotThrow(() => new vm.Script(runtime, { filename: htmlPath }));
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i);
 assert.doesNotMatch(html, /\bonclick\s*=/i);

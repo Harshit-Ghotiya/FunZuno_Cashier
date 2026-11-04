@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -5,19 +7,42 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+const sha256 = (content) => crypto.createHash('sha256').update(content, 'utf8').digest('hex');
 const version = read('VERSION.txt').trim();
+const pkg = JSON.parse(read('package.json'));
 const html = read('FunZuno_POS.html');
 const bat = read('Start_FunZuno_POS.bat');
+
+const htmlAppVersion = html.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
+assert.equal(version, `v${pkg.version}`, `VERSION.txt (${version}) must match package.json (v${pkg.version})`);
+assert.equal(htmlAppVersion, version, `FunZuno_POS.html APP_VERSION (${htmlAppVersion}) must match VERSION.txt (${version})`);
+
+const releaseManifest = JSON.stringify({
+  name: pkg.name,
+  version,
+  schemaVersion: 2,
+  supportedBrowser: 'Microsoft Edge / Chromium (Windows Kiosk & Desktop)',
+  targetPrinter: 'TVS RP 3200 Lite (80mm Thermal Receipt Printer)',
+  files: {
+    'FunZuno_POS.html': { sha256: sha256(html), bytes: Buffer.byteLength(html, 'utf8') },
+    'Start_FunZuno_POS.bat': { sha256: sha256(bat), bytes: Buffer.byteLength(bat, 'utf8') }
+  }
+}, null, 2) + '\n';
 
 const bundleSections = [
   ['Start_FunZuno_POS.bat', bat],
   ['FunZuno_POS.html', html],
+  ['RELEASE_MANIFEST.json', releaseManifest],
   ['CLAUDE.md', read('CLAUDE.md')],
   ['HANDOFF.md', read('HANDOFF.md')],
   ['ROADMAP.md', read('ROADMAP.md')],
   ['VERSION.txt', read('VERSION.txt')],
   ['README.md', read('README.md')],
   ['package.json', read('package.json')],
+  ['package-lock.json', read('package-lock.json')],
+  ['.gitignore', read('.gitignore')],
+  ['.editorconfig', read('.editorconfig')],
+  ['.gitattributes', read('.gitattributes')],
   ['tests/pos-static.test.mjs', read('tests/pos-static.test.mjs')],
   ['tools/lint.mjs', read('tools/lint.mjs')],
   ['tools/serve.mjs', read('tools/serve.mjs')],
@@ -57,7 +82,8 @@ function createZip(entries) {
 
 const archive = createZip([
   ['FunZuno_POS.html', html],
-  ['Start_FunZuno_POS.bat', bat]
+  ['Start_FunZuno_POS.bat', bat],
+  ['RELEASE_MANIFEST.json', releaseManifest]
 ]);
 fs.writeFileSync(path.join(root, 'FunZuno_POS_Offline_Release.zip'), archive);
 console.log(`release artifacts built for ${version}: ALL_CODE_BUNDLE.txt, FunZuno_POS_Offline_Release.zip`);

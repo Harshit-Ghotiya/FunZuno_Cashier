@@ -27,10 +27,10 @@ The production POS is functionally complete for offline counter use. This sprint
 
 ### M3 — Operational hardening
 
-- [ ] Add a documented operator acceptance checklist
+- [x] Add a documented operator acceptance checklist
 - [ ] Add a safe test-data reset workflow for development environments
 - [ ] Measure receipt readability at the printer’s supported density settings
-- [ ] Add release manifest/checksums to the distribution ZIP
+- [x] Add release manifest/checksums to the distribution ZIP
 
 ## Prioritized backlog
 

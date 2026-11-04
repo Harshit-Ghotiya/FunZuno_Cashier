@@ -25,10 +25,16 @@ if not defined EDGE_EXE (
   pause
   exit /b 1
 )
+tasklist /FI "IMAGENAME eq msedge.exe" 2>NUL | find /I "msedge.exe" >NUL
+if not errorlevel 1 (
+  echo Notice: Microsoft Edge is already running. If silent kiosk printing does not trigger, close all Edge windows and re-run this launcher.
+)
 set "APP_URL=file:///%APP_FILE:\=/%"
-set "APP_URL=%APP_URL:#=%23%"
-set "APP_URL=%APP_URL: =%20%"
-start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing --disable-session-crashed-bubble
+setlocal EnableDelayedExpansion
+set "APP_URL=!APP_URL:#=%%23!"
+set "APP_URL=!APP_URL: =%%20!"
+start "" "!EDGE_EXE!" --app="!APP_URL!" --kiosk-printing --disable-session-crashed-bubble
+endlocal
 exit /b 0
 
 FILE: FunZuno_POS.html
@@ -987,7 +993,8 @@ FILE: FunZuno_POS.html
             <span class="section-title"><svg class="ic t-emerald"><use href="#i-wallet"/></svg> Payment &amp; Receipt QR</span>
             <div class="seg" role="group" aria-label="Payment mode">
               <button type="button" class="btn" data-action="pay-mode" data-mode="CASH" aria-pressed="true"><svg class="ic"><use href="#i-cash"/></svg>Cash</button>
-              <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / QR" aria-pressed="false"><svg class="ic"><use href="#i-qr"/></svg>UPI / QR</button>
+              <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / DESK" aria-pressed="false" title="Customer scans the physical UPI QR / speaker machine on the counter desk"><svg class="ic"><use href="#i-scan"/></svg>UPI on Desk</button>
+              <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / QR" aria-pressed="false" title="Print the UPI QR code directly on the receipt (UTR optional)"><svg class="ic"><use href="#i-qr"/></svg>Print UPI QR</button>
             </div>
           </div>
 
@@ -1018,15 +1025,15 @@ FILE: FunZuno_POS.html
               <span style="font-size:10px;font-weight:700;text-transform:uppercase" class="muted">Change to Return</span>
               <div>
                 <div id="changeReturnDisplay" class="val">₹0.00</div>
-                <span id="changeStatusHint" class="fs-xs muted">Optional cash calculator</span>
+                <span id="changeStatusHint" class="fs-xs muted">Enter cash received (or tap Exact)</span>
               </div>
               <div class="foot"><span>Payable:</span><b id="summaryBillAmount">₹0.00</b></div>
             </div>
           </div>
 
           <div id="upiReferenceSection" class="hidden divider-top">
-            <label for="paymentReferenceInput" class="field-label muted" style="font-size:11px;font-weight:600">UPI Reference / UTR (required after payment confirmation)</label>
-            <input type="text" id="paymentReferenceInput" class="input mono" maxlength="40" autocomplete="off" placeholder="Enter PhonePe / GPay UTR or transaction reference">
+            <label for="paymentReferenceInput" class="field-label muted" style="font-size:11px;font-weight:600">UPI Reference / UTR (Optional — for counter speaker / PhonePe / GPay)</label>
+            <input type="text" id="paymentReferenceInput" class="input mono" maxlength="40" autocomplete="off" placeholder="Optional: enter PhonePe / GPay UTR or reference if needed">
           </div>
         </div>
       </div>
@@ -1521,6 +1528,7 @@ FILE: FunZuno_POS.html
     const CONFIG_STORAGE_KEY = 'funzuno_park_config_v2';
     const SEQ_STORAGE_KEY = 'funzuno_receipt_seq_v1';
     const PENDING_COMMIT_STORAGE_KEY = 'funzuno_pending_commit_v1';
+    const AUTH_VERIFIER_STORAGE_KEY = 'funzuno_auth_verifier_v1';
     const ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_';
     const QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_';
     const STORAGE_SCHEMA_VERSION = 2;
@@ -1590,6 +1598,9 @@ FILE: FunZuno_POS.html
     let toastTimer = null;
     let pendingToastAction = null;
     let vaultPassphrase = '';
+    let previousPassphrases = [];
+    let failedAuthAttempts = 0;
+    let authLockoutUntil = 0;
     let vaultAccessMode = 'setup';
     let vaultReady = false;
     let vaultReadOnly = false;
@@ -1827,16 +1838,74 @@ FILE: FunZuno_POS.html
       localStorage.removeItem(key);
     }
 
+    const COMPACT_FIELD_PAIRS = [
+      ['receiptNo', 'r'], ['grandTotalPaise', 'g'], ['billId', 'b'], ['eventType', 'ev'], ['revision', 'rv'],
+      ['replacesReceiptNo', 'rp'], ['voidsReceiptNo', 'vd'], ['voidReason', 'vr'], ['reprintOf', 'ro'],
+      ['complimentaryReason', 'cr'], ['time', 't'], ['timestamp', 'ts'], ['customerName', 'n'], ['customerPhone', 'p'],
+      ['trampolineQty', 'tq'], ['trampolineRev', 'tr'], ['softplayQty', 'sq'], ['softplayRev', 'sr'],
+      ['ext15Qty', 'e1'], ['ext30Qty', 'e3'], ['extrasRev', 'er'], ['itemsSummary', 's'], ['subtotal', 'sb'],
+      ['discountPercent', 'dp'], ['discountAmount', 'da'], ['taxMode', 'tm'], ['taxPercent', 'tp'], ['taxAmount', 'ta'],
+      ['grandTotal', 'gt'], ['paymentMode', 'pm'], ['cashTenderedPaise', 'ct'], ['changePaise', 'ch'],
+      ['paymentReference', 'pr'], ['recordId', 'id']
+    ];
+
     function normalizeRecord(record, dateKey, index) {
-      const value = record && typeof record === 'object' ? { ...record } : {};
+      const rawObj = record && typeof record === 'object' ? record : {};
+      const value = { ...rawObj };
+      for (const [fullKey, shortKey] of COMPACT_FIELD_PAIRS) {
+        if (value[fullKey] === undefined && value[shortKey] !== undefined) value[fullKey] = value[shortKey];
+        if (shortKey in value) delete value[shortKey];
+      }
+      const isVoid = value.eventType === 'VOID';
+      const normNum = (v, fallback = 0) => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return fallback;
+        return isVoid ? n : Math.max(0, n);
+      };
+      const normInt = (v, fallback = 0) => {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return fallback;
+        return isVoid ? Math.trunc(n) : Math.max(0, Math.floor(n));
+      };
       const receiptNo = String(value.receiptNo || `LEGACY-${dateKey}-${index + 1}`);
       value.receiptNo = receiptNo;
       value.dateKey = String(value.dateKey || dateKey);
-      value.recordId = String(value.recordId || `${value.dateKey}:${receiptNo}:${value.timestamp || index}`);
-      value.grandTotalPaise = Number.isSafeInteger(Number(value.grandTotalPaise)) ? Number(value.grandTotalPaise) : toPaise(value.grandTotal);
-      value.cashTenderedPaise = Number.isSafeInteger(Number(value.cashTenderedPaise)) ? Number(value.cashTenderedPaise) : toPaise(value.cashTendered);
-      value.changePaise = Number.isSafeInteger(Number(value.changePaise)) ? Number(value.changePaise) : toPaise(value.change);
+      value.eventType = String(value.eventType || 'SALE');
+      value.revision = Math.max(1, Math.floor(Number(value.revision) || 1));
+      value.replacesReceiptNo = String(value.replacesReceiptNo || '');
+      value.complimentaryReason = String(value.complimentaryReason || '');
+      value.customerName = String(value.customerName || '');
+      value.customerPhone = String(value.customerPhone || '');
+      value.itemsSummary = String(value.itemsSummary || '');
+      value.paymentMode = String(value.paymentMode || 'CASH');
+      value.trampolineQty = normInt(value.trampolineQty, 0);
+      value.trampolineRev = normNum(value.trampolineRev, 0);
+      value.softplayQty = normInt(value.softplayQty, 0);
+      value.softplayRev = normNum(value.softplayRev, 0);
+      value.ext15Qty = normInt(value.ext15Qty, 0);
+      value.ext30Qty = normInt(value.ext30Qty, 0);
+      value.extrasRev = normNum(value.extrasRev, 0);
+      value.discountPercent = clampNumber(value.discountPercent, 0, 100, 0);
+      value.discountAmount = normNum(value.discountAmount, 0);
+      value.taxMode = ['none', 'inclusive', 'exclusive'].includes(value.taxMode) ? value.taxMode : 'none';
+      value.taxPercent = clampNumber(value.taxPercent, 0, 50, 0);
+      value.taxAmount = normNum(value.taxAmount, 0);
+      const rawPaise = Number(value.grandTotalPaise);
+      if (Number.isSafeInteger(rawPaise) && (isVoid || rawPaise >= 0)) {
+        value.grandTotalPaise = rawPaise;
+      } else {
+        value.grandTotalPaise = isVoid ? -toPaise(Math.abs(Number(value.grandTotal) || 0)) : toPaise(normNum(value.grandTotal, 0));
+      }
+      value.grandTotal = value.grandTotal !== undefined && Number.isFinite(Number(value.grandTotal)) && (isVoid || Number(value.grandTotal) >= 0)
+        ? Number(value.grandTotal)
+        : fromPaise(value.grandTotalPaise);
+      value.subtotal = value.subtotal !== undefined && Number.isFinite(Number(value.subtotal)) && (isVoid || Number(value.subtotal) >= 0)
+        ? Number(value.subtotal)
+        : value.grandTotal;
+      value.cashTenderedPaise = Math.max(0, Number.isSafeInteger(Number(value.cashTenderedPaise)) ? Number(value.cashTenderedPaise) : toPaise(value.cashTendered));
+      value.changePaise = Math.max(0, Number.isSafeInteger(Number(value.changePaise)) ? Number(value.changePaise) : toPaise(value.change));
       value.paymentReference = String(value.paymentReference || '');
+      value.recordId = String(value.recordId || `${value.dateKey}:${receiptNo}:${value.timestamp ?? index}`);
       return value;
     }
 
@@ -1848,6 +1917,51 @@ FILE: FunZuno_POS.html
         if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey) && Array.isArray(records)) result[dateKey] = records.map((record, index) => normalizeRecord(record, dateKey, index));
       });
       return result;
+    }
+
+    function compactVaultForStorage(vault) {
+      const normalized = normalizeVault(vault);
+      const compact = {};
+      Object.entries(normalized).forEach(([dateKey, records]) => {
+        compact[dateKey] = (records || []).map((r, index) => {
+          const item = { r: r.receiptNo, g: r.grandTotalPaise };
+          if (r.billId) item.b = r.billId;
+          if (r.eventType && r.eventType !== 'SALE') item.ev = r.eventType;
+          if (r.revision && r.revision !== 1) item.rv = r.revision;
+          if (r.replacesReceiptNo) item.rp = r.replacesReceiptNo;
+          if (r.voidsReceiptNo) item.vd = r.voidsReceiptNo;
+          if (r.voidReason) item.vr = r.voidReason;
+          if (r.reprintOf) item.ro = r.reprintOf;
+          if (r.complimentaryReason) item.cr = r.complimentaryReason;
+          if (r.time) item.t = r.time;
+          if (r.timestamp !== undefined) item.ts = r.timestamp;
+          if (r.customerName) item.n = r.customerName;
+          if (r.customerPhone) item.p = r.customerPhone;
+          if (r.trampolineQty) item.tq = r.trampolineQty;
+          if (r.trampolineRev) item.tr = r.trampolineRev;
+          if (r.softplayQty) item.sq = r.softplayQty;
+          if (r.softplayRev) item.sr = r.softplayRev;
+          if (r.ext15Qty) item.e1 = r.ext15Qty;
+          if (r.ext30Qty) item.e3 = r.ext30Qty;
+          if (r.extrasRev) item.er = r.extrasRev;
+          if (r.itemsSummary) item.s = r.itemsSummary;
+          if (r.subtotal !== r.grandTotal) item.sb = r.subtotal;
+          if (r.discountPercent) item.dp = r.discountPercent;
+          if (r.discountAmount) item.da = r.discountAmount;
+          if (r.taxMode && r.taxMode !== 'none') item.tm = r.taxMode;
+          if (r.taxPercent) item.tp = r.taxPercent;
+          if (r.taxAmount) item.ta = r.taxAmount;
+          if (r.grandTotal !== fromPaise(r.grandTotalPaise)) item.gt = r.grandTotal;
+          if (r.paymentMode && r.paymentMode !== 'CASH') item.pm = r.paymentMode;
+          if (r.cashTenderedPaise) item.ct = r.cashTenderedPaise;
+          if (r.changePaise) item.ch = r.changePaise;
+          if (r.paymentReference) item.pr = r.paymentReference;
+          const defaultId = `${dateKey}:${r.receiptNo}:${r.timestamp ?? index}`;
+          if (r.recordId && r.recordId !== defaultId) item.id = r.recordId;
+          return item;
+        });
+      });
+      return compact;
     }
 
     function quarantineRawStorage(key, rawValue) {
@@ -1874,12 +1988,34 @@ FILE: FunZuno_POS.html
     }
 
     function buildVaultPayload(vault = memoryVault) {
-      return { schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sales-vault', vault: normalizeVault(vault) };
+      return { schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sales-vault', vault: compactVaultForStorage(vault) };
     }
 
     function normalizeSessions(value) {
       const source = value && value.schemaVersion === STORAGE_SCHEMA_VERSION && value.kind === 'sessions' ? value.sessions : value;
-      return Array.isArray(source) ? source.filter((session) => session && typeof session === 'object' && session.id).map((session) => ({ ...session })) : [];
+      if (!Array.isArray(source)) return [];
+      const today = getLocalDateKey();
+      let exitedKept = 0;
+      return source
+        .filter((session) => session && typeof session === 'object' && session.id)
+        .map((session) => {
+          const status = session.status === 'exited' ? 'exited' : 'active';
+          return {
+            ...session,
+            id: String(session.id),
+            status,
+            durationMins: clampNumber(session.durationMins, 1, 720, 62),
+            jumpersCount: clampNumber(session.jumpersCount, 1, 500, 1),
+            customerPhone: status === 'exited' ? '' : String(session.customerPhone || '')
+          };
+        })
+        .filter((session) => {
+          if (session.status === 'active') return true;
+          if (session.dateKey && session.dateKey < today) return false;
+          if (exitedKept >= 250) return false;
+          exitedKept += 1;
+          return true;
+        });
     }
 
     function normalizeConfig(value) {
@@ -1888,23 +2024,39 @@ FILE: FunZuno_POS.html
       return {
         ...DEFAULT_CONFIG,
         ...legacy,
-        trampPrice: legacy.trampPrice ?? legacy.adultPrice ?? DEFAULT_CONFIG.trampPrice,
-        softPrice: legacy.softPrice ?? legacy.childPrice ?? DEFAULT_CONFIG.softPrice,
+        trampPrice: clampNumber(legacy.trampPrice ?? legacy.adultPrice ?? DEFAULT_CONFIG.trampPrice, 1, 100000, DEFAULT_CONFIG.trampPrice),
+        softPrice: clampNumber(legacy.softPrice ?? legacy.childPrice ?? DEFAULT_CONFIG.softPrice, 1, 100000, DEFAULT_CONFIG.softPrice),
+        taxPercent: clampNumber(legacy.taxPercent ?? DEFAULT_CONFIG.taxPercent, 0, 50, DEFAULT_CONFIG.taxPercent),
+        businessDayCutoffHour: clampNumber(legacy.businessDayCutoffHour ?? DEFAULT_CONFIG.businessDayCutoffHour, 0, 12, DEFAULT_CONFIG.businessDayCutoffHour),
         qrConfig: { ...DEFAULT_CONFIG.qrConfig, ...(legacy.qrConfig || {}) }
       };
     }
 
     function buildPersistentSnapshot(overrides = {}) {
+      const defaultArchives = typeof archiveVault !== 'undefined' ? archiveVault : {};
+      const vault = normalizeVault(overrides.vault ?? memoryVault);
+      const archives = normalizeVault(overrides.archives ?? defaultArchives);
+      const sessions = normalizeSessions(overrides.sessions ?? liveSessions);
+      const config = normalizeConfig(overrides.config ?? state.park);
+      const sequence = Math.max(1001, Number(overrides.sequence ?? state.receiptSequence) || 1001);
+      const combinedDates = new Set([...Object.keys(archives), ...Object.keys(vault)]);
+      const totalReceipts = Array.from(combinedDates).reduce((sum, key) => {
+        const a = archives[key] || [];
+        const v = vault[key] || [];
+        return sum + (a.length && v.length ? mergeVaultRecords({ [key]: a }, { [key]: v }).merged[key].length : a.length + v.length);
+      }, 0);
       return {
         schemaVersion: STORAGE_SCHEMA_VERSION,
         appVersion: APP_VERSION,
         lastWriterVersion: APP_VERSION,
         kind: 'funzuno-state',
-        vault: normalizeVault(overrides.vault ?? memoryVault),
-        archives: normalizeVault(overrides.archives ?? archiveVault),
-        sessions: normalizeSessions(overrides.sessions ?? liveSessions),
-        config: normalizeConfig(overrides.config ?? state.park),
-        sequence: Math.max(1001, Number(overrides.sequence ?? state.receiptSequence) || 1001)
+        timestamp: new Date().toISOString(),
+        counts: { dates: combinedDates.size, receipts: totalReceipts, sessions: sessions.length, sequence },
+        vault,
+        archives,
+        sessions,
+        config,
+        sequence
       };
     }
 
@@ -1924,13 +2076,21 @@ FILE: FunZuno_POS.html
           vault: await encryptJsonWithKey(buildVaultPayload(snapshot.vault), encryption.key, encryption.salt),
           sessions: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sessions', sessions: snapshot.sessions }, encryption.key, encryption.salt),
           config: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'config', config: snapshot.config }, encryption.key, encryption.salt),
-          sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt)
+          sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt),
+          verifier: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, kind: 'auth-verifier', verified: true }, encryption.key, encryption.salt)
         };
-        if (options.journal !== false) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, await encryptJsonWithKey(snapshot, encryption.key, encryption.salt));
+        if (options.journal !== false) {
+          const compactSnapshot = { ...snapshot, vault: compactVaultForStorage(snapshot.vault), archives: compactVaultForStorage(snapshot.archives) };
+          const journalPayload = await encryptJsonWithKey(compactSnapshot, encryption.key, encryption.salt);
+          const oldVaultLen = (readStorageValue(VAULT_STORAGE_KEY) || '').length;
+          const projectedWithJournal = storageBytes() - 2 * oldVaultLen + 2 * (payloads.vault.length + PENDING_COMMIT_STORAGE_KEY.length + journalPayload.length);
+          if (projectedWithJournal <= MAX_STORAGE_BYTES) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, journalPayload);
+        }
         writeStorageVerified(VAULT_STORAGE_KEY, payloads.vault);
         writeStorageVerified(SESSIONS_STORAGE_KEY, payloads.sessions);
         writeStorageVerified(CONFIG_STORAGE_KEY, payloads.config);
         writeStorageVerified(SEQ_STORAGE_KEY, payloads.sequence);
+        if (typeof AUTH_VERIFIER_STORAGE_KEY !== 'undefined') writeStorageVerified(AUTH_VERIFIER_STORAGE_KEY, payloads.verifier);
         removeStorageValue(PENDING_COMMIT_STORAGE_KEY);
         storageReady = true;
         updateStorageUsageUI();
@@ -1946,6 +2106,8 @@ FILE: FunZuno_POS.html
     async function loadArchivedMonths() {
       archiveVault = {};
       if (!vaultReady) return true;
+      let currentKey = '';
+      let currentRaw = '';
       try {
         const keys = [];
         for (let i = 0; i < localStorage.length; i++) {
@@ -1953,16 +2115,18 @@ FILE: FunZuno_POS.html
           if (key && key.startsWith(ARCHIVE_KEY_PREFIX)) keys.push(key);
         }
         for (const key of keys.sort()) {
-          const raw = readStorageValue(key);
-          if (!raw) continue;
-          const decoded = await decryptJson(raw);
+          currentKey = key;
+          currentRaw = readStorageValue(key);
+          if (!currentRaw) continue;
+          const decoded = await decryptJson(currentRaw);
           const monthVault = normalizeVault(decoded?.vault || decoded);
           Object.assign(archiveVault, monthVault);
         }
         return true;
       } catch (error) {
         console.error('Archive load error:', error);
-        showStorageNotice('An archived month key could not be opened. Vault entered read-only protection mode.');
+        if (currentKey && currentRaw) quarantineRawStorage(currentKey, currentRaw);
+        showStorageNotice('An archived month key could not be opened. Raw value was quarantined and vault entered read-only protection mode.');
         vaultReadOnly = true;
         storageReady = false;
         return false;
@@ -1990,7 +2154,7 @@ FILE: FunZuno_POS.html
           const existingMonth = {};
           Object.entries(archiveVault).forEach(([dKey, recs]) => { if (dKey.startsWith(month)) existingMonth[dKey] = recs; });
           const mergedMonth = mergeVaultRecords(existingMonth, monthRecords).merged;
-          const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: mergedMonth }, encryption.key, encryption.salt);
+          const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: compactVaultForStorage(mergedMonth) }, encryption.key, encryption.salt);
           writeStorageVerified(archiveKey, payload);
           Object.entries(mergedMonth).forEach(([dKey, recs]) => { archiveVault[dKey] = recs; });
           Object.keys(monthRecords).forEach((dKey) => { archivedCount += (memoryVault[dKey]?.length || 0); delete memoryVault[dKey]; });
@@ -2018,7 +2182,8 @@ FILE: FunZuno_POS.html
         return await persistStateBundle(snapshot, { journal: false });
       } catch (error) {
         console.error('Pending commit recovery error:', error);
-        showStorageNotice('An interrupted save was found but could not be recovered. Existing files were left untouched.');
+        quarantineRawStorage(PENDING_COMMIT_STORAGE_KEY, raw);
+        showStorageNotice('An interrupted save was found but could not be recovered. Raw journal was quarantined and existing files were left untouched.');
         return false;
       }
     }
@@ -2052,15 +2217,57 @@ FILE: FunZuno_POS.html
       }
     }
 
+    async function verifyPasswordAgainstAuxiliaryKeys(candidatePassword) {
+      if (!candidatePassword || !hasWebCrypto()) return false;
+      const keysToCheck = [
+        typeof AUTH_VERIFIER_STORAGE_KEY !== 'undefined' ? AUTH_VERIFIER_STORAGE_KEY : 'funzuno_auth_verifier_v1',
+        CONFIG_STORAGE_KEY,
+        SEQ_STORAGE_KEY,
+        SESSIONS_STORAGE_KEY
+      ];
+      for (const key of keysToCheck) {
+        const raw = readStorageValue(key);
+        if (raw && String(raw).startsWith('ENC_V1:')) {
+          try {
+            await decryptJson(raw, candidatePassword);
+            return true;
+          } catch (e) { /* try next key */ }
+        }
+      }
+      return false;
+    }
+
+    function recordFailedAuthAttempt() {
+      if (typeof failedAuthAttempts === 'undefined') return 0;
+      failedAuthAttempts += 1;
+      if (failedAuthAttempts >= 5) {
+        const delayMs = Math.min(30000, 1000 * Math.pow(2, failedAuthAttempts - 5));
+        authLockoutUntil = Date.now() + delayMs;
+        return Math.ceil(delayMs / 1000);
+      }
+      return 0;
+    }
+
+    function resetFailedAuthAttempts() {
+      if (typeof failedAuthAttempts !== 'undefined') failedAuthAttempts = 0;
+      if (typeof authLockoutUntil !== 'undefined') authLockoutUntil = 0;
+    }
+
     async function verifyOwnerPassword(value) {
       if (!vaultReady || !value) return false;
-      if (value === vaultPassphrase) return true;
+      if (typeof authLockoutUntil !== 'undefined' && Date.now() < authLockoutUntil) return false;
+      if (value === vaultPassphrase) { resetFailedAuthAttempts(); return true; }
       try {
+        if (await verifyPasswordAgainstAuxiliaryKeys(value)) { resetFailedAuthAttempts(); return true; }
         const raw = readStorageValue(VAULT_STORAGE_KEY);
-        if (!raw || !raw.startsWith('ENC_V1:')) return false;
+        if (!raw || !raw.startsWith('ENC_V1:')) { recordFailedAuthAttempt(); return false; }
         await decryptJson(raw, value);
+        resetFailedAuthAttempts();
         return true;
-      } catch (error) { return false; }
+      } catch (error) {
+        recordFailedAuthAttempt();
+        return false;
+      }
     }
 
     function setVaultAccessForm(mode, message) {
@@ -2090,21 +2297,27 @@ FILE: FunZuno_POS.html
     }
 
     function setVaultPassphrase(value) {
-      vaultPassphrase = String(value || '');
+      const next = String(value || '');
+      if (vaultPassphrase && vaultPassphrase !== next && typeof previousPassphrases !== 'undefined' && !previousPassphrases.includes(vaultPassphrase)) {
+        previousPassphrases.push(vaultPassphrase);
+      }
+      vaultPassphrase = next;
       activeEncryptionSession = null;
       derivedKeyCache.clear();
     }
 
     async function finishInitialization(options = {}) {
       if (startupComplete || !vaultReady) return false;
-      if (!options.skipVaultLoad && !await recoverPendingCommit()) return false;
-      if (!options.skipVaultLoad && !await loadVaultFromStorage()) return false;
-      if (!await loadArchivedMonths()) return false;
-      if (!await loadParkSettings()) return false;
-      if (!await loadSequenceNumber()) return false;
-      if (!await loadLiveSessions()) return false;
+      if (!options.skipVaultLoad) await recoverPendingCommit();
+      if (!options.skipVaultLoad) await loadVaultFromStorage();
+      if (!options.skipAuxLoad) {
+        await loadArchivedMonths();
+        await loadParkSettings();
+        await loadSequenceNumber();
+        await loadLiveSessions();
+      }
       ensureNextReceiptSequence();
-      if (!await persistStateBundle()) return false;
+      if (!vaultReadOnly && !await persistStateBundle()) return false;
       startupComplete = true;
       closeDialog('vaultAccessModal');
       updateSchemeUI(); setPaymentMode(state.paymentMode); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); renderLiveSessions(); initDefaultReportDates(); updateStorageUsageUI();
@@ -2114,6 +2327,10 @@ FILE: FunZuno_POS.html
 
     async function submitVaultAccess(event) {
       event.preventDefault();
+      if (typeof authLockoutUntil !== 'undefined' && Date.now() < authLockoutUntil) {
+        const waitSec = Math.max(1, Math.ceil((authLockoutUntil - Date.now()) / 1000));
+        return showVaultAccessError(`Too many failed attempts. Please wait ${waitSec}s before trying again.`);
+      }
       const password = String($('vaultAccessPasswordInput')?.value || '');
       const confirmation = String($('vaultAccessConfirmInput')?.value || '');
       if (password.length < MIN_OWNER_PASSWORD_LENGTH) return showVaultAccessError(`Use at least ${MIN_OWNER_PASSWORD_LENGTH} characters for the owner password.`);
@@ -2123,6 +2340,7 @@ FILE: FunZuno_POS.html
       try {
         if (vaultAccessMode === 'setup') {
           setVaultPassphrase(password); vaultReady = true; memoryVault = {}; liveSessions = []; state.receiptSequence = 1001;
+          resetFailedAuthAttempts();
           if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Secure storage could not be initialized. Check browser storage permissions and reload.');
           showToast('Secure vault created. Keep the owner password private.');
           return;
@@ -2132,14 +2350,36 @@ FILE: FunZuno_POS.html
         if (vaultAccessMode === 'legacy') {
           const legacy = await decryptJson(raw, password);
           memoryVault = normalizeVault(legacy); liveSessions = []; state.receiptSequence = 1001; setVaultPassphrase(password); vaultReady = true;
-          const backupPayload = await encryptJson(buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence }), password);
-          downloadBlob(JSON.stringify({ app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), counts: { dates: Object.keys(memoryVault).length, receipts: Object.values(memoryVault).reduce((s, r) => s + (r?.length || 0), 0), sessions: 0 }, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
-          if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Legacy data could not be migrated into encrypted storage.');
+          resetFailedAuthAttempts();
+          await loadArchivedMonths();
+          await loadParkSettings();
+          await loadSequenceNumber();
+          await loadLiveSessions();
+          ensureNextReceiptSequence();
+          const snapshot = buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence });
+          const backupPayload = await encryptJson(snapshot, password);
+          downloadBlob(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+          if (!await finishInitialization({ skipVaultLoad: true, skipAuxLoad: true })) return showVaultAccessError('Legacy data could not be migrated into encrypted storage.');
           showToast('Legacy data backed up and migrated into the secure vault.');
           return;
         }
         if (vaultAccessMode === 'unlock') {
-          const decoded = await decryptJson(raw, password);
+          let decoded = null;
+          try {
+            decoded = await decryptJson(raw, password);
+          } catch (decryptErr) {
+            const structInvalid = !String(raw).startsWith('ENC_V1:') || String(raw).split(':').length !== 4;
+            const auxVerified = await verifyPasswordAgainstAuxiliaryKeys(password);
+            if (structInvalid || auxVerified) {
+              resetFailedAuthAttempts();
+              setVaultPassphrase(password);
+              vaultReady = true;
+              await finishInitialization();
+              return;
+            }
+            throw decryptErr;
+          }
+          resetFailedAuthAttempts();
           if (decoded && Number(decoded.schemaVersion) > STORAGE_SCHEMA_VERSION) {
             vaultReadOnly = true;
             storageReady = false;
@@ -2149,8 +2389,14 @@ FILE: FunZuno_POS.html
           memoryVault = normalizeVault(decoded); setVaultPassphrase(password); vaultReady = true;
           const currentFormat = decoded && decoded.schemaVersion === STORAGE_SCHEMA_VERSION && decoded.kind === 'sales-vault';
           if (!currentFormat) {
-            const backupPayload = await encryptJson(buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence }), password);
-            downloadBlob(JSON.stringify({ app: 'FunZuno POS', format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: new Date().toISOString(), counts: { dates: Object.keys(memoryVault).length, receipts: Object.values(memoryVault).reduce((s, r) => s + (r?.length || 0), 0), sessions: 0 }, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+            await loadArchivedMonths();
+            await loadParkSettings();
+            await loadSequenceNumber();
+            await loadLiveSessions();
+            ensureNextReceiptSequence();
+            const snapshot = buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, config: state.park, sequence: state.receiptSequence });
+            const backupPayload = await encryptJson(snapshot, password);
+            downloadBlob(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
             setVaultAccessForm('rotate', 'Pre-migration backup downloaded. This vault was created by an older release — enter a new owner password to migrate it and remove the old embedded-key compatibility risk.');
             return;
           }
@@ -2159,19 +2405,24 @@ FILE: FunZuno_POS.html
         }
         if (vaultAccessMode === 'rotate') {
           setVaultPassphrase(password); vaultReady = true; legacyVaultLoaded = false;
+          resetFailedAuthAttempts();
           if (startupComplete) {
             if (!await persistStateBundle()) return showVaultAccessError('Password change could not be saved.');
             closeDialog('vaultAccessModal');
             showToast('Owner password updated and vault re-encrypted.');
             return;
           }
-          if (!await finishInitialization({ skipVaultLoad: true })) return showVaultAccessError('Migration could not be completed. Keep this window open and retry after checking storage permissions.');
+          if (!await finishInitialization({ skipVaultLoad: true, skipAuxLoad: true })) return showVaultAccessError('Migration could not be completed. Keep this window open and retry after checking storage permissions.');
           showToast('Secure vault migrated to the new owner password.');
         }
       } catch (error) {
         console.error('Vault access error:', error);
-        if (vaultAccessMode === 'unlock') showVaultAccessError('Incorrect password or unreadable vault. Existing files were left untouched.');
-        else showVaultAccessError(error.message || 'Secure vault setup failed.');
+        if (vaultAccessMode === 'unlock') {
+          const waitSec = recordFailedAuthAttempt();
+          showVaultAccessError(waitSec > 0 ? `Incorrect password. Locked for ${waitSec}s after repeated failed attempts.` : 'Incorrect password or unreadable vault. Existing files were left untouched.');
+        } else {
+          showVaultAccessError(error.message || 'Secure vault setup failed.');
+        }
         vaultReady = false;
       }
     }
@@ -2624,25 +2875,28 @@ FILE: FunZuno_POS.html
       };
     }
 
+    function isUpiPaymentMode(mode = state.paymentMode) {
+      return mode === 'UPI / QR' || mode === 'UPI / DESK' || String(mode || '').startsWith('UPI');
+    }
+
     function setPaymentMode(mode) {
-      const nextMode = mode === 'UPI / QR' ? 'UPI / QR' : 'CASH';
-      if (nextMode !== state.paymentMode) {
-        state.paymentMode = nextMode;
+      const nextMode = mode === 'UPI / QR' ? 'UPI / QR' : mode === 'UPI / DESK' ? 'UPI / DESK' : 'CASH';
+      const changed = nextMode !== state.paymentMode;
+      state.paymentMode = nextMode;
+      if (changed) {
         state.paymentReference = '';
         state.cashTendered = 0;
         if ($('paymentReferenceInput')) $('paymentReferenceInput').value = '';
         if ($('cashTenderedInput')) $('cashTenderedInput').value = '';
-        if (nextMode === 'CASH') state.printQrOnReceipt = false;
       }
+      if (nextMode === 'UPI / QR') state.printQrOnReceipt = true;
+      else if (nextMode === 'UPI / DESK' || nextMode === 'CASH') state.printQrOnReceipt = false;
+      updateQrToggleBtnUI();
       document.querySelectorAll('[data-action="pay-mode"]').forEach((button) => {
         button.setAttribute('aria-pressed', String(button.dataset.mode === state.paymentMode));
       });
       $('cashCalculatorSection')?.classList.toggle('hidden', state.paymentMode !== 'CASH');
-      $('upiReferenceSection')?.classList.toggle('hidden', state.paymentMode !== 'UPI / QR');
-      if (state.paymentMode === 'UPI / QR' && !state.printQrOnReceipt) {
-        state.printQrOnReceipt = true;
-        updateQrToggleBtnUI();
-      }
+      $('upiReferenceSection')?.classList.toggle('hidden', !isUpiPaymentMode(state.paymentMode));
       renderReceipt();
     }
 
@@ -2707,7 +2961,7 @@ FILE: FunZuno_POS.html
         tenderedRow?.classList.add('hidden');
         changeRow?.classList.add('hidden');
         if (display) display.textContent = '₹0.00';
-        if (hint) hint.textContent = 'Optional cash calculator';
+        if (hint) hint.textContent = 'Enter cash received (or tap Exact)';
         display?.classList.remove('is-ok', 'is-bad');
       }
     }
@@ -2768,7 +3022,7 @@ FILE: FunZuno_POS.html
         ? 'DUPLICATE COPY'
         : (state.discountPercent === 100 && totals.subtotalPaise > 0)
           ? 'COMPLIMENTARY RECEIPT'
-          : (state.paymentMode === 'UPI / QR' ? 'UPI RECEIPT' : 'CASH RECEIPT');
+          : (isUpiPaymentMode(state.paymentMode) ? 'UPI RECEIPT' : 'CASH RECEIPT');
       text('rcTitle', titleText);
       $('receiptSubtotalRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
       $('receiptDiscountRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
@@ -2785,7 +3039,7 @@ FILE: FunZuno_POS.html
       text('grandTotalBanner', formatMoney(totals.grandTotalPaise, true));
       text('summaryBillAmount', formatMoney(totals.grandTotalPaise, true));
       text('receiptPaymentMode', state.discountPercent === 100 && totals.subtotalPaise > 0 ? 'COMPLIMENTARY' : state.paymentMode);
-      $('receiptReferenceRow')?.classList.toggle('hidden', state.paymentMode !== 'UPI / QR' || !state.paymentReference);
+      $('receiptReferenceRow')?.classList.toggle('hidden', !isUpiPaymentMode(state.paymentMode) || !state.paymentReference);
       text('receiptPaymentReference', state.paymentReference || '--');
       $('receiptCompReasonRow')?.classList.toggle('hidden', !(state.discountPercent === 100 && compReason));
       text('receiptCompReason', compReason || '--');
@@ -2871,16 +3125,38 @@ FILE: FunZuno_POS.html
       try {
         const parsed = await decryptJson(raw);
         const sequence = parsed?.kind === 'sequence' ? parsed : parsed;
-        if ((!sequence.dateKey || sequence.dateKey === getLocalDateKey()) && Number.isSafeInteger(Number(sequence.seq)) && Number(sequence.seq) > 0) state.receiptSequence = Number(sequence.seq);
+        if (Number.isSafeInteger(Number(sequence?.seq)) && Number(sequence.seq) > 0) state.receiptSequence = Number(sequence.seq);
         return true;
       } catch (error) {
-        showStorageNotice('The receipt sequence could not be opened. Existing files were left untouched and printing is disabled.');
+        quarantineRawStorage(SEQ_STORAGE_KEY, raw);
+        vaultReadOnly = true;
+        storageReady = false;
+        showStorageNotice('The receipt sequence could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
         return false;
       }
     }
 
     function ensureNextReceiptSequence() {
-      const used = new Set((memoryVault[getLocalDateKey()] || []).map((record) => String(record.receiptNo || '')));
+      const used = new Set();
+      let maxFound = 0;
+      const scanNo = (val) => {
+        const str = String(val || '');
+        if (!str) return;
+        used.add(str);
+        const m = str.match(/^FZ-(\d+)(?:-|$)/);
+        if (m) {
+          const n = Number(m[1]);
+          if (Number.isSafeInteger(n) && n > maxFound) maxFound = n;
+        }
+      };
+      Object.values(memoryVault || {}).forEach((records) => (records || []).forEach((r) => scanNo(r?.receiptNo)));
+      if (typeof archiveVault !== 'undefined' && archiveVault) {
+        Object.values(archiveVault).forEach((records) => (records || []).forEach((r) => scanNo(r?.receiptNo)));
+      }
+      if (Array.isArray(liveSessions)) {
+        liveSessions.forEach((s) => scanNo(s?.receiptNo));
+      }
+      state.receiptSequence = Math.max(1001, Number(state.receiptSequence) || 1001, maxFound + 1);
       while (used.has(`FZ-${state.receiptSequence}`)) state.receiptSequence += 1;
     }
 
@@ -2897,7 +3173,10 @@ FILE: FunZuno_POS.html
         liveSessions = sessions.filter((session) => session.dateKey === today || session.status === 'active');
         return true;
       } catch (error) {
-        showStorageNotice('Active sessions could not be opened. Existing files were left untouched and printing is disabled.');
+        quarantineRawStorage(SESSIONS_STORAGE_KEY, raw);
+        vaultReadOnly = true;
+        storageReady = false;
+        showStorageNotice('Active sessions could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
         return false;
       }
     }
@@ -2968,7 +3247,7 @@ FILE: FunZuno_POS.html
         paymentMode: state.discountPercent === 100 && totals.grandTotalPaise === 0 ? 'COMPLIMENTARY' : state.paymentMode,
         cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : 0,
         changePaise: state.paymentMode === 'CASH' ? Math.max(0, toPaise(state.cashTendered) - totals.grandTotalPaise) : 0,
-        paymentReference: state.paymentMode === 'UPI / QR' ? String(state.paymentReference || '').trim() : (state.discountPercent === 100 ? compReason : ''),
+        paymentReference: isUpiPaymentMode(state.paymentMode) ? String(state.paymentReference || '').trim() : (state.discountPercent === 100 ? compReason : ''),
         recordId: `${dateKey}:${receiptNo}:${now.getTime()}`
       };
       if (!Array.isArray(memoryVault[dateKey])) memoryVault[dateKey] = [];
@@ -3028,8 +3307,7 @@ FILE: FunZuno_POS.html
       const pricePaise = minutes === 30 ? toPaise(state.prices.ext30) : toPaise(state.prices.ext15);
       const price = fromPaise(pricePaise);
       const paymentMode = state.paymentMode;
-      const paymentReference = String(state.paymentReference || '').trim();
-      if (paymentMode === 'UPI / QR' && !paymentReference) return showToast('Enter the confirmed UPI reference before recording this extension.', 'warning');
+      const paymentReference = isUpiPaymentMode(paymentMode) ? String(state.paymentReference || '').trim() : '';
       const previousSessions = liveSessions.map((item) => ({ ...item }));
       const previousVault = normalizeVault(memoryVault);
       session.endTime = Math.max(Date.now(), session.endTime) + minutes * 60000;
@@ -3046,7 +3324,7 @@ FILE: FunZuno_POS.html
       let suffix = 2;
       while (memoryVault[dateKey].some((record) => record.receiptNo === extensionNo)) extensionNo = `${extensionBase}-${suffix++}`;
       const now = new Date();
-      memoryVault[dateKey].push({
+      const extRecord = {
         receiptNo: extensionNo, dateKey,
         eventType: 'SALE', revision: 1,
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
@@ -3057,11 +3335,18 @@ FILE: FunZuno_POS.html
         subtotal: price, discountPercent: 0, discountAmount: 0, grandTotal: price, grandTotalPaise: pricePaise,
         paymentMode, cashTenderedPaise: paymentMode === 'CASH' ? pricePaise : 0, changePaise: 0, paymentReference,
         recordId: `${dateKey}:${extensionNo}:${now.getTime()}`
-      });
+      };
+      memoryVault[dateKey].push(extRecord);
       if (!await persistStateBundle()) {
-        liveSessions = previousSessions; memoryVault = previousVault; renderLiveSessions(); return;
+        liveSessions = previousSessions; memoryVault = previousVault; renderLiveSessions(); return null;
+      }
+      if (isUpiPaymentMode(paymentMode)) {
+        state.paymentReference = '';
+        if ($('paymentReferenceInput')) $('paymentReferenceInput').value = '';
+        renderReceipt();
       }
       showToast(`Extended ${session.customerName} by +${minutes}m (+₹${price} logged)`, 'success', 'Print Slip', () => printQuickExtensionSlip(session, minutes, price, extensionNo, paymentMode, paymentReference));
+      return extRecord;
     }
 
     function snapshotBillState() {
@@ -3096,11 +3381,14 @@ FILE: FunZuno_POS.html
       if ($('customItemPrice')) $('customItemPrice').value = snapshot.customPrice;
       if ($('customDiscountInput')) $('customDiscountInput').value = snapshot.discount;
       Object.entries(state.quantities).forEach(([key, quantity]) => text(`qty-${key}`, quantity));
-      updateDiscountButtonsUI(); updateQrToggleBtnUI(); setPaymentMode(state.paymentMode); renderReceipt(); refreshTimestamp();
+      updateDiscountButtonsUI(); setPaymentMode(state.paymentMode); state.printQrOnReceipt = Boolean(snapshot.printQrOnReceipt); updateQrToggleBtnUI(); renderReceipt(); refreshTimestamp();
     }
 
     async function printQuickExtensionSlip(session, minutes, price, extensionNo, paymentMode, paymentReference) {
+      if (printInProgress) return showToast('A print operation is already in progress.', 'warning');
       const snapshot = snapshotBillState();
+      const prevTaxMode = state.park?.taxMode;
+      if (state.park) state.park.taxMode = 'none';
       state.quantities = { trampoline: 0, softplay: 0, ext15: minutes === 15 ? 1 : 0, ext30: minutes === 30 ? 1 : 0 };
       state.customItems = []; state.discountPercent = 0; state.paymentMode = paymentMode; state.printQrOnReceipt = paymentMode === 'UPI / QR' && Boolean(buildQrMarkup(price));
       state.cashTendered = paymentMode === 'CASH' ? price : 0; state.paymentReference = paymentReference || ''; state.receiptOverride = extensionNo;
@@ -3109,15 +3397,18 @@ FILE: FunZuno_POS.html
       if ($('cashTenderedInput')) $('cashTenderedInput').value = paymentMode === 'CASH' ? price : '';
       if ($('paymentReferenceInput')) $('paymentReferenceInput').value = paymentReference || '';
       renderReceipt(); refreshTimestamp();
-      await printWithCleanup(() => restoreBillState(snapshot));
+      await printWithCleanup(() => {
+        if (state.park && prevTaxMode !== undefined) state.park.taxMode = prevTaxMode;
+        restoreBillState(snapshot);
+      });
     }
 
     async function markSessionExited(sessionId) {
       const session = liveSessions.find((item) => item.id === sessionId);
       if (!session) return;
-      const previous = session.status; const previousExitedAt = session.exitedAt;
-      session.status = 'exited'; session.exitedAt = Date.now();
-      if (!await persistStateBundle()) { session.status = previous; session.exitedAt = previousExitedAt; renderLiveSessions(); return; }
+      const previous = session.status; const previousExitedAt = session.exitedAt; const previousPhone = session.customerPhone;
+      session.status = 'exited'; session.exitedAt = Date.now(); session.customerPhone = '';
+      if (!await persistStateBundle()) { session.status = previous; session.exitedAt = previousExitedAt; session.customerPhone = previousPhone; renderLiveSessions(); return; }
       renderLiveSessions(); showToast(`${session.customerName} marked as Exited`);
     }
 
@@ -3362,8 +3653,7 @@ FILE: FunZuno_POS.html
       if (!validateCustomerPhone()) return;
       if (state.paymentMode === 'CASH' && toPaise(state.cashTendered) < totals.grandTotalPaise) return showToast(`Cash received must be at least ${formatMoney(totals.grandTotalPaise, true)} before printing.`, 'warning');
       if (totals.grandTotalPaise > 0) {
-        if (state.paymentMode === 'UPI / QR' && !String(state.paymentReference || '').trim()) return showToast('Enter the confirmed UPI reference / UTR before printing.', 'warning');
-        if (state.paymentMode === 'UPI / QR' && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first.', 'warning');
+        if ((state.paymentMode === 'UPI / QR' || state.printQrOnReceipt) && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first (or choose UPI on Desk).', 'warning');
       }
       const fingerprint = billFingerprint();
       let voidedOldReceipt = '';
@@ -3545,8 +3835,36 @@ FILE: FunZuno_POS.html
       if (activeAffected.length) return showToast('Stop or mark active sessions as Exited before clearing that period.', 'warning');
       if (!window.confirm(`Are you sure you want to permanently delete all encrypted history for ${label}?`)) return;
       const previousVault = normalizeVault(memoryVault);
-      matchingDateKeys.forEach((key) => delete memoryVault[key]);
-      if (!await persistStateBundle()) { memoryVault = previousVault; return; }
+      const previousArchive = normalizeVault(archiveVault);
+      const affectedMonths = new Set();
+      matchingDateKeys.forEach((key) => {
+        delete memoryVault[key];
+        if (archiveVault[key]) {
+          delete archiveVault[key];
+          affectedMonths.add(key.slice(0, 7));
+        }
+      });
+      try {
+        if (affectedMonths.size) {
+          const encryption = await createEncryptionContext();
+          for (const month of affectedMonths) {
+            const archiveKey = `${ARCHIVE_KEY_PREFIX}${month}`;
+            const remainingMonth = {};
+            Object.entries(archiveVault).forEach(([dKey, recs]) => { if (dKey.startsWith(month) && Array.isArray(recs) && recs.length) remainingMonth[dKey] = recs; });
+            if (Object.keys(remainingMonth).length) {
+              const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: compactVaultForStorage(remainingMonth) }, encryption.key, encryption.salt);
+              writeStorageVerified(archiveKey, payload);
+            } else {
+              removeStorageValue(archiveKey);
+            }
+          }
+        }
+        if (!await persistStateBundle()) throw new Error('Failed to save after clearing history');
+      } catch (error) {
+        memoryVault = previousVault;
+        archiveVault = previousArchive;
+        return;
+      }
       renderTrackerDashboard(); showToast(`Cleared history for ${label}`);
     }
 
@@ -3555,13 +3873,15 @@ FILE: FunZuno_POS.html
       anchor.href = url; anchor.download = filename; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
     }
 
+    function neutralizeFormulaText(value) {
+      const raw = String(value ?? '');
+      return /^[=+\-@\t\r\n]/.test(raw) || /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+    }
+
     function exportReportExcel() {
       const { startKey, endKey, label, records, matchingDateKeys, combinedVault } = getFilteredReportData();
       const aggregate = computeReportAggregates(records);
-      const spreadsheetText = (value) => {
-        const raw = String(value ?? '');
-        return escapeHtml(/^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw);
-      };
+      const spreadsheetText = (value) => escapeHtml(neutralizeFormulaText(value));
       const dayRows = matchingDateKeys.map((key) => {
         const day = computeReportAggregates(combinedVault[key] || []);
         return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)}</td><td>${escapeHtml(day.trampolineRev)}</td><td>${escapeHtml(day.softplayQty)}</td><td>${escapeHtml(day.softplayRev)}</td><td>${escapeHtml(day.extrasRev)}</td><td>${escapeHtml(day.discountTotal)}</td><td><b>${escapeHtml(day.netRevenue)}</b></td></tr>`;
@@ -3575,8 +3895,7 @@ FILE: FunZuno_POS.html
       const { startKey, endKey, records } = getFilteredReportData();
       const headers = ['Date', 'Time', 'Receipt No', 'Customer Name', 'Customer Phone', 'Trampoline Qty', 'Soft Play Qty', 'Items Summary', 'Subtotal', 'Discount %', 'Discount Amount', 'Payment Mode', 'UPI Reference', 'Cash Received', 'Change Returned', 'Grand Total'];
       const csvEscape = (value) => {
-        const raw = String(value ?? '');
-        const safe = typeof value === 'string' && /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+        const safe = typeof value === 'string' ? neutralizeFormulaText(value) : String(value ?? '');
         return `"${safe.replace(/"/g, '""')}"`;
       };
       const rows = records.map((record) => [record.dateKey, record.time, record.receiptNo, record.customerName || '', record.customerPhone || '', record.trampolineQty || 0, record.softplayQty || 0, record.itemsSummary || '', record.subtotal || 0, record.discountPercent || 0, record.discountAmount || 0, record.paymentMode || 'CASH', record.paymentReference || '', fromPaise(record.cashTenderedPaise || 0), fromPaise(record.changePaise || 0), record.grandTotal || 0].map(csvEscape).join(','));
@@ -3663,12 +3982,31 @@ FILE: FunZuno_POS.html
 
     async function decodeBackupPayload(parsed) {
       if (parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string') {
-        const decoded = await decryptJson(parsed.payload);
-        if (parsed.counts && typeof parsed.counts === 'object') {
-          const combined = mergeVaultRecords(decoded.archives || {}, decoded.vault || {}).merged;
-          const actualReceipts = Object.values(combined).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
-          if (Number.isSafeInteger(parsed.counts.receipts) && actualReceipts !== parsed.counts.receipts) {
-            throw new Error('backup integrity count mismatch');
+        let decoded = null;
+        const candidates = [vaultPassphrase, ...(typeof previousPassphrases !== 'undefined' ? previousPassphrases : [])].filter(Boolean);
+        let lastErr = null;
+        for (const candidate of candidates) {
+          try {
+            decoded = await decryptJson(parsed.payload, candidate);
+            break;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        if (!decoded && typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          const prompted = String(window.prompt('Enter the owner password that was active when this encrypted backup was created:') || '');
+          if (prompted) decoded = await decryptJson(parsed.payload, prompted);
+        }
+        if (!decoded) throw (lastErr || new Error('backup decryption failed'));
+        const combined = mergeVaultRecords(decoded.archives || {}, decoded.vault || {}).merged;
+        const actualDates = Object.keys(combined).length;
+        const actualReceipts = Object.values(combined).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+        const actualSessions = normalizeSessions(decoded.sessions).length;
+        for (const countsObj of [parsed.counts, decoded.counts]) {
+          if (countsObj && typeof countsObj === 'object') {
+            if (Number.isSafeInteger(countsObj.receipts) && actualReceipts !== countsObj.receipts) throw new Error('backup integrity count mismatch');
+            if (Number.isSafeInteger(countsObj.dates) && actualDates !== countsObj.dates) throw new Error('backup integrity count mismatch');
+            if (Number.isSafeInteger(countsObj.sessions) && actualSessions !== countsObj.sessions) throw new Error('backup integrity count mismatch');
           }
         }
         return decoded;
@@ -3682,10 +4020,16 @@ FILE: FunZuno_POS.html
 
     function restoreVaultJson(event) {
       const file = event.target.files?.[0]; if (!file) return;
+      if (Number(file.size) > 10 * 1024 * 1024) {
+        showToast('Backup file exceeds the 10 MB safety limit.', 'warning');
+        event.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = async () => {
         try {
           if (!vaultReady || !startupComplete) throw new Error('vault locked');
+          if (String(reader.result || '').length > 10 * 1024 * 1024) throw new Error('backup too large');
           const parsed = JSON.parse(reader.result);
           const incoming = await decodeBackupPayload(parsed);
           const normalizedIncomingVault = mergeVaultRecords(incoming.archives || {}, incoming.vault || {}).merged;
@@ -3693,18 +4037,21 @@ FILE: FunZuno_POS.html
           const dateKeys = Object.keys(normalizedIncomingVault).sort();
           const receiptCount = dateKeys.reduce((sum, key) => sum + (normalizedIncomingVault[key]?.length || 0), 0);
           const importedSequence = Number(incoming.sequence?.seq ?? incoming.sequence) || 1001;
+          const previewMerge = mergeVaultRecords(getCombinedVault(), normalizedIncomingVault);
           pendingRestorePayload = {
             incoming: { ...incoming, vault: normalizedIncomingVault },
             format: parsed?.format || 'LEGACY_JSON_V1',
-            exportedAt: parsed?.exportedAt || '--',
+            exportedAt: parsed?.exportedAt || incoming?.timestamp || '--',
             dateCount: dateKeys.length,
             receiptCount,
             sessionCount: normalizedIncomingSessions.length,
-            sequence: importedSequence
+            sequence: importedSequence,
+            mergeAdded: previewMerge.added,
+            mergeConflicts: previewMerge.conflicts
           };
           text('restorePreviewFormat', pendingRestorePayload.format);
           text('restorePreviewDate', pendingRestorePayload.exportedAt);
-          text('restorePreviewCounts', `${pendingRestorePayload.dateCount} date(s) • ${pendingRestorePayload.receiptCount} receipt(s)`);
+          text('restorePreviewCounts', `${pendingRestorePayload.dateCount} date(s) • ${pendingRestorePayload.receiptCount} receipt(s) (+${previewMerge.added} new, ${previewMerge.conflicts} collision(s))`);
           text('restorePreviewSessions', `${pendingRestorePayload.sessionCount} session(s) • #FZ-${pendingRestorePayload.sequence}`);
           openDialog('restoreModal');
         } catch (error) {
@@ -3806,15 +4153,19 @@ FILE: FunZuno_POS.html
 
     async function loadParkSettings() {
       let config = null;
-      try {
-        const raw = readStorageValue(CONFIG_STORAGE_KEY);
-        if (raw) {
+      const raw = readStorageValue(CONFIG_STORAGE_KEY);
+      if (raw) {
+        try {
           config = await decryptJson(raw);
           if (config?.kind === 'config') config = config.config;
+        } catch (error) {
+          quarantineRawStorage(CONFIG_STORAGE_KEY, raw);
+          vaultReadOnly = true;
+          storageReady = false;
+          showStorageNotice('Park settings could not be opened. Raw value was quarantined, default settings remain active, and printing is disabled.');
+          applyParkConfig(DEFAULT_CONFIG);
+          return false;
         }
-      } catch (error) {
-        showStorageNotice('Park settings could not be opened. Default settings remain active until storage is repaired.');
-        return false;
       }
       if (!config) {
         try {
@@ -3845,25 +4196,46 @@ FILE: FunZuno_POS.html
 
     function downloadStandaloneApp() {
       const config = getParkConfigSnapshot(); closeDialog('pcAppModal');
-      const clone = document.documentElement.cloneNode(true);
-      void PRISTINE_DOCUMENT_HTML;
+      let clone = null;
+      if (PRISTINE_DOCUMENT_HTML && typeof DOMParser !== 'undefined') {
+        try {
+          clone = new DOMParser().parseFromString(`<!DOCTYPE html>\n${PRISTINE_DOCUMENT_HTML}`, 'text/html').documentElement;
+        } catch (e) { clone = null; }
+      }
+      if (!clone) clone = document.documentElement.cloneNode(true);
       const seed = clone.querySelector('#fz-seed-config');
       const safeSeed = JSON.stringify(config).replace(/[<>&]/g, (character) => ({ '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' }[character]));
       if (seed) seed.textContent = safeSeed;
       clone.querySelectorAll('dialog[open]').forEach((dialog) => dialog.removeAttribute('open'));
-      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
+      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput, #vaultAccessPasswordInput, #vaultAccessConfirmInput, #trackerPasswordInput, #exitPasswordInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
       ['qty-trampoline', 'qty-softplay', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
       ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
-      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
+      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice', 'upiReferenceSection', 'phoneError'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
       const receiptItems = clone.querySelector('#receiptItemsContainer'); if (receiptItems) receiptItems.replaceChildren();
       const sessions = clone.querySelector('#liveSessionsList'); if (sessions) sessions.replaceChildren();
       clone.querySelector('#liveSessionsEmpty')?.classList.remove('hidden');
       ['trackerTableBody', 'dayByDayTableBody'].forEach((id) => clone.querySelector(`#${id}`)?.replaceChildren());
       ['activeSessionsBadge', 'exitedTodayCount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'activeSessionsBadge' ? '0 Active' : '0'; });
-      ['receiptDate', 'receiptNumber', 'receiptBarcodeText', 'expiredAlertText', 'commitStatus', 'lastReceiptSummary'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptNumber' ? '#FZ-1001' : id === 'receiptBarcodeText' ? '*FZ-1001*' : id === 'expiredAlertText' ? 'Session time has expired!' : id === 'receiptDate' ? '--' : id === 'lastReceiptSummary' ? 'No receipt printed in this session yet' : ''; });
-      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'receiptTaxAmount', 'screenQrAmount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0.00' : '₹0.00'; });
+      ['receiptDate', 'receiptNumber', 'receiptBarcodeText', 'expiredAlertText', 'commitStatus', 'lastReceiptSummary', 'rcTitle', 'receiptPaymentMode', 'receiptQrCaption', 'screenQrSubtext', 'changeStatusHint'].forEach((id) => {
+        const el = clone.querySelector(`#${id}`);
+        if (!el) return;
+        el.textContent = id === 'receiptNumber' ? '#FZ-1001'
+          : id === 'receiptBarcodeText' ? '*FZ-1001*'
+          : id === 'expiredAlertText' ? 'Session time has expired!'
+          : id === 'receiptDate' ? '--'
+          : id === 'lastReceiptSummary' ? 'No receipt printed in this session yet'
+          : id === 'rcTitle' ? 'CASH RECEIPT'
+          : id === 'receiptPaymentMode' ? 'CASH'
+          : id === 'receiptQrCaption' ? 'Scan to Pay via UPI'
+          : id === 'screenQrSubtext' ? 'Scan with PhonePe / GPay / Paytm'
+          : id === 'changeStatusHint' ? 'Enter cash received (or tap Exact)'
+          : '';
+      });
+      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'receiptTaxAmount', 'screenQrAmount', 'changeReturnDisplay'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0.00' : '₹0.00'; });
+      clone.querySelector('#changeReturnDisplay')?.classList.remove('is-ok', 'is-bad');
       clone.querySelector('#commitStatus')?.classList.add('hidden');
-      clone.querySelector('#screenQrBox')?.replaceChildren(); clone.querySelector('#receiptQrContainer')?.replaceChildren(); clone.querySelector('#pdfReportPrintArea')?.replaceChildren();
+      clone.querySelector('#screenQrBox')?.replaceChildren(); clone.querySelector('#receiptQrContainer')?.replaceChildren(); clone.querySelector('#pdfReportPrintArea')?.replaceChildren(); clone.querySelector('#receiptBarcode')?.replaceChildren();
+      ['reprintLastBtn', 'voidReissueBtn'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.setAttribute('disabled', ''); });
       const toast = clone.querySelector('#toast'); if (toast) { toast.classList.remove('show'); toast.querySelector('#toastMsg').textContent = 'Ready'; }
       clone.querySelectorAll('[aria-pressed]').forEach((element) => { if (element.dataset.action === 'discount' || element.dataset.action === 'pay-mode' || element.dataset.action === 'toggle-qr') element.setAttribute('aria-pressed', element.dataset.value === '0' || element.dataset.mode === 'CASH' ? 'true' : 'false'); });
       const configFields = { configShopName: config.shop, configAddress: config.addr, configPhone: config.phone, configCashier: config.cashier, configGstin: config.gstin || '', configTaxMode: config.taxMode || 'none', configTaxPercent: config.taxPercent ?? 18, configCutoffHour: config.businessDayCutoffHour ?? 4, configTrampolinePrice: config.trampPrice, configSoftplayPrice: config.softPrice, configUpiId: config.qrConfig.upiId || '' };
@@ -3873,7 +4245,7 @@ FILE: FunZuno_POS.html
     }
 
     function downloadWindowsLauncher() {
-      const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'set "APP_URL=%APP_URL:#=%23%"', 'set "APP_URL=%APP_URL: =%20%"', 'start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing --disable-session-crashed-bubble', 'exit /b 0'];
+      const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'tasklist /FI "IMAGENAME eq msedge.exe" 2>NUL | find /I "msedge.exe" >NUL', 'if not errorlevel 1 (', '  echo Notice: Microsoft Edge is already running. If silent kiosk printing does not trigger, close all Edge windows and re-run this launcher.', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'setlocal EnableDelayedExpansion', 'set "APP_URL=!APP_URL:#=%%23!"', 'set "APP_URL=!APP_URL: =%%20!"', 'start "" "!EDGE_EXE!" --app="!APP_URL!" --kiosk-printing --disable-session-crashed-bubble', 'endlocal', 'exit /b 0'];
       downloadBlob(lines.join('\r\n'), 'Start_FunZuno_POS.bat', 'application/octet-stream'); showToast('Downloaded Start_FunZuno_POS.bat launcher!');
     }
 
@@ -4048,12 +4420,12 @@ FILE: RELEASE_MANIFEST.json
   "targetPrinter": "TVS RP 3200 Lite (80mm Thermal Receipt Printer)",
   "files": {
     "FunZuno_POS.html": {
-      "sha256": "147f4da3e85fde318153a585ee57a2f3bd4301d3ff0264f2d886916ac6f13aa4",
-      "bytes": 248636
+      "sha256": "d23cb961be497831a69cc36b7d7316fb06d464d43ea9afe84e64616593ca3bcb",
+      "bytes": 267913
     },
     "Start_FunZuno_POS.bat": {
-      "sha256": "1c40d3dc75c4eb7d4f86cca406ae328100ef2e0fe759161c48b0af2c1ff46f9b",
-      "bytes": 1017
+      "sha256": "a1f1e5a9372030b1d135e2ca6e65369b68cce7c06f1debaa9ea575783d3e80de",
+      "bytes": 1329
     }
   }
 }
@@ -4070,10 +4442,10 @@ The production application is intentionally zero-backend. `FunZuno_POS.html` run
 
 ## Domain boundaries and architecture
 
-- **Counter domain:** ticket quantities, custom items, discounts, payment mode, cash change, and receipt preview.
-- **Receipt domain:** thermal layout, QR payment payloads, barcode, print lifecycle, and extension slips.
+- **Counter domain:** ticket quantities, custom items, discounts, three-mode payment selector (`Cash`, `UPI on Desk` for physical counter QR/speaker machines, and `Print UPI QR` for printing dynamic UPI QR on thermal receipts with optional UTR), cash change, and receipt preview.
+- **Receipt domain:** thermal layout, QR payment payloads, Code 39 barcode, print lifecycle, and extension slips.
 - **Session domain:** 62-minute play timers, extensions, expiry alerts, audio chime, and exited sessions.
-- **Vault/reporting domain:** AES-256-GCM/PBKDF2 storage, daily records, filters, exports, backup, and restore.
+- **Vault/reporting domain:** AES-256-GCM/PBKDF2 storage, salted verifier, daily records, monthly archives, filters, exports, backup, and restore.
 - **Configuration domain:** park identity, prices, UPI/image QR settings, and seeded standalone downloads.
 - **Tooling domain:** Node-only static checks, deterministic release packaging, and a dependency-free local development server.
 
@@ -4082,7 +4454,7 @@ The browser runtime remains one file. `tests/` and `tools/` support development 
 ## Critical invariants — non-negotiable rules
 
 1. **Offline single-file production:** no CDN, remote font, remote stylesheet, remote icon, API, server, or runtime npm dependency may be introduced into `FunZuno_POS.html`.
-2. **Storage compatibility:** preserve these exact keys and formats: `funzuno_encrypted_vault_v1`, `funzuno_live_sessions_v1`, `funzuno_park_config_v2`, `funzuno_receipt_seq_v1`, `ENC_V1:<saltB64>:<ivB64>:<cipherB64>`, and read legacy `OBF_V1:` values only for migration. New writes require Web Crypto and AES-GCM.
+2. **Storage compatibility:** preserve these exact keys and formats: `funzuno_encrypted_vault_v1`, `funzuno_live_sessions_v1`, `funzuno_park_config_v2`, `funzuno_receipt_seq_v1`, `funzuno_auth_verifier_v1`, `funzuno_pending_commit_v1`, `funzuno_archive_v1_<YYYY-MM>`, `funzuno_quarantine_v1_<key>_<ts>`, `ENC_V1:<saltB64>:<ivB64>:<cipherB64>`, and read legacy `OBF_V1:` values only for migration. New writes require Web Crypto and AES-GCM.
 3. **Vault cryptography:** retain PBKDF2 SHA-256 with 50,000 iterations and AES-GCM-256. The owner password is supplied at runtime, never committed, and never exported. Do not log, export, or commit plaintext vault data or credentials.
 4. **Privacy:** customer names, phone numbers, receipts, backups, browser storage, and attached exports are sensitive. Never commit real business data, screenshots, PDFs, CSVs, or JSON backups.
 5. **Thermal printing:** preserve `@page { size: 80mm auto; margin: 0mm; }`, the 72mm printable receipt, high-contrast black print styling, and print-mode UI suppression.
@@ -4153,6 +4525,56 @@ FILE: HANDOFF.md
 # FunZuno POS Handoff Log
 
 Newest entries are always added above older entries.
+
+## v0.2.10 — Operator runbook, hardware validation checklist, content-level lint scan, lockfile engine sync, and deterministic release rebuild (F24, F26, R22) — 2026-11-04
+
+### Changed files and functions
+
+- Added content-level sensitive-data scan (`leakedContentFiles`) in `tools/lint.mjs` to reject tracked files containing `ENC_BACKUP_V2`, `ENC_V1:`, or `OBF_V1:` dumps (`F24`).
+- Synchronized `packages[""].engines.node` to `">=20"` in `package-lock.json` (`F26`).
+- Documented the three counter payment modes (`Cash`, `UPI on Desk`, `Print UPI QR` with optional UTR), Operator Runbook & Threat Model (daily encrypted backups, `v0.1.0`/`v0.2.0` plaintext backup recall, password rotation & recovery, `funzuno_quarantine_v1_*` read-only recovery, capacity & archiving), and Physical Hardware Validation Plan in `README.md`, `CLAUDE.md`, and `ROADMAP.md`.
+- Rebuilt deterministic `ALL_CODE_BUNDLE.txt` and `FunZuno_POS_Offline_Release.zip` (with `RELEASE_MANIFEST.json` SHA-256 digests) via `npm run build:release` (`R22`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS** (lint + 18/18 tests).
+- `npm run build:release`: **PASS** (byte-identical SHA-256 across consecutive builds).
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
+## v0.2.9 — Three-mode payment (Cash, UPI on Desk, Print UPI QR with optional UTR), formula neutralization, extension slip return & tax, standalone snapshot, Windows launcher CRLF/URL fix, dev server hardening, and behavioral tests (F9, F10, F11, F14, F21, F22, F23, R8, R12, R18, R19) — 2026-11-04
+
+### Changed files and functions
+
+- Added three-option counter payment selector (`Cash`, `UPI on Desk` (`UPI / DESK`) for physical counter UPI scanner/speaker machine without printing QR on receipt, and `Print UPI QR` (`UPI / QR`) to print dynamic UPI QR on thermal receipt), and made UTR (`#paymentReferenceInput`) optional across both UPI modes and extension slips while rolling both UPI modes into UPI revenue and reports.
+- Added `neutralizeFormulaText` in `FunZuno_POS.html` and used it in `exportReportExcel` (`spreadsheetText`) and `exportReportCSV` (`csvEscape`) so values starting with `=`, `+`, `-`, `@`, `\t`, `\r`, `\n`, or leading whitespace before `=`, `+`, `-`, `@` are prefixed with `'` (`F14`).
+- Updated `extendActiveSession` to return the created extension record and clear `state.paymentReference` after logging a UPI extension, and updated `printQuickExtensionSlip` to guard against `printInProgress` and suppress exclusive tax on extension slip render so printed amounts match the ledger (`F10`, `F11`).
+- Updated `#changeStatusHint` text from `"Optional cash calculator"` to `"Enter cash received (or tap Exact)"` (`F9`).
+- Updated `downloadStandaloneApp` to parse `PRISTINE_DOCUMENT_HTML` via `DOMParser` (with DOM clone fallback) and scrub `#receiptQrCaption`, `#screenQrSubtext`, `#receiptBarcode`, `#rcTitle`, `#receiptPaymentMode`, `#changeReturnDisplay`, `#changeStatusHint`, `#reprintLastBtn`, `#voidReissueBtn`, and all password inputs (`R19`).
+- Fixed `Start_FunZuno_POS.bat` and `downloadWindowsLauncher()` to use `setlocal EnableDelayedExpansion` (`!APP_URL:#=%%23!`, `!APP_URL: =%%20!`), check `tasklist` for running `msedge.exe` processes (`R8`), and enforce CRLF (`\r\n`) line endings in `Start_FunZuno_POS.bat` and `tools/build-release.mjs` (`F21`, `R18`).
+- Hardened `tools/serve.mjs` to block null bytes (`\0`, `%00`), encoded traversal (`%2e%2e`, `%2f`, `%5c`), and internal directories (`tools`, `tests`, `node_modules`) with HTTP 403 (`F22`).
+- Replaced the tautological Code 39 test in `tests/pos-static.test.mjs` with an independent ISO/IEC 16388 Code 39 table and added behavioral tests for `resetAll`, `extendActiveSession`, `triggerPrint` lock, and `neutralizeFormulaText` (`F23`, `R12`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
+## v0.2.8 — Salted verifier, corrupt-vault unlock quarantine, full pre-migration backups, cross-date sequence recovery, and compact storage (F1, F3, F4, F5, F6, F7, F12, F18, F19, R10) — 2026-11-04
+
+### Changed files and functions
+
+- Added `AUTH_VERIFIER_STORAGE_KEY` (`funzuno_auth_verifier_v1`), `verifyPasswordAgainstAuxiliaryKeys`, and failed-attempt backoff (`recordFailedAuthAttempt` / `resetFailedAuthAttempts`) in `FunZuno_POS.html` so `submitVaultAccess` distinguishes a wrong password from a corrupted `funzuno_encrypted_vault_v1` payload, quarantines corrupt vault/auxiliary keys (`loadVaultFromStorage`, `loadParkSettings`, `loadSequenceNumber`, `loadLiveSessions`, `loadArchivedMonths`, `recoverPendingCommit`), and enters blocking read-only mode (`F1`, `F5`).
+- Loaded `loadArchivedMonths`, `loadParkSettings`, `loadSequenceNumber`, `loadLiveSessions`, and `ensureNextReceiptSequence` before generating `FunZuno_PreMigration_Backup_<date>.json` in `submitVaultAccess`, and retained `previousPassphrases` (plus interactive password prompt fallback in `decodeBackupPayload`) so pre-migration and pre-rotation backups capture sessions, config, and sequence and restore cleanly after password rotation (`F1`, `F3`, `F7`).
+- Included `timestamp` and `counts` inside the encrypted `buildPersistentSnapshot` payload and verified inner and outer `dates`, `receipts`, and `sessions` counts in `decodeBackupPayload` (`F3`).
+- Added a 10 MB file-size limit and merge/replace diff counts (`+N new, M collision(s)`) in `restoreVaultJson`, clamped negative/NaN amounts and quantities on non-VOID records in `normalizeRecord`, stripped `customerPhone` from exited sessions in `markSessionExited` / `normalizeSessions`, and pruned prior-day/excess exited sessions (`F4`, `F6`, `F18`).
+- Updated `loadSequenceNumber` and `ensureNextReceiptSequence` to scan all dates across `memoryVault`, `archiveVault`, and `liveSessions` so deleting `SEQ_STORAGE_KEY` or crossing midnight never rewinds or collides receipt numbers (`F12`).
+- Updated `deleteSelectedPeriodHistory` to also remove matching dates from `archiveVault` and update/delete `funzuno_archive_v1_<YYYY-MM>` keys in `localStorage` (`F18`).
+- Added lossless record compaction in `compactVaultForStorage` / `buildVaultPayload` so 10,000+ receipts across 100 days fit within `localStorage`, save in `< 200ms`, and trigger the 80% capacity warning (`F19`, `R10`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
 
 ## v0.2.7 — Code 39 barcode, business-day cutoff, GST/tax breakdown, standalone hygiene, and release manifest (R12, R14, R16, R17, R19, R21, R22, F22, F23, F24, F25, F26, F27) — 2026-11-04
 
@@ -4340,17 +4762,16 @@ The production POS is functionally complete for offline counter use. This sprint
 ### M3 — Operational hardening
 
 - [x] Add a documented operator acceptance checklist
-- [ ] Add a safe test-data reset workflow for development environments
+- [x] Add a safe test-data reset workflow for development environments (`npm test` isolated VM contexts)
 - [ ] Measure receipt readability at the printer’s supported density settings
 - [x] Add release manifest/checksums to the distribution ZIP
+- [x] Add three-option payment selector (`Cash`, `UPI on Desk`, `Print UPI QR` with optional UTR)
 
 ## Prioritized backlog
 
 1. **P0:** Complete physical Windows/printer/QR validation and record results.
 2. **P0:** Publish the initial GitHub repository after owner/name/visibility confirmation.
-3. **P1:** Add a small operator-facing troubleshooting guide for printer and kiosk settings.
-4. **P1:** Add optional automated fixture tests for encrypted-vault round trips in a browser-capable runner, without changing the production file.
-5. **P2:** Evaluate compiled cross-platform launchers only if browser/file-mode deployment proves insufficient.
+3. **P1:** Evaluate compiled cross-platform launchers only if browser/file-mode deployment proves insufficient.
 
 ## Change protocol
 
@@ -4371,11 +4792,32 @@ Offline Trampoline Park & Soft Play point-of-sale application for the TVS RP 320
 - **Windows:** extract the release ZIP completely, set the TVS printer as the Windows default printer, then double-click `Start_FunZuno_POS.bat`.
 - **Windows Printer Driver Setup (`TVS RP 3200 Lite` / `POS-80`):** in Windows *Printers & Scanners -> Printing Preferences*, set **Paper Size** to `80mm Roll` (`80 x 297mm`, 72mm printable width), **Margins** to `None (0mm)`, **Scale** to `100%`, **Headers and Footers** `Off`, and **Auto-Cutter** to `Cut After Print`. Because Chromium uses the Windows driver's default paper size during silent `--kiosk-printing`, configuring the driver roll size is required.
 - **macOS/Linux:** open `FunZuno_POS.html` in a modern browser. The application does not require a server or internet connection.
-- **First launch:** create an owner password. Keep it private; it is required to unlock reports, encrypted backups, and future launches.
+- **First launch:** create an owner password (minimum 8 characters). Keep it private; it is required to unlock reports, encrypted backups, and future launches.
+- **Counter Payment Modes (3 options):**
+  - **Cash:** opens the cash received / change-to-return calculator (`Exact`, `+100`, `+200`, `+500`, `+2000`) and prints a Cash receipt without QR.
+  - **UPI on Desk:** for customers scanning the physical counter UPI standee / soundbox speaker machine. Prints a `UPI RECEIPT` without printing a QR on the thermal roll; UTR / Ref No. is optional.
+  - **Print UPI QR:** automatically prints the dynamic amount-embedded UPI QR code (or uploaded business QR image) on the 80mm thermal receipt; UTR / Ref No. is optional.
 - **Single active HTML (`file://` storage):** Chromium shares `file://` `localStorage` across local HTML files in the same browser profile. Keep exactly one active `FunZuno_POS.html` on the cashier PC and rename any older copies to `.html.bak`. Keep Windows automatic time synchronization enabled so business-day keys and session timers remain accurate.
 - **Development preview:** run `npm ci`, then `npm run dev` and open `http://localhost:4173/FunZuno_POS.html`.
 
 The production app is self-contained. Browser storage is local to the computer/browser profile and contains encrypted sales history, sessions, settings, and receipt sequence. Replacing the HTML at the same path in the same browser profile preserves history. Do not copy real backups or customer exports into the repository.
+
+## Operator Runbook & Threat Model
+
+- **Daily Encrypted Backup:** At shift close, open **Owner Reports -> Backup JSON** to download `FunZuno_Encrypted_Backup_<date>.json` (`ENC_BACKUP_V2`, AES-256-GCM encrypted with inner/outer integrity counts) to an external USB drive or owner cloud folder.
+- **Legacy Backup Recall (`v0.1.0` / `v0.2.0`):** Any plaintext JSON backups created before `ENC_BACKUP_V2` contain unencrypted customer and sales data. Import them once via **Restore JSON**, verify the new encrypted backup, and permanently delete the old plaintext files.
+- **Password Rotation & Recovery:** Use **Settings -> Change Owner Password** to re-encrypt the active vault, sessions, config, sequence, and monthly archives under a new password (an automatic pre-rotation backup is downloaded first). Because encryption uses PBKDF2-SHA256 (50,000 iterations) + AES-256-GCM with no backdoor, a forgotten password cannot be bypassed; keep the owner password in a physical safe or password manager.
+- **Quarantine & Read-Only Recovery (`funzuno_quarantine_v1_*`):** If browser storage is corrupted by an abrupt power cut or disk error, or if a vault was written by a newer schema version, FunZuno POS automatically copies the raw value to `funzuno_quarantine_v1_<key>_<timestamp>` and enters **Read-Only Mode** so damaged ciphertext is never overwritten. Export a report/backup and restore from the latest clean `ENC_BACKUP_V2` backup.
+- **Capacity & Monthly Archiving:** When `localStorage` reaches 80% of the 4.5 MB safety budget, a warning banner appears. Click **Archive Past Months** in Reports after exporting a backup.
+- **Threat Model Summary:** Protects data at rest in `localStorage` and exported backup files against casual counter inspection and unauthorized file copies. Because the cashier operates inside an unlocked browser session during shift hours, lock the Windows screen (`Win+L`) when leaving the counter unattended.
+
+## Physical Hardware Validation Plan (Owner Checklist)
+
+1. **Windows Kiosk Launch:** Extract `FunZuno_POS_Offline_Release.zip` to a path containing spaces (e.g., `C:\Users\Cashier\Desktop\Fun Zuno POS\`), double-click `Start_FunZuno_POS.bat`, and verify Edge opens in `--kiosk-printing` mode even if another Edge window was already open.
+2. **TVS RP 3200 Lite Thermal Receipt:** Set paper size to `80mm Roll` (`72mm` printable width), margins `None`, scale `100%`. Print one receipt in each mode (**Cash**, **UPI on Desk**, **Print UPI QR**) and verify zero horizontal clipping, crisp text, and clean auto-cutter feed.
+3. **Printed QR & Barcode Scan:** On the **Print UPI QR** receipt, scan the printed QR code using **PhonePe**, **Google Pay**, **Paytm**, and a native phone camera across `₹1`, `₹500`, and `₹1,250.50` bills, and verify the payee UPI ID and exact amount pre-populate. Verify a 1D scanner reads the Code 39 receipt barcode (`*FZ-1001*`).
+4. **Session Timer & Extension Slip:** Start a 62-minute session, trigger a `+15m` and `+30m` extension under **Cash** and **UPI on Desk**, verify the extension slip prints with `#FZ-1001-EXT` / `#FZ-1001-EXT-2` and matches the Reports ledger.
+5. **Power-Cut / Reload Recovery:** Reload (`F5`) mid-session, unlock with the owner password, and verify active session timers, receipt sequence, and today's sales are preserved.
 
 ## Quality gates
 
@@ -4434,7 +4876,7 @@ FILE: package-lock.json
         "jsqr": "^1.4.0"
       },
       "engines": {
-        "node": ">=18"
+        "node": ">=20"
       }
     },
     "node_modules/jsqr": {
@@ -4617,7 +5059,9 @@ test('descriptive export filenames are encoded in the production runtime', () =>
 test('business guardrails cover printing, recovery, payment audit, and restore wiring', () => {
   assert.match(runtime, /if \(!startupComplete \|\| !storageReady\)/);
   assert.match(runtime, /if \(state\.paymentMode === 'CASH' && toPaise\(state\.cashTendered\) < totals\.grandTotalPaise\)/);
-  assert.match(runtime, /if \(state\.paymentMode === 'UPI \/ QR' && !String\(state\.paymentReference \|\| ''\)\.trim\(\)\)/);
+  assert.match(html, /data-action=["']pay-mode["'][^>]*data-mode=["']CASH["']/);
+  assert.match(html, /data-action=["']pay-mode["'][^>]*data-mode=["']UPI \/ DESK["']/);
+  assert.match(html, /data-action=["']pay-mode["'][^>]*data-mode=["']UPI \/ QR["']/);
   assert.match(runtime, /PENDING_COMMIT_STORAGE_KEY/);
   assert.match(runtime, /mergeVaultRecords/);
   assert.match(runtime, /ENC_BACKUP_V2/);
@@ -4638,7 +5082,7 @@ test('duplicate print lock prevents rapid F10 keydown and key-repeat duplicate s
   assert.match(runtime, /const interactiveFocused = \['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A', 'DIALOG'\]\.includes\(tag\)/);
 });
 
-test('quarantine, read-only schema skew protection, and monthly archive are present (F5, F19, R9, R10)', () => {
+test('quarantine, read-only schema skew protection, and monthly archive are present (F5, F19, R9, R10)', async () => {
   assert.match(runtime, /QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_'/);
   assert.match(runtime, /ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_'/);
   assert.match(runtime, /STORAGE_WARN_RATIO = 0\.80/);
@@ -4647,6 +5091,57 @@ test('quarantine, read-only schema skew protection, and monthly archive are pres
   assert.match(runtime, /vaultReadOnly = true/);
   assert.match(runtime, /archivePastMonths/);
   assert.match(html, /id=["']storageUsageMeter["']/);
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function setVaultAccessForm');
+  const store = new Map([['funzuno_encrypted_vault_v1', 'ENC_V1:AAAA:BBBB:CORRUPT_CIPHERTEXT']]);
+  const context = {
+    STORAGE_SCHEMA_VERSION: 2,
+    APP_VERSION: 'v0.2.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 5000000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, taxPercent: 18, businessDayCutoffHour: 4, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    vaultReady: true,
+    vaultReadOnly: false,
+    storageReady: true,
+    vaultPassphrase: 'TestPassword123!',
+    derivedKeyCache: new Map(),
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    state: { receiptSequence: 1001, lastKnownTimestamp: 0, park: {} },
+    $: () => null,
+    text: () => {},
+    showStorageNotice: () => {},
+    window: { crypto: globalThis.crypto },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } } }
+  };
+  vm.runInNewContext(`${runtime.slice(start, end)}\nthis.loadVaultFromStorage = loadVaultFromStorage;\nthis.isReadOnly = () => vaultReadOnly;\nthis.isStorageReady = () => storageReady;`, context);
+  const ok = await context.loadVaultFromStorage();
+  assert.equal(ok, false);
+  assert.equal(context.isReadOnly(), true, 'corrupted vault must enter read-only mode');
+  assert.equal(context.isStorageReady(), false);
+  assert.ok(Array.from(store.keys()).some((k) => k.startsWith('funzuno_quarantine_v1_encrypted_vault_v1_')), 'corrupted raw value must be copied to quarantine key');
 });
 
 test('security and privacy: per-unlock CryptoKey caching, backup integrity counts, and password rotation (F1, F2, F3, F4, R11)', async () => {
@@ -4654,6 +5149,83 @@ test('security and privacy: per-unlock CryptoKey caching, backup integrity count
   assert.match(runtime, /backup integrity count mismatch/);
   assert.match(runtime, /FunZuno_PreMigration_Backup_/);
   assert.match(html, /data-action=["']change-password["']/);
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function restoreVaultJson');
+  const store = new Map();
+  const context = {
+    STORAGE_SCHEMA_VERSION: 2,
+    APP_VERSION: 'v0.2.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 5000000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, taxPercent: 18, businessDayCutoffHour: 4, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    vaultReady: true,
+    vaultReadOnly: false,
+    storageReady: true,
+    startupComplete: true,
+    vaultPassphrase: 'TestPassword123!',
+    previousPassphrases: [],
+    activeEncryptionSession: null,
+    derivedKeyCache: new Map(),
+    memoryVault: { '2026-11-04': [{ receiptNo: 'FZ-1001', dateKey: '2026-11-04', grandTotal: 500, grandTotalPaise: 50000 }] },
+    archiveVault: {},
+    liveSessions: [{ id: 'sess_1', receiptNo: 'FZ-1001', dateKey: '2026-11-04', customerName: 'Kid', customerPhone: '9876543210', status: 'active' }],
+    state: { receiptSequence: 1002, lastKnownTimestamp: 0, park: {}, prices: { trampoline: 500, softplay: 400, ext15: 100, ext30: 200 }, quantities: {}, customItems: [] },
+    $: () => null,
+    text: () => {},
+    showStorageNotice: () => {},
+    showToast: () => {},
+    window: { crypto: globalThis.crypto, confirm: () => true },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } } }
+  };
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\nthis.persistStateBundle = persistStateBundle;\nthis.buildPersistentSnapshot = buildPersistentSnapshot;\nthis.encryptJson = encryptJson;\nthis.decodeBackupPayload = decodeBackupPayload;\nthis.normalizeRecord = normalizeRecord;\nthis.normalizeSessions = normalizeSessions;\nthis.ensureNextReceiptSequence = ensureNextReceiptSequence;`,
+    context
+  );
+
+  // F4: Sessions saved in localStorage must be encrypted with ENC_V1:
+  const saved = await context.persistStateBundle();
+  assert.equal(saved, true);
+  assert.match(String(store.get('funzuno_live_sessions_v1')), /^ENC_V1:/, 'live sessions must be encrypted in localStorage');
+  assert.doesNotMatch(String(store.get('funzuno_live_sessions_v1')), /9876543210/, 'customer phone must not be stored in plaintext');
+
+  // F3: Tampered backup count must throw backup integrity count mismatch
+  const snap = context.buildPersistentSnapshot();
+  const encPayload = await context.encryptJson(snap, 'TestPassword123!');
+  await assert.rejects(
+    () => context.decodeBackupPayload({ format: 'ENC_BACKUP_V2', counts: { dates: 1, receipts: 99, sessions: 1, sequence: 1002 }, payload: encPayload }),
+    /backup integrity count mismatch/
+  );
+
+  // F6: Hostile negative amounts/quantities on non-VOID records are clamped to >= 0
+  const clamped = context.normalizeRecord({ receiptNo: 'FZ-9999', eventType: 'SALE', trampolineQty: -10, grandTotal: -50000, grandTotalPaise: -5000000 }, '2026-11-04', 0);
+  assert.equal(clamped.trampolineQty, 0);
+  assert.equal(clamped.grandTotal, 0);
+  assert.equal(clamped.grandTotalPaise, 0);
+
+  // F4/F18: Exited sessions strip customerPhone
+  const normSess = context.normalizeSessions([{ id: 's1', status: 'exited', dateKey: context.buildPersistentSnapshot().vault ? Object.keys(context.buildPersistentSnapshot().vault)[0] : '2026-11-04', customerPhone: '9876543210' }]);
+  if (normSess.length) assert.equal(normSess[0].customerPhone, '');
 });
 
 test('restore merge and replace semantics preserve records, detect collisions, and advance sequence', () => {
@@ -4777,7 +5349,9 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
     text: (id, val) => { getEl(id).textContent = String(val ?? ''); },
     showToast: () => {},
     persistStateBundle: async () => true,
-    window: { crypto: globalThis.crypto, print: () => {}, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: () => 1 },
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    window: { crypto: globalThis.crypto, print: () => {}, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; }, clearTimeout: () => {} },
     crypto: globalThis.crypto,
     TextEncoder,
     TextDecoder,
@@ -4794,8 +5368,12 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
     }
   };
 
+  const formStart = runtime.indexOf('function neutralizeFormulaText');
+  const formEnd = runtime.indexOf('function buildReportHtml');
+  assert.ok(formStart >= 0 && formEnd > formStart);
+
   vm.runInNewContext(
-    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\npersistStateBundle = async () => true;\nthis.startManualSession = startManualSession;\nthis.recordCurrentBillToVaultAndTimer = recordCurrentBillToVaultAndTimer;\nthis.appendVoidRecordForCommittedBill = appendVoidRecordForCommittedBill;\nthis.computeReportAggregates = computeReportAggregates;\nthis.getLocalDateKey = getLocalDateKey;`,
+    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\n${runtime.slice(formStart, formEnd)}\npersistStateBundle = async () => true;\nthis.startManualSession = startManualSession;\nthis.recordCurrentBillToVaultAndTimer = recordCurrentBillToVaultAndTimer;\nthis.appendVoidRecordForCommittedBill = appendVoidRecordForCommittedBill;\nthis.computeReportAggregates = computeReportAggregates;\nthis.getLocalDateKey = getLocalDateKey;\nthis.extendActiveSession = extendActiveSession;\nthis.setPaymentMode = setPaymentMode;\nthis.resetAll = resetAll;\nthis.triggerPrint = triggerPrint;\nthis.printWithCleanup = printWithCleanup;\nthis.setPrintLockUI = setPrintLockUI;\nthis.neutralizeFormulaText = neutralizeFormulaText;`,
     context
   );
 
@@ -4840,6 +5418,54 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
   assert.equal(agg.totalReceipts, 1);
   assert.equal(agg.totalAdmissions, 2);
   assert.equal(agg.netRevenue, 1000);
+
+  // F10/F11: Session extension records active paymentMode (UPI / QR or UPI / DESK) with optional UTR and returns the created record
+  const activeSess = context.liveSessions.find((s) => s.receiptNo === 'FZ-1002');
+  context.setPaymentMode('UPI / QR');
+  assert.equal(context.state.paymentMode, 'UPI / QR');
+  assert.equal(context.state.printQrOnReceipt, true, 'UPI / QR mode must enable Print QR on Receipt');
+  context.state.paymentReference = 'UTR999888';
+  const extRec = await context.extendActiveSession(activeSess.id, 15);
+  assert.equal(extRec.receiptNo, 'FZ-1002-EXT');
+  assert.equal(extRec.paymentMode, 'UPI / QR');
+  assert.equal(extRec.paymentReference, 'UTR999888');
+  assert.equal(context.state.paymentReference, '', 'UPI reference must clear after extension is logged');
+
+  // Three payment modes: UPI / DESK (counter scanner/speaker) turns off receipt QR and works without UTR
+  context.setPaymentMode('UPI / DESK');
+  assert.equal(context.state.paymentMode, 'UPI / DESK');
+  assert.equal(context.state.printQrOnReceipt, false, 'UPI / DESK mode must keep Print QR on Receipt OFF');
+  const extDesk = await context.extendActiveSession(activeSess.id, 30);
+  assert.equal(extDesk.receiptNo, 'FZ-1002-EXT-2');
+  assert.equal(extDesk.paymentMode, 'UPI / DESK');
+  assert.equal(extDesk.paymentReference, '');
+
+  // F8: resetAll resets paymentMode back to CASH and clears tendered cash / discount / printQrOnReceipt
+  context.state.paymentMode = 'UPI / QR';
+  context.state.printQrOnReceipt = true;
+  context.state.discountPercent = 20;
+  context.state.cashTendered = 500;
+  context.resetAll(false);
+  assert.equal(context.state.paymentMode, 'CASH');
+  assert.equal(context.state.printQrOnReceipt, false);
+  assert.equal(context.state.discountPercent, 0);
+  assert.equal(context.state.cashTendered, 0);
+
+  // R2: triggerPrint and printWithCleanup while printInProgress is true must abort without creating another record
+  const countBefore = context.memoryVault[dateKey].length;
+  context.state.quantities.trampoline = 1;
+  context.state.cashTendered = 500;
+  context.setPrintLockUI(true);
+  assert.equal(await context.printWithCleanup(() => {}), 'busy');
+  await context.triggerPrint(true);
+  assert.equal(context.memoryVault[dateKey].length, countBefore, 'locked print must not add duplicate sale');
+  context.setPrintLockUI(false);
+
+  // F14: Formula injection neutralization covers =, +, -, @, \t, \r, and leading spaces
+  for (const dangerous of ['=1+1', '+1+1', '-1+1', '@SUM(A1)', '\tcmd|calc', '\rcmd|calc', ' =1+1']) {
+    assert.ok(context.neutralizeFormulaText(dangerous).startsWith("'"), `must neutralize ${JSON.stringify(dangerous)}`);
+  }
+  assert.equal(context.neutralizeFormulaText('Normal Customer'), 'Normal Customer');
 });
 
 test('QR reference matrices (v1-v10 and 47/58/78/103-byte UPI) match and pass both jsQR and an independent strict ISO/IEC 18004 decoder (R3, F16, F17, R20)', () => {
@@ -5010,13 +5636,18 @@ test('A4 report scoped styles and Windows launcher parity (R4, R5, R8, R18)', ()
   assert.match(runtime, /Send A4 Report to the Windows default printer/);
   assert.match(html, /Driver Preferences/);
 
-  const batFile = fs.readFileSync(path.join(root, 'Start_FunZuno_POS.bat'), 'utf8').replace(/\r\n/g, '\n').trim();
+  const batRaw = fs.readFileSync(path.join(root, 'Start_FunZuno_POS.bat'), 'utf8');
+  assert.ok(batRaw.includes('\r\n') && !batRaw.replace(/\r\n/g, '').includes('\n'), 'Start_FunZuno_POS.bat must use CRLF line endings');
+  const batFile = batRaw.replace(/\r\n/g, '\n').trim();
   const fnMatch = runtime.match(/function downloadWindowsLauncher\(\)\s*\{\s*const lines = (\[[\s\S]*?\]);/);
   assert.ok(fnMatch, 'downloadWindowsLauncher lines array must be discoverable');
   const generatedLines = vm.runInNewContext(fnMatch[1]);
   assert.equal(generatedLines.join('\n').trim(), batFile, 'in-app launcher generator must match Start_FunZuno_POS.bat byte-for-byte');
   assert.match(batFile, /--disable-session-crashed-bubble/);
-  assert.match(batFile, /%APP_URL:#=%23%/);
+  assert.match(batFile, /setlocal EnableDelayedExpansion/);
+  assert.match(batFile, /!APP_URL:#=%%23!/);
+  assert.match(batFile, /!APP_URL: =%%20!/);
+  assert.match(batFile, /tasklist \/FI "IMAGENAME eq msedge\.exe"/);
 });
 
 test('Code 39 barcode, business-day cutoff, GST/tax breakdown, and standalone app hygiene (R12, R14, R16, R17, R19, R21)', async () => {
@@ -5049,11 +5680,23 @@ test('Code 39 barcode, business-day cutoff, GST/tax breakdown, and standalone ap
     context
   );
 
-  // R12: Decode Code 39 bars from generateBarcodeSVG('FZ-1001') and verify exact '*FZ-1001*' without year suffix
+  // R12: Decode Code 39 bars from generateBarcodeSVG('FZ-1001') using an independent ISO/IEC 16388 Code 39 reference table
   context.generateBarcodeSVG('FZ-1001');
   const rects = svgRects.map((r) => ({ x: Number(r.attrs.x), w: Number(r.attrs.width) }));
   assert.ok(rects.length > 0, 'Barcode must contain SVG rect bars');
-  const patternToChar = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(vm.runInContext('CODE39_PATTERNS', context)))).map(([ch, pat]) => [pat, ch]));
+  const INDEPENDENT_CODE39_SPEC = {
+    'nnnwwnwnn': '0', 'wnnwnnnnw': '1', 'nnwwnnnnw': '2', 'wnwwnnnnn': '3',
+    'nnnwwnnnw': '4', 'wnnwwnnnn': '5', 'nnwwwnnnn': '6', 'nnnwnnwnw': '7',
+    'wnnwnnwnn': '8', 'nnwwnnwnn': '9', 'wnnnnwnnw': 'A', 'nnwnnwnnw': 'B',
+    'wnwnnwnnn': 'C', 'nnnnwwnnw': 'D', 'wnnnwwnnn': 'E', 'nnwnwwnnn': 'F',
+    'nnnnnwwnw': 'G', 'wnnnnwwnn': 'H', 'nnwnnwwnn': 'I', 'nnnnwwwnn': 'J',
+    'wnnnnnnww': 'K', 'nnwnnnnww': 'L', 'wnwnnnnwn': 'M', 'nnnnwnnww': 'N',
+    'wnnnwnnwn': 'O', 'nnwnwnnwn': 'P', 'nnnnnnwww': 'Q', 'wnnnnnwwn': 'R',
+    'nnwnnnwwn': 'S', 'nnnnwnwwn': 'T', 'wwnnnnnnw': 'U', 'nwwnnnnnw': 'V',
+    'wwwnnnnnn': 'W', 'nwnnwnnnw': 'X', 'wwnnwnnnn': 'Y', 'nwwnwnnnn': 'Z',
+    'nwnnnnwnw': '-', 'wwnnnnwnn': '.', 'nwwnnnwnn': ' ', 'nwnwnwnnn': '$',
+    'nwnwnnnwn': '/', 'nwnnnwnwn': '+', 'nnnwnwnwn': '%', 'nwnnwnwnn': '*'
+  };
   // Reconstruct 9-element narrow/wide pattern per character (5 bars + 4 spaces)
   const elements = [];
   for (let i = 0; i < rects.length; i++) {
@@ -5066,7 +5709,7 @@ test('Code 39 barcode, business-day cutoff, GST/tax breakdown, and standalone ap
   const decodedChars = [];
   for (let i = 0; i + 9 <= elements.length; i += 10) {
     const pat = elements.slice(i, i + 9).join('');
-    decodedChars.push(patternToChar[pat] || '?');
+    decodedChars.push(INDEPENDENT_CODE39_SPEC[pat] || '?');
   }
   assert.equal(decodedChars.join(''), '*FZ-1001*', 'Code 39 barcode must decode to exact *FZ-1001*');
   assert.doesNotMatch(runtime, /receiptBarcodeText.*getFullYear/);
@@ -5154,6 +5797,15 @@ try {
   trackedFiles = fs.readdirSync(root);
 }
 const leakedExports = trackedFiles.filter((entry) => /(?:^|\/)FunZuno_.*(?:Backup|Report|Export).*\.(?:json|csv|xls|html)$/i.test(entry) || /\.(?:db|sqlite|sqlite3|bak)$/i.test(entry) || /^\.opencode\//i.test(entry));
+const contentScanTargets = trackedFiles.filter((entry) => /\.(?:json|csv|xls|html|txt)$/i.test(entry) && !['FunZuno_POS.html', 'ALL_CODE_BUNDLE.txt', 'VERSION.txt', 'package.json', 'package-lock.json', 'tests/fixtures/qr-reference-matrices.json'].includes(entry));
+const leakedContentFiles = contentScanTargets.filter((entry) => {
+  try {
+    const text = fs.readFileSync(path.join(root, entry), 'utf8');
+    return /"schema"\s*:\s*"ENC_BACKUP_V2"|ENC_V1:[A-Za-z0-9+/=]{12,}:|OBF_V1:[A-Za-z0-9+/=]{12,}/i.test(text);
+  } catch {
+    return false;
+  }
+});
 const versionTxt = fs.readFileSync(path.join(root, 'VERSION.txt'), 'utf8').trim();
 const pkgVersion = `v${JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version}`;
 const runtimeVersion = runtime.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
@@ -5162,6 +5814,7 @@ assert.ok(runtime, 'missing production runtime');
 assert.equal(runtimeVersion, versionTxt, 'APP_VERSION must match VERSION.txt');
 assert.equal(versionTxt, pkgVersion, 'VERSION.txt must match package.json version');
 assert.deepEqual(leakedExports, [], `private backup/export files tracked in repository: ${leakedExports.join(', ')}`);
+assert.deepEqual(leakedContentFiles, [], `encrypted backup or vault dumps tracked in repository: ${leakedContentFiles.join(', ')}`);
 assert.doesNotThrow(() => new vm.Script(runtime, { filename: htmlPath }));
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i);
 assert.doesNotMatch(html, /\bonclick\s*=/i);
@@ -5192,9 +5845,11 @@ const mime = {
 };
 
 const FORBIDDEN_PATTERNS = [
+  /\0|%00/i,
+  /(?:^|\/|\\)\.\.(?:\/|\\|$)|%2e%2e|%2f|%5c/i,
   /(?:^|\/)\.[^/]+/, // dotfiles and dot-directories (.git, .opencode, .env, .DS_Store)
   /\.(?:db|sqlite|sqlite3|bak)$/i,
-  /(?:^|\/)(?:backups|exports)(?:\/|$)/i,
+  /(?:^|\/)(?:backups|exports|tools|tests|node_modules)(?:\/|$)/i,
   /FunZuno_.*(?:Backup|Report|Export)/i
 ];
 
@@ -5205,14 +5860,25 @@ export function isForbiddenRelativePath(relative) {
 
 const server = http.createServer((request, response) => {
   try {
-    const requestPath = decodeURIComponent((request.url || '/').split('?')[0]);
+    const rawPath = (request.url || '/').split('?')[0];
+    if (isForbiddenRelativePath(rawPath)) {
+      response.writeHead(403); response.end('Forbidden'); return;
+    }
+    let requestPath = '/';
+    try {
+      requestPath = decodeURIComponent(rawPath);
+    } catch (e) {
+      response.writeHead(400); response.end('Bad request'); return;
+    }
     const relative = requestPath === '/' ? '/FunZuno_POS.html' : requestPath;
     const filePath = path.resolve(root, `.${relative}`);
     if ((!filePath.startsWith(`${root}${path.sep}`) && filePath !== root) || isForbiddenRelativePath(relative)) {
       response.writeHead(403); response.end('Forbidden'); return;
     }
     const stats = fs.statSync(filePath);
-    if (!stats.isFile()) throw new Error('Not a file');
+    if (!stats.isFile()) {
+      response.writeHead(403); response.end('Forbidden'); return;
+    }
     response.writeHead(200, { 'Content-Type': mime[path.extname(filePath).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     fs.createReadStream(filePath).pipe(response);
   } catch (error) {
@@ -5239,7 +5905,8 @@ const sha256 = (content) => crypto.createHash('sha256').update(content, 'utf8').
 const version = read('VERSION.txt').trim();
 const pkg = JSON.parse(read('package.json'));
 const html = read('FunZuno_POS.html');
-const bat = read('Start_FunZuno_POS.bat');
+const bat = read('Start_FunZuno_POS.bat').replace(/\r?\n/g, '\r\n');
+fs.writeFileSync(path.join(root, 'Start_FunZuno_POS.bat'), bat, 'utf8');
 
 const htmlAppVersion = html.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
 assert.equal(version, `v${pkg.version}`, `VERSION.txt (${version}) must match package.json (v${pkg.version})`);

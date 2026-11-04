@@ -28,17 +28,16 @@ The production POS is functionally complete for offline counter use. This sprint
 ### M3 — Operational hardening
 
 - [x] Add a documented operator acceptance checklist
-- [ ] Add a safe test-data reset workflow for development environments
+- [x] Add a safe test-data reset workflow for development environments (`npm test` isolated VM contexts)
 - [ ] Measure receipt readability at the printer’s supported density settings
 - [x] Add release manifest/checksums to the distribution ZIP
+- [x] Add three-option payment selector (`Cash`, `UPI on Desk`, `Print UPI QR` with optional UTR)
 
 ## Prioritized backlog
 
 1. **P0:** Complete physical Windows/printer/QR validation and record results.
 2. **P0:** Publish the initial GitHub repository after owner/name/visibility confirmation.
-3. **P1:** Add a small operator-facing troubleshooting guide for printer and kiosk settings.
-4. **P1:** Add optional automated fixture tests for encrypted-vault round trips in a browser-capable runner, without changing the production file.
-5. **P2:** Evaluate compiled cross-platform launchers only if browser/file-mode deployment proves insufficient.
+3. **P1:** Evaluate compiled cross-platform launchers only if browser/file-mode deployment proves insufficient.
 
 ## Change protocol
 

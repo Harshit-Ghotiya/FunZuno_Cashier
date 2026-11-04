@@ -2,6 +2,21 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.10 — Operator runbook, hardware validation checklist, content-level lint scan, lockfile engine sync, and deterministic release rebuild (F24, F26, R22) — 2026-11-04
+
+### Changed files and functions
+
+- Added content-level sensitive-data scan (`leakedContentFiles`) in `tools/lint.mjs` to reject tracked files containing `ENC_BACKUP_V2`, `ENC_V1:`, or `OBF_V1:` dumps (`F24`).
+- Synchronized `packages[""].engines.node` to `">=20"` in `package-lock.json` (`F26`).
+- Documented the three counter payment modes (`Cash`, `UPI on Desk`, `Print UPI QR` with optional UTR), Operator Runbook & Threat Model (daily encrypted backups, `v0.1.0`/`v0.2.0` plaintext backup recall, password rotation & recovery, `funzuno_quarantine_v1_*` read-only recovery, capacity & archiving), and Physical Hardware Validation Plan in `README.md`, `CLAUDE.md`, and `ROADMAP.md`.
+- Rebuilt deterministic `ALL_CODE_BUNDLE.txt` and `FunZuno_POS_Offline_Release.zip` (with `RELEASE_MANIFEST.json` SHA-256 digests) via `npm run build:release` (`R22`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS** (lint + 18/18 tests).
+- `npm run build:release`: **PASS** (byte-identical SHA-256 across consecutive builds).
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.9 — Three-mode payment (Cash, UPI on Desk, Print UPI QR with optional UTR), formula neutralization, extension slip return & tax, standalone snapshot, Windows launcher CRLF/URL fix, dev server hardening, and behavioral tests (F9, F10, F11, F14, F21, F22, F23, R8, R12, R18, R19) — 2026-11-04
 
 ### Changed files and functions

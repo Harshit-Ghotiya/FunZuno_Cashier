@@ -26,6 +26,15 @@ try {
   trackedFiles = fs.readdirSync(root);
 }
 const leakedExports = trackedFiles.filter((entry) => /(?:^|\/)FunZuno_.*(?:Backup|Report|Export).*\.(?:json|csv|xls|html)$/i.test(entry) || /\.(?:db|sqlite|sqlite3|bak)$/i.test(entry) || /^\.opencode\//i.test(entry));
+const contentScanTargets = trackedFiles.filter((entry) => /\.(?:json|csv|xls|html|txt)$/i.test(entry) && !['FunZuno_POS.html', 'ALL_CODE_BUNDLE.txt', 'VERSION.txt', 'package.json', 'package-lock.json', 'tests/fixtures/qr-reference-matrices.json'].includes(entry));
+const leakedContentFiles = contentScanTargets.filter((entry) => {
+  try {
+    const text = fs.readFileSync(path.join(root, entry), 'utf8');
+    return /"schema"\s*:\s*"ENC_BACKUP_V2"|ENC_V1:[A-Za-z0-9+/=]{12,}:|OBF_V1:[A-Za-z0-9+/=]{12,}/i.test(text);
+  } catch {
+    return false;
+  }
+});
 const versionTxt = fs.readFileSync(path.join(root, 'VERSION.txt'), 'utf8').trim();
 const pkgVersion = `v${JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version}`;
 const runtimeVersion = runtime.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
@@ -34,6 +43,7 @@ assert.ok(runtime, 'missing production runtime');
 assert.equal(runtimeVersion, versionTxt, 'APP_VERSION must match VERSION.txt');
 assert.equal(versionTxt, pkgVersion, 'VERSION.txt must match package.json version');
 assert.deepEqual(leakedExports, [], `private backup/export files tracked in repository: ${leakedExports.join(', ')}`);
+assert.deepEqual(leakedContentFiles, [], `encrypted backup or vault dumps tracked in repository: ${leakedContentFiles.join(', ')}`);
 assert.doesNotThrow(() => new vm.Script(runtime, { filename: htmlPath }));
 assert.doesNotMatch(html, /<(?:script|link)[^>]+(?:src|href)=["']https?:\/\//i);
 assert.doesNotMatch(html, /\bonclick\s*=/i);

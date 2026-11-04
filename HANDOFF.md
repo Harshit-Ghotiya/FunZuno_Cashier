@@ -2,6 +2,24 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.9 — Three-mode payment (Cash, UPI on Desk, Print UPI QR with optional UTR), formula neutralization, extension slip return & tax, standalone snapshot, Windows launcher CRLF/URL fix, dev server hardening, and behavioral tests (F9, F10, F11, F14, F21, F22, F23, R8, R12, R18, R19) — 2026-11-04
+
+### Changed files and functions
+
+- Added three-option counter payment selector (`Cash`, `UPI on Desk` (`UPI / DESK`) for physical counter UPI scanner/speaker machine without printing QR on receipt, and `Print UPI QR` (`UPI / QR`) to print dynamic UPI QR on thermal receipt), and made UTR (`#paymentReferenceInput`) optional across both UPI modes and extension slips while rolling both UPI modes into UPI revenue and reports.
+- Added `neutralizeFormulaText` in `FunZuno_POS.html` and used it in `exportReportExcel` (`spreadsheetText`) and `exportReportCSV` (`csvEscape`) so values starting with `=`, `+`, `-`, `@`, `\t`, `\r`, `\n`, or leading whitespace before `=`, `+`, `-`, `@` are prefixed with `'` (`F14`).
+- Updated `extendActiveSession` to return the created extension record and clear `state.paymentReference` after logging a UPI extension, and updated `printQuickExtensionSlip` to guard against `printInProgress` and suppress exclusive tax on extension slip render so printed amounts match the ledger (`F10`, `F11`).
+- Updated `#changeStatusHint` text from `"Optional cash calculator"` to `"Enter cash received (or tap Exact)"` (`F9`).
+- Updated `downloadStandaloneApp` to parse `PRISTINE_DOCUMENT_HTML` via `DOMParser` (with DOM clone fallback) and scrub `#receiptQrCaption`, `#screenQrSubtext`, `#receiptBarcode`, `#rcTitle`, `#receiptPaymentMode`, `#changeReturnDisplay`, `#changeStatusHint`, `#reprintLastBtn`, `#voidReissueBtn`, and all password inputs (`R19`).
+- Fixed `Start_FunZuno_POS.bat` and `downloadWindowsLauncher()` to use `setlocal EnableDelayedExpansion` (`!APP_URL:#=%%23!`, `!APP_URL: =%%20!`), check `tasklist` for running `msedge.exe` processes (`R8`), and enforce CRLF (`\r\n`) line endings in `Start_FunZuno_POS.bat` and `tools/build-release.mjs` (`F21`, `R18`).
+- Hardened `tools/serve.mjs` to block null bytes (`\0`, `%00`), encoded traversal (`%2e%2e`, `%2f`, `%5c`), and internal directories (`tools`, `tests`, `node_modules`) with HTTP 403 (`F22`).
+- Replaced the tautological Code 39 test in `tests/pos-static.test.mjs` with an independent ISO/IEC 16388 Code 39 table and added behavioral tests for `resetAll`, `extendActiveSession`, `triggerPrint` lock, and `neutralizeFormulaText` (`F23`, `R12`).
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.8 — Salted verifier, corrupt-vault unlock quarantine, full pre-migration backups, cross-date sequence recovery, and compact storage (F1, F3, F4, F5, F6, F7, F12, F18, F19, R10) — 2026-11-04
 
 ### Changed files and functions

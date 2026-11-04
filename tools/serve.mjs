@@ -14,9 +14,11 @@ const mime = {
 };
 
 const FORBIDDEN_PATTERNS = [
+  /\0|%00/i,
+  /(?:^|\/|\\)\.\.(?:\/|\\|$)|%2e%2e|%2f|%5c/i,
   /(?:^|\/)\.[^/]+/, // dotfiles and dot-directories (.git, .opencode, .env, .DS_Store)
   /\.(?:db|sqlite|sqlite3|bak)$/i,
-  /(?:^|\/)(?:backups|exports)(?:\/|$)/i,
+  /(?:^|\/)(?:backups|exports|tools|tests|node_modules)(?:\/|$)/i,
   /FunZuno_.*(?:Backup|Report|Export)/i
 ];
 
@@ -27,14 +29,25 @@ export function isForbiddenRelativePath(relative) {
 
 const server = http.createServer((request, response) => {
   try {
-    const requestPath = decodeURIComponent((request.url || '/').split('?')[0]);
+    const rawPath = (request.url || '/').split('?')[0];
+    if (isForbiddenRelativePath(rawPath)) {
+      response.writeHead(403); response.end('Forbidden'); return;
+    }
+    let requestPath = '/';
+    try {
+      requestPath = decodeURIComponent(rawPath);
+    } catch (e) {
+      response.writeHead(400); response.end('Bad request'); return;
+    }
     const relative = requestPath === '/' ? '/FunZuno_POS.html' : requestPath;
     const filePath = path.resolve(root, `.${relative}`);
     if ((!filePath.startsWith(`${root}${path.sep}`) && filePath !== root) || isForbiddenRelativePath(relative)) {
       response.writeHead(403); response.end('Forbidden'); return;
     }
     const stats = fs.statSync(filePath);
-    if (!stats.isFile()) throw new Error('Not a file');
+    if (!stats.isFile()) {
+      response.writeHead(403); response.end('Forbidden'); return;
+    }
     response.writeHead(200, { 'Content-Type': mime[path.extname(filePath).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     fs.createReadStream(filePath).pipe(response);
   } catch (error) {

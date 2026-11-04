@@ -952,7 +952,8 @@
             <span class="section-title"><svg class="ic t-emerald"><use href="#i-wallet"/></svg> Payment &amp; Receipt QR</span>
             <div class="seg" role="group" aria-label="Payment mode">
               <button type="button" class="btn" data-action="pay-mode" data-mode="CASH" aria-pressed="true"><svg class="ic"><use href="#i-cash"/></svg>Cash</button>
-              <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / QR" aria-pressed="false"><svg class="ic"><use href="#i-qr"/></svg>UPI / QR</button>
+              <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / DESK" aria-pressed="false" title="Customer scans the physical UPI QR / speaker machine on the counter desk"><svg class="ic"><use href="#i-scan"/></svg>UPI on Desk</button>
+              <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / QR" aria-pressed="false" title="Print the UPI QR code directly on the receipt (UTR optional)"><svg class="ic"><use href="#i-qr"/></svg>Print UPI QR</button>
             </div>
           </div>
 
@@ -983,15 +984,15 @@
               <span style="font-size:10px;font-weight:700;text-transform:uppercase" class="muted">Change to Return</span>
               <div>
                 <div id="changeReturnDisplay" class="val">₹0.00</div>
-                <span id="changeStatusHint" class="fs-xs muted">Optional cash calculator</span>
+                <span id="changeStatusHint" class="fs-xs muted">Enter cash received (or tap Exact)</span>
               </div>
               <div class="foot"><span>Payable:</span><b id="summaryBillAmount">₹0.00</b></div>
             </div>
           </div>
 
           <div id="upiReferenceSection" class="hidden divider-top">
-            <label for="paymentReferenceInput" class="field-label muted" style="font-size:11px;font-weight:600">UPI Reference / UTR (required after payment confirmation)</label>
-            <input type="text" id="paymentReferenceInput" class="input mono" maxlength="40" autocomplete="off" placeholder="Enter PhonePe / GPay UTR or transaction reference">
+            <label for="paymentReferenceInput" class="field-label muted" style="font-size:11px;font-weight:600">UPI Reference / UTR (Optional — for counter speaker / PhonePe / GPay)</label>
+            <input type="text" id="paymentReferenceInput" class="input mono" maxlength="40" autocomplete="off" placeholder="Optional: enter PhonePe / GPay UTR or reference if needed">
           </div>
         </div>
       </div>
@@ -1492,7 +1493,7 @@
     const STORAGE_SCHEMA_VERSION = 2;
     const APP_VERSION = 'v0.2.0';
     const MIN_OWNER_PASSWORD_LENGTH = 8;
-    const MAX_STORAGE_BYTES = 5000000;
+    const MAX_STORAGE_BYTES = 4500000;
     const STORAGE_WARN_RATIO = 0.80;
 
     const DEFAULT_CONFIG = {
@@ -1780,13 +1781,13 @@
 
     function storageBytes() {
       let total = 0;
-      try { for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); total += Math.round(1.6 * (String(key || '').length + String(localStorage.getItem(key) || '').length)); } } catch (error) { return MAX_STORAGE_BYTES; }
+      try { for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); total += 2 * (String(key || '').length + String(localStorage.getItem(key) || '').length); } } catch (error) { return MAX_STORAGE_BYTES; }
       return total;
     }
 
     function writeStorageVerified(key, value) {
       const oldValue = readStorageValue(key);
-      const projected = storageBytes() - Math.round(1.6 * (String(key).length + String(oldValue || '').length)) + Math.round(1.6 * (String(key).length + String(value).length));
+      const projected = storageBytes() - 2 * (String(key).length + String(oldValue || '').length) + 2 * (String(key).length + String(value).length);
       if (projected > MAX_STORAGE_BYTES) throw new Error('Browser storage is nearly full; export an encrypted backup before continuing');
       localStorage.setItem(key, value);
       if (localStorage.getItem(key) !== value) throw new Error(`Storage verification failed for ${key}`);
@@ -1796,8 +1797,24 @@
       localStorage.removeItem(key);
     }
 
+    const COMPACT_FIELD_PAIRS = [
+      ['receiptNo', 'r'], ['grandTotalPaise', 'g'], ['billId', 'b'], ['eventType', 'ev'], ['revision', 'rv'],
+      ['replacesReceiptNo', 'rp'], ['voidsReceiptNo', 'vd'], ['voidReason', 'vr'], ['reprintOf', 'ro'],
+      ['complimentaryReason', 'cr'], ['time', 't'], ['timestamp', 'ts'], ['customerName', 'n'], ['customerPhone', 'p'],
+      ['trampolineQty', 'tq'], ['trampolineRev', 'tr'], ['softplayQty', 'sq'], ['softplayRev', 'sr'],
+      ['ext15Qty', 'e1'], ['ext30Qty', 'e3'], ['extrasRev', 'er'], ['itemsSummary', 's'], ['subtotal', 'sb'],
+      ['discountPercent', 'dp'], ['discountAmount', 'da'], ['taxMode', 'tm'], ['taxPercent', 'tp'], ['taxAmount', 'ta'],
+      ['grandTotal', 'gt'], ['paymentMode', 'pm'], ['cashTenderedPaise', 'ct'], ['changePaise', 'ch'],
+      ['paymentReference', 'pr'], ['recordId', 'id']
+    ];
+
     function normalizeRecord(record, dateKey, index) {
-      const value = record && typeof record === 'object' ? { ...record } : {};
+      const rawObj = record && typeof record === 'object' ? record : {};
+      const value = { ...rawObj };
+      for (const [fullKey, shortKey] of COMPACT_FIELD_PAIRS) {
+        if (value[fullKey] === undefined && value[shortKey] !== undefined) value[fullKey] = value[shortKey];
+        if (shortKey in value) delete value[shortKey];
+      }
       const isVoid = value.eventType === 'VOID';
       const normNum = (v, fallback = 0) => {
         const n = Number(v);
@@ -1866,40 +1883,40 @@
       const compact = {};
       Object.entries(normalized).forEach(([dateKey, records]) => {
         compact[dateKey] = (records || []).map((r, index) => {
-          const item = { receiptNo: r.receiptNo, grandTotalPaise: r.grandTotalPaise };
-          if (r.billId) item.billId = r.billId;
-          if (r.eventType && r.eventType !== 'SALE') item.eventType = r.eventType;
-          if (r.revision && r.revision !== 1) item.revision = r.revision;
-          if (r.replacesReceiptNo) item.replacesReceiptNo = r.replacesReceiptNo;
-          if (r.voidsReceiptNo) item.voidsReceiptNo = r.voidsReceiptNo;
-          if (r.voidReason) item.voidReason = r.voidReason;
-          if (r.reprintOf) item.reprintOf = r.reprintOf;
-          if (r.complimentaryReason) item.complimentaryReason = r.complimentaryReason;
-          if (r.time) item.time = r.time;
-          if (r.timestamp !== undefined) item.timestamp = r.timestamp;
-          if (r.customerName) item.customerName = r.customerName;
-          if (r.customerPhone) item.customerPhone = r.customerPhone;
-          if (r.trampolineQty) item.trampolineQty = r.trampolineQty;
-          if (r.trampolineRev) item.trampolineRev = r.trampolineRev;
-          if (r.softplayQty) item.softplayQty = r.softplayQty;
-          if (r.softplayRev) item.softplayRev = r.softplayRev;
-          if (r.ext15Qty) item.ext15Qty = r.ext15Qty;
-          if (r.ext30Qty) item.ext30Qty = r.ext30Qty;
-          if (r.extrasRev) item.extrasRev = r.extrasRev;
-          if (r.itemsSummary) item.itemsSummary = r.itemsSummary;
-          if (r.subtotal !== r.grandTotal) item.subtotal = r.subtotal;
-          if (r.discountPercent) item.discountPercent = r.discountPercent;
-          if (r.discountAmount) item.discountAmount = r.discountAmount;
-          if (r.taxMode && r.taxMode !== 'none') item.taxMode = r.taxMode;
-          if (r.taxPercent) item.taxPercent = r.taxPercent;
-          if (r.taxAmount) item.taxAmount = r.taxAmount;
-          if (r.grandTotal !== fromPaise(r.grandTotalPaise)) item.grandTotal = r.grandTotal;
-          if (r.paymentMode && r.paymentMode !== 'CASH') item.paymentMode = r.paymentMode;
-          if (r.cashTenderedPaise) item.cashTenderedPaise = r.cashTenderedPaise;
-          if (r.changePaise) item.changePaise = r.changePaise;
-          if (r.paymentReference) item.paymentReference = r.paymentReference;
+          const item = { r: r.receiptNo, g: r.grandTotalPaise };
+          if (r.billId) item.b = r.billId;
+          if (r.eventType && r.eventType !== 'SALE') item.ev = r.eventType;
+          if (r.revision && r.revision !== 1) item.rv = r.revision;
+          if (r.replacesReceiptNo) item.rp = r.replacesReceiptNo;
+          if (r.voidsReceiptNo) item.vd = r.voidsReceiptNo;
+          if (r.voidReason) item.vr = r.voidReason;
+          if (r.reprintOf) item.ro = r.reprintOf;
+          if (r.complimentaryReason) item.cr = r.complimentaryReason;
+          if (r.time) item.t = r.time;
+          if (r.timestamp !== undefined) item.ts = r.timestamp;
+          if (r.customerName) item.n = r.customerName;
+          if (r.customerPhone) item.p = r.customerPhone;
+          if (r.trampolineQty) item.tq = r.trampolineQty;
+          if (r.trampolineRev) item.tr = r.trampolineRev;
+          if (r.softplayQty) item.sq = r.softplayQty;
+          if (r.softplayRev) item.sr = r.softplayRev;
+          if (r.ext15Qty) item.e1 = r.ext15Qty;
+          if (r.ext30Qty) item.e3 = r.ext30Qty;
+          if (r.extrasRev) item.er = r.extrasRev;
+          if (r.itemsSummary) item.s = r.itemsSummary;
+          if (r.subtotal !== r.grandTotal) item.sb = r.subtotal;
+          if (r.discountPercent) item.dp = r.discountPercent;
+          if (r.discountAmount) item.da = r.discountAmount;
+          if (r.taxMode && r.taxMode !== 'none') item.tm = r.taxMode;
+          if (r.taxPercent) item.tp = r.taxPercent;
+          if (r.taxAmount) item.ta = r.taxAmount;
+          if (r.grandTotal !== fromPaise(r.grandTotalPaise)) item.gt = r.grandTotal;
+          if (r.paymentMode && r.paymentMode !== 'CASH') item.pm = r.paymentMode;
+          if (r.cashTenderedPaise) item.ct = r.cashTenderedPaise;
+          if (r.changePaise) item.ch = r.changePaise;
+          if (r.paymentReference) item.pr = r.paymentReference;
           const defaultId = `${dateKey}:${r.receiptNo}:${r.timestamp ?? index}`;
-          if (r.recordId && r.recordId !== defaultId) item.recordId = r.recordId;
+          if (r.recordId && r.recordId !== defaultId) item.id = r.recordId;
           return item;
         });
       });
@@ -2024,7 +2041,8 @@
         if (options.journal !== false) {
           const compactSnapshot = { ...snapshot, vault: compactVaultForStorage(snapshot.vault), archives: compactVaultForStorage(snapshot.archives) };
           const journalPayload = await encryptJsonWithKey(compactSnapshot, encryption.key, encryption.salt);
-          const projectedWithJournal = storageBytes() + Math.round(1.6 * (PENDING_COMMIT_STORAGE_KEY.length + journalPayload.length));
+          const oldVaultLen = (readStorageValue(VAULT_STORAGE_KEY) || '').length;
+          const projectedWithJournal = storageBytes() - 2 * oldVaultLen + 2 * (payloads.vault.length + PENDING_COMMIT_STORAGE_KEY.length + journalPayload.length);
           if (projectedWithJournal <= MAX_STORAGE_BYTES) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, journalPayload);
         }
         writeStorageVerified(VAULT_STORAGE_KEY, payloads.vault);
@@ -2816,25 +2834,28 @@
       };
     }
 
+    function isUpiPaymentMode(mode = state.paymentMode) {
+      return mode === 'UPI / QR' || mode === 'UPI / DESK' || String(mode || '').startsWith('UPI');
+    }
+
     function setPaymentMode(mode) {
-      const nextMode = mode === 'UPI / QR' ? 'UPI / QR' : 'CASH';
-      if (nextMode !== state.paymentMode) {
-        state.paymentMode = nextMode;
+      const nextMode = mode === 'UPI / QR' ? 'UPI / QR' : mode === 'UPI / DESK' ? 'UPI / DESK' : 'CASH';
+      const changed = nextMode !== state.paymentMode;
+      state.paymentMode = nextMode;
+      if (changed) {
         state.paymentReference = '';
         state.cashTendered = 0;
         if ($('paymentReferenceInput')) $('paymentReferenceInput').value = '';
         if ($('cashTenderedInput')) $('cashTenderedInput').value = '';
-        if (nextMode === 'CASH') state.printQrOnReceipt = false;
       }
+      if (nextMode === 'UPI / QR') state.printQrOnReceipt = true;
+      else if (nextMode === 'UPI / DESK' || nextMode === 'CASH') state.printQrOnReceipt = false;
+      updateQrToggleBtnUI();
       document.querySelectorAll('[data-action="pay-mode"]').forEach((button) => {
         button.setAttribute('aria-pressed', String(button.dataset.mode === state.paymentMode));
       });
       $('cashCalculatorSection')?.classList.toggle('hidden', state.paymentMode !== 'CASH');
-      $('upiReferenceSection')?.classList.toggle('hidden', state.paymentMode !== 'UPI / QR');
-      if (state.paymentMode === 'UPI / QR' && !state.printQrOnReceipt) {
-        state.printQrOnReceipt = true;
-        updateQrToggleBtnUI();
-      }
+      $('upiReferenceSection')?.classList.toggle('hidden', !isUpiPaymentMode(state.paymentMode));
       renderReceipt();
     }
 
@@ -2899,7 +2920,7 @@
         tenderedRow?.classList.add('hidden');
         changeRow?.classList.add('hidden');
         if (display) display.textContent = '₹0.00';
-        if (hint) hint.textContent = 'Optional cash calculator';
+        if (hint) hint.textContent = 'Enter cash received (or tap Exact)';
         display?.classList.remove('is-ok', 'is-bad');
       }
     }
@@ -2960,7 +2981,7 @@
         ? 'DUPLICATE COPY'
         : (state.discountPercent === 100 && totals.subtotalPaise > 0)
           ? 'COMPLIMENTARY RECEIPT'
-          : (state.paymentMode === 'UPI / QR' ? 'UPI RECEIPT' : 'CASH RECEIPT');
+          : (isUpiPaymentMode(state.paymentMode) ? 'UPI RECEIPT' : 'CASH RECEIPT');
       text('rcTitle', titleText);
       $('receiptSubtotalRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
       $('receiptDiscountRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
@@ -2977,7 +2998,7 @@
       text('grandTotalBanner', formatMoney(totals.grandTotalPaise, true));
       text('summaryBillAmount', formatMoney(totals.grandTotalPaise, true));
       text('receiptPaymentMode', state.discountPercent === 100 && totals.subtotalPaise > 0 ? 'COMPLIMENTARY' : state.paymentMode);
-      $('receiptReferenceRow')?.classList.toggle('hidden', state.paymentMode !== 'UPI / QR' || !state.paymentReference);
+      $('receiptReferenceRow')?.classList.toggle('hidden', !isUpiPaymentMode(state.paymentMode) || !state.paymentReference);
       text('receiptPaymentReference', state.paymentReference || '--');
       $('receiptCompReasonRow')?.classList.toggle('hidden', !(state.discountPercent === 100 && compReason));
       text('receiptCompReason', compReason || '--');
@@ -3185,7 +3206,7 @@
         paymentMode: state.discountPercent === 100 && totals.grandTotalPaise === 0 ? 'COMPLIMENTARY' : state.paymentMode,
         cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : 0,
         changePaise: state.paymentMode === 'CASH' ? Math.max(0, toPaise(state.cashTendered) - totals.grandTotalPaise) : 0,
-        paymentReference: state.paymentMode === 'UPI / QR' ? String(state.paymentReference || '').trim() : (state.discountPercent === 100 ? compReason : ''),
+        paymentReference: isUpiPaymentMode(state.paymentMode) ? String(state.paymentReference || '').trim() : (state.discountPercent === 100 ? compReason : ''),
         recordId: `${dateKey}:${receiptNo}:${now.getTime()}`
       };
       if (!Array.isArray(memoryVault[dateKey])) memoryVault[dateKey] = [];
@@ -3245,8 +3266,7 @@
       const pricePaise = minutes === 30 ? toPaise(state.prices.ext30) : toPaise(state.prices.ext15);
       const price = fromPaise(pricePaise);
       const paymentMode = state.paymentMode;
-      const paymentReference = String(state.paymentReference || '').trim();
-      if (paymentMode === 'UPI / QR' && !paymentReference) return showToast('Enter the confirmed UPI reference before recording this extension.', 'warning');
+      const paymentReference = isUpiPaymentMode(paymentMode) ? String(state.paymentReference || '').trim() : '';
       const previousSessions = liveSessions.map((item) => ({ ...item }));
       const previousVault = normalizeVault(memoryVault);
       session.endTime = Math.max(Date.now(), session.endTime) + minutes * 60000;
@@ -3263,7 +3283,7 @@
       let suffix = 2;
       while (memoryVault[dateKey].some((record) => record.receiptNo === extensionNo)) extensionNo = `${extensionBase}-${suffix++}`;
       const now = new Date();
-      memoryVault[dateKey].push({
+      const extRecord = {
         receiptNo: extensionNo, dateKey,
         eventType: 'SALE', revision: 1,
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
@@ -3274,11 +3294,18 @@
         subtotal: price, discountPercent: 0, discountAmount: 0, grandTotal: price, grandTotalPaise: pricePaise,
         paymentMode, cashTenderedPaise: paymentMode === 'CASH' ? pricePaise : 0, changePaise: 0, paymentReference,
         recordId: `${dateKey}:${extensionNo}:${now.getTime()}`
-      });
+      };
+      memoryVault[dateKey].push(extRecord);
       if (!await persistStateBundle()) {
-        liveSessions = previousSessions; memoryVault = previousVault; renderLiveSessions(); return;
+        liveSessions = previousSessions; memoryVault = previousVault; renderLiveSessions(); return null;
+      }
+      if (isUpiPaymentMode(paymentMode)) {
+        state.paymentReference = '';
+        if ($('paymentReferenceInput')) $('paymentReferenceInput').value = '';
+        renderReceipt();
       }
       showToast(`Extended ${session.customerName} by +${minutes}m (+₹${price} logged)`, 'success', 'Print Slip', () => printQuickExtensionSlip(session, minutes, price, extensionNo, paymentMode, paymentReference));
+      return extRecord;
     }
 
     function snapshotBillState() {
@@ -3313,11 +3340,14 @@
       if ($('customItemPrice')) $('customItemPrice').value = snapshot.customPrice;
       if ($('customDiscountInput')) $('customDiscountInput').value = snapshot.discount;
       Object.entries(state.quantities).forEach(([key, quantity]) => text(`qty-${key}`, quantity));
-      updateDiscountButtonsUI(); updateQrToggleBtnUI(); setPaymentMode(state.paymentMode); renderReceipt(); refreshTimestamp();
+      updateDiscountButtonsUI(); setPaymentMode(state.paymentMode); state.printQrOnReceipt = Boolean(snapshot.printQrOnReceipt); updateQrToggleBtnUI(); renderReceipt(); refreshTimestamp();
     }
 
     async function printQuickExtensionSlip(session, minutes, price, extensionNo, paymentMode, paymentReference) {
+      if (printInProgress) return showToast('A print operation is already in progress.', 'warning');
       const snapshot = snapshotBillState();
+      const prevTaxMode = state.park?.taxMode;
+      if (state.park) state.park.taxMode = 'none';
       state.quantities = { trampoline: 0, softplay: 0, ext15: minutes === 15 ? 1 : 0, ext30: minutes === 30 ? 1 : 0 };
       state.customItems = []; state.discountPercent = 0; state.paymentMode = paymentMode; state.printQrOnReceipt = paymentMode === 'UPI / QR' && Boolean(buildQrMarkup(price));
       state.cashTendered = paymentMode === 'CASH' ? price : 0; state.paymentReference = paymentReference || ''; state.receiptOverride = extensionNo;
@@ -3326,7 +3356,10 @@
       if ($('cashTenderedInput')) $('cashTenderedInput').value = paymentMode === 'CASH' ? price : '';
       if ($('paymentReferenceInput')) $('paymentReferenceInput').value = paymentReference || '';
       renderReceipt(); refreshTimestamp();
-      await printWithCleanup(() => restoreBillState(snapshot));
+      await printWithCleanup(() => {
+        if (state.park && prevTaxMode !== undefined) state.park.taxMode = prevTaxMode;
+        restoreBillState(snapshot);
+      });
     }
 
     async function markSessionExited(sessionId) {
@@ -3579,8 +3612,7 @@
       if (!validateCustomerPhone()) return;
       if (state.paymentMode === 'CASH' && toPaise(state.cashTendered) < totals.grandTotalPaise) return showToast(`Cash received must be at least ${formatMoney(totals.grandTotalPaise, true)} before printing.`, 'warning');
       if (totals.grandTotalPaise > 0) {
-        if (state.paymentMode === 'UPI / QR' && !String(state.paymentReference || '').trim()) return showToast('Enter the confirmed UPI reference / UTR before printing.', 'warning');
-        if (state.paymentMode === 'UPI / QR' && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first.', 'warning');
+        if ((state.paymentMode === 'UPI / QR' || state.printQrOnReceipt) && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first (or choose UPI on Desk).', 'warning');
       }
       const fingerprint = billFingerprint();
       let voidedOldReceipt = '';
@@ -3800,13 +3832,15 @@
       anchor.href = url; anchor.download = filename; document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
     }
 
+    function neutralizeFormulaText(value) {
+      const raw = String(value ?? '');
+      return /^[=+\-@\t\r\n]/.test(raw) || /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+    }
+
     function exportReportExcel() {
       const { startKey, endKey, label, records, matchingDateKeys, combinedVault } = getFilteredReportData();
       const aggregate = computeReportAggregates(records);
-      const spreadsheetText = (value) => {
-        const raw = String(value ?? '');
-        return escapeHtml(/^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw);
-      };
+      const spreadsheetText = (value) => escapeHtml(neutralizeFormulaText(value));
       const dayRows = matchingDateKeys.map((key) => {
         const day = computeReportAggregates(combinedVault[key] || []);
         return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)}</td><td>${escapeHtml(day.trampolineRev)}</td><td>${escapeHtml(day.softplayQty)}</td><td>${escapeHtml(day.softplayRev)}</td><td>${escapeHtml(day.extrasRev)}</td><td>${escapeHtml(day.discountTotal)}</td><td><b>${escapeHtml(day.netRevenue)}</b></td></tr>`;
@@ -3820,8 +3854,7 @@
       const { startKey, endKey, records } = getFilteredReportData();
       const headers = ['Date', 'Time', 'Receipt No', 'Customer Name', 'Customer Phone', 'Trampoline Qty', 'Soft Play Qty', 'Items Summary', 'Subtotal', 'Discount %', 'Discount Amount', 'Payment Mode', 'UPI Reference', 'Cash Received', 'Change Returned', 'Grand Total'];
       const csvEscape = (value) => {
-        const raw = String(value ?? '');
-        const safe = typeof value === 'string' && /^[=+\-@]/.test(raw.trimStart()) ? `'${raw}` : raw;
+        const safe = typeof value === 'string' ? neutralizeFormulaText(value) : String(value ?? '');
         return `"${safe.replace(/"/g, '""')}"`;
       };
       const rows = records.map((record) => [record.dateKey, record.time, record.receiptNo, record.customerName || '', record.customerPhone || '', record.trampolineQty || 0, record.softplayQty || 0, record.itemsSummary || '', record.subtotal || 0, record.discountPercent || 0, record.discountAmount || 0, record.paymentMode || 'CASH', record.paymentReference || '', fromPaise(record.cashTenderedPaise || 0), fromPaise(record.changePaise || 0), record.grandTotal || 0].map(csvEscape).join(','));
@@ -4122,25 +4155,46 @@
 
     function downloadStandaloneApp() {
       const config = getParkConfigSnapshot(); closeDialog('pcAppModal');
-      const clone = document.documentElement.cloneNode(true);
-      void PRISTINE_DOCUMENT_HTML;
+      let clone = null;
+      if (PRISTINE_DOCUMENT_HTML && typeof DOMParser !== 'undefined') {
+        try {
+          clone = new DOMParser().parseFromString(`<!DOCTYPE html>\n${PRISTINE_DOCUMENT_HTML}`, 'text/html').documentElement;
+        } catch (e) { clone = null; }
+      }
+      if (!clone) clone = document.documentElement.cloneNode(true);
       const seed = clone.querySelector('#fz-seed-config');
       const safeSeed = JSON.stringify(config).replace(/[<>&]/g, (character) => ({ '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' }[character]));
       if (seed) seed.textContent = safeSeed;
       clone.querySelectorAll('dialog[open]').forEach((dialog) => dialog.removeAttribute('open'));
-      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
+      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput, #vaultAccessPasswordInput, #vaultAccessConfirmInput, #trackerPasswordInput, #exitPasswordInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
       ['qty-trampoline', 'qty-softplay', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
       ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
-      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
+      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice', 'upiReferenceSection', 'phoneError'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
       const receiptItems = clone.querySelector('#receiptItemsContainer'); if (receiptItems) receiptItems.replaceChildren();
       const sessions = clone.querySelector('#liveSessionsList'); if (sessions) sessions.replaceChildren();
       clone.querySelector('#liveSessionsEmpty')?.classList.remove('hidden');
       ['trackerTableBody', 'dayByDayTableBody'].forEach((id) => clone.querySelector(`#${id}`)?.replaceChildren());
       ['activeSessionsBadge', 'exitedTodayCount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'activeSessionsBadge' ? '0 Active' : '0'; });
-      ['receiptDate', 'receiptNumber', 'receiptBarcodeText', 'expiredAlertText', 'commitStatus', 'lastReceiptSummary'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptNumber' ? '#FZ-1001' : id === 'receiptBarcodeText' ? '*FZ-1001*' : id === 'expiredAlertText' ? 'Session time has expired!' : id === 'receiptDate' ? '--' : id === 'lastReceiptSummary' ? 'No receipt printed in this session yet' : ''; });
-      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'receiptTaxAmount', 'screenQrAmount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0.00' : '₹0.00'; });
+      ['receiptDate', 'receiptNumber', 'receiptBarcodeText', 'expiredAlertText', 'commitStatus', 'lastReceiptSummary', 'rcTitle', 'receiptPaymentMode', 'receiptQrCaption', 'screenQrSubtext', 'changeStatusHint'].forEach((id) => {
+        const el = clone.querySelector(`#${id}`);
+        if (!el) return;
+        el.textContent = id === 'receiptNumber' ? '#FZ-1001'
+          : id === 'receiptBarcodeText' ? '*FZ-1001*'
+          : id === 'expiredAlertText' ? 'Session time has expired!'
+          : id === 'receiptDate' ? '--'
+          : id === 'lastReceiptSummary' ? 'No receipt printed in this session yet'
+          : id === 'rcTitle' ? 'CASH RECEIPT'
+          : id === 'receiptPaymentMode' ? 'CASH'
+          : id === 'receiptQrCaption' ? 'Scan to Pay via UPI'
+          : id === 'screenQrSubtext' ? 'Scan with PhonePe / GPay / Paytm'
+          : id === 'changeStatusHint' ? 'Enter cash received (or tap Exact)'
+          : '';
+      });
+      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'receiptTaxAmount', 'screenQrAmount', 'changeReturnDisplay'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0.00' : '₹0.00'; });
+      clone.querySelector('#changeReturnDisplay')?.classList.remove('is-ok', 'is-bad');
       clone.querySelector('#commitStatus')?.classList.add('hidden');
-      clone.querySelector('#screenQrBox')?.replaceChildren(); clone.querySelector('#receiptQrContainer')?.replaceChildren(); clone.querySelector('#pdfReportPrintArea')?.replaceChildren();
+      clone.querySelector('#screenQrBox')?.replaceChildren(); clone.querySelector('#receiptQrContainer')?.replaceChildren(); clone.querySelector('#pdfReportPrintArea')?.replaceChildren(); clone.querySelector('#receiptBarcode')?.replaceChildren();
+      ['reprintLastBtn', 'voidReissueBtn'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.setAttribute('disabled', ''); });
       const toast = clone.querySelector('#toast'); if (toast) { toast.classList.remove('show'); toast.querySelector('#toastMsg').textContent = 'Ready'; }
       clone.querySelectorAll('[aria-pressed]').forEach((element) => { if (element.dataset.action === 'discount' || element.dataset.action === 'pay-mode' || element.dataset.action === 'toggle-qr') element.setAttribute('aria-pressed', element.dataset.value === '0' || element.dataset.mode === 'CASH' ? 'true' : 'false'); });
       const configFields = { configShopName: config.shop, configAddress: config.addr, configPhone: config.phone, configCashier: config.cashier, configGstin: config.gstin || '', configTaxMode: config.taxMode || 'none', configTaxPercent: config.taxPercent ?? 18, configCutoffHour: config.businessDayCutoffHour ?? 4, configTrampolinePrice: config.trampPrice, configSoftplayPrice: config.softPrice, configUpiId: config.qrConfig.upiId || '' };
@@ -4150,7 +4204,7 @@
     }
 
     function downloadWindowsLauncher() {
-      const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'set "APP_URL=%APP_URL:#=%23%"', 'set "APP_URL=%APP_URL: =%20%"', 'start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing --disable-session-crashed-bubble', 'exit /b 0'];
+      const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'tasklist /FI "IMAGENAME eq msedge.exe" 2>NUL | find /I "msedge.exe" >NUL', 'if not errorlevel 1 (', '  echo Notice: Microsoft Edge is already running. If silent kiosk printing does not trigger, close all Edge windows and re-run this launcher.', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'setlocal EnableDelayedExpansion', 'set "APP_URL=!APP_URL:#=%%23!"', 'set "APP_URL=!APP_URL: =%%20!"', 'start "" "!EDGE_EXE!" --app="!APP_URL!" --kiosk-printing --disable-session-crashed-bubble', 'endlocal', 'exit /b 0'];
       downloadBlob(lines.join('\r\n'), 'Start_FunZuno_POS.bat', 'application/octet-stream'); showToast('Downloaded Start_FunZuno_POS.bat launcher!');
     }
 

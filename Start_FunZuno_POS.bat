@@ -17,8 +17,14 @@ if not defined EDGE_EXE (
   pause
   exit /b 1
 )
+tasklist /FI "IMAGENAME eq msedge.exe" 2>NUL | find /I "msedge.exe" >NUL
+if not errorlevel 1 (
+  echo Notice: Microsoft Edge is already running. If silent kiosk printing does not trigger, close all Edge windows and re-run this launcher.
+)
 set "APP_URL=file:///%APP_FILE:\=/%"
-set "APP_URL=%APP_URL:#=%23%"
-set "APP_URL=%APP_URL: =%20%"
-start "" "%EDGE_EXE%" --app="%APP_URL%" --kiosk-printing --disable-session-crashed-bubble
+setlocal EnableDelayedExpansion
+set "APP_URL=!APP_URL:#=%%23!"
+set "APP_URL=!APP_URL: =%%20!"
+start "" "!EDGE_EXE!" --app="!APP_URL!" --kiosk-printing --disable-session-crashed-bubble
+endlocal
 exit /b 0

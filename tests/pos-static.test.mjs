@@ -113,7 +113,9 @@ test('descriptive export filenames are encoded in the production runtime', () =>
 test('business guardrails cover printing, recovery, payment audit, and restore wiring', () => {
   assert.match(runtime, /if \(!startupComplete \|\| !storageReady\)/);
   assert.match(runtime, /if \(state\.paymentMode === 'CASH' && toPaise\(state\.cashTendered\) < totals\.grandTotalPaise\)/);
-  assert.match(runtime, /if \(state\.paymentMode === 'UPI \/ QR' && !String\(state\.paymentReference \|\| ''\)\.trim\(\)\)/);
+  assert.match(html, /data-action=["']pay-mode["'][^>]*data-mode=["']CASH["']/);
+  assert.match(html, /data-action=["']pay-mode["'][^>]*data-mode=["']UPI \/ DESK["']/);
+  assert.match(html, /data-action=["']pay-mode["'][^>]*data-mode=["']UPI \/ QR["']/);
   assert.match(runtime, /PENDING_COMMIT_STORAGE_KEY/);
   assert.match(runtime, /mergeVaultRecords/);
   assert.match(runtime, /ENC_BACKUP_V2/);
@@ -401,7 +403,9 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
     text: (id, val) => { getEl(id).textContent = String(val ?? ''); },
     showToast: () => {},
     persistStateBundle: async () => true,
-    window: { crypto: globalThis.crypto, print: () => {}, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: () => 1 },
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    window: { crypto: globalThis.crypto, print: () => {}, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; }, clearTimeout: () => {} },
     crypto: globalThis.crypto,
     TextEncoder,
     TextDecoder,
@@ -418,8 +422,12 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
     }
   };
 
+  const formStart = runtime.indexOf('function neutralizeFormulaText');
+  const formEnd = runtime.indexOf('function buildReportHtml');
+  assert.ok(formStart >= 0 && formEnd > formStart);
+
   vm.runInNewContext(
-    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\npersistStateBundle = async () => true;\nthis.startManualSession = startManualSession;\nthis.recordCurrentBillToVaultAndTimer = recordCurrentBillToVaultAndTimer;\nthis.appendVoidRecordForCommittedBill = appendVoidRecordForCommittedBill;\nthis.computeReportAggregates = computeReportAggregates;\nthis.getLocalDateKey = getLocalDateKey;`,
+    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\n${runtime.slice(formStart, formEnd)}\npersistStateBundle = async () => true;\nthis.startManualSession = startManualSession;\nthis.recordCurrentBillToVaultAndTimer = recordCurrentBillToVaultAndTimer;\nthis.appendVoidRecordForCommittedBill = appendVoidRecordForCommittedBill;\nthis.computeReportAggregates = computeReportAggregates;\nthis.getLocalDateKey = getLocalDateKey;\nthis.extendActiveSession = extendActiveSession;\nthis.setPaymentMode = setPaymentMode;\nthis.resetAll = resetAll;\nthis.triggerPrint = triggerPrint;\nthis.printWithCleanup = printWithCleanup;\nthis.setPrintLockUI = setPrintLockUI;\nthis.neutralizeFormulaText = neutralizeFormulaText;`,
     context
   );
 
@@ -464,6 +472,54 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
   assert.equal(agg.totalReceipts, 1);
   assert.equal(agg.totalAdmissions, 2);
   assert.equal(agg.netRevenue, 1000);
+
+  // F10/F11: Session extension records active paymentMode (UPI / QR or UPI / DESK) with optional UTR and returns the created record
+  const activeSess = context.liveSessions.find((s) => s.receiptNo === 'FZ-1002');
+  context.setPaymentMode('UPI / QR');
+  assert.equal(context.state.paymentMode, 'UPI / QR');
+  assert.equal(context.state.printQrOnReceipt, true, 'UPI / QR mode must enable Print QR on Receipt');
+  context.state.paymentReference = 'UTR999888';
+  const extRec = await context.extendActiveSession(activeSess.id, 15);
+  assert.equal(extRec.receiptNo, 'FZ-1002-EXT');
+  assert.equal(extRec.paymentMode, 'UPI / QR');
+  assert.equal(extRec.paymentReference, 'UTR999888');
+  assert.equal(context.state.paymentReference, '', 'UPI reference must clear after extension is logged');
+
+  // Three payment modes: UPI / DESK (counter scanner/speaker) turns off receipt QR and works without UTR
+  context.setPaymentMode('UPI / DESK');
+  assert.equal(context.state.paymentMode, 'UPI / DESK');
+  assert.equal(context.state.printQrOnReceipt, false, 'UPI / DESK mode must keep Print QR on Receipt OFF');
+  const extDesk = await context.extendActiveSession(activeSess.id, 30);
+  assert.equal(extDesk.receiptNo, 'FZ-1002-EXT-2');
+  assert.equal(extDesk.paymentMode, 'UPI / DESK');
+  assert.equal(extDesk.paymentReference, '');
+
+  // F8: resetAll resets paymentMode back to CASH and clears tendered cash / discount / printQrOnReceipt
+  context.state.paymentMode = 'UPI / QR';
+  context.state.printQrOnReceipt = true;
+  context.state.discountPercent = 20;
+  context.state.cashTendered = 500;
+  context.resetAll(false);
+  assert.equal(context.state.paymentMode, 'CASH');
+  assert.equal(context.state.printQrOnReceipt, false);
+  assert.equal(context.state.discountPercent, 0);
+  assert.equal(context.state.cashTendered, 0);
+
+  // R2: triggerPrint and printWithCleanup while printInProgress is true must abort without creating another record
+  const countBefore = context.memoryVault[dateKey].length;
+  context.state.quantities.trampoline = 1;
+  context.state.cashTendered = 500;
+  context.setPrintLockUI(true);
+  assert.equal(await context.printWithCleanup(() => {}), 'busy');
+  await context.triggerPrint(true);
+  assert.equal(context.memoryVault[dateKey].length, countBefore, 'locked print must not add duplicate sale');
+  context.setPrintLockUI(false);
+
+  // F14: Formula injection neutralization covers =, +, -, @, \t, \r, and leading spaces
+  for (const dangerous of ['=1+1', '+1+1', '-1+1', '@SUM(A1)', '\tcmd|calc', '\rcmd|calc', ' =1+1']) {
+    assert.ok(context.neutralizeFormulaText(dangerous).startsWith("'"), `must neutralize ${JSON.stringify(dangerous)}`);
+  }
+  assert.equal(context.neutralizeFormulaText('Normal Customer'), 'Normal Customer');
 });
 
 test('QR reference matrices (v1-v10 and 47/58/78/103-byte UPI) match and pass both jsQR and an independent strict ISO/IEC 18004 decoder (R3, F16, F17, R20)', () => {
@@ -634,13 +690,18 @@ test('A4 report scoped styles and Windows launcher parity (R4, R5, R8, R18)', ()
   assert.match(runtime, /Send A4 Report to the Windows default printer/);
   assert.match(html, /Driver Preferences/);
 
-  const batFile = fs.readFileSync(path.join(root, 'Start_FunZuno_POS.bat'), 'utf8').replace(/\r\n/g, '\n').trim();
+  const batRaw = fs.readFileSync(path.join(root, 'Start_FunZuno_POS.bat'), 'utf8');
+  assert.ok(batRaw.includes('\r\n') && !batRaw.replace(/\r\n/g, '').includes('\n'), 'Start_FunZuno_POS.bat must use CRLF line endings');
+  const batFile = batRaw.replace(/\r\n/g, '\n').trim();
   const fnMatch = runtime.match(/function downloadWindowsLauncher\(\)\s*\{\s*const lines = (\[[\s\S]*?\]);/);
   assert.ok(fnMatch, 'downloadWindowsLauncher lines array must be discoverable');
   const generatedLines = vm.runInNewContext(fnMatch[1]);
   assert.equal(generatedLines.join('\n').trim(), batFile, 'in-app launcher generator must match Start_FunZuno_POS.bat byte-for-byte');
   assert.match(batFile, /--disable-session-crashed-bubble/);
-  assert.match(batFile, /%APP_URL:#=%23%/);
+  assert.match(batFile, /setlocal EnableDelayedExpansion/);
+  assert.match(batFile, /!APP_URL:#=%%23!/);
+  assert.match(batFile, /!APP_URL: =%%20!/);
+  assert.match(batFile, /tasklist \/FI "IMAGENAME eq msedge\.exe"/);
 });
 
 test('Code 39 barcode, business-day cutoff, GST/tax breakdown, and standalone app hygiene (R12, R14, R16, R17, R19, R21)', async () => {
@@ -673,11 +734,23 @@ test('Code 39 barcode, business-day cutoff, GST/tax breakdown, and standalone ap
     context
   );
 
-  // R12: Decode Code 39 bars from generateBarcodeSVG('FZ-1001') and verify exact '*FZ-1001*' without year suffix
+  // R12: Decode Code 39 bars from generateBarcodeSVG('FZ-1001') using an independent ISO/IEC 16388 Code 39 reference table
   context.generateBarcodeSVG('FZ-1001');
   const rects = svgRects.map((r) => ({ x: Number(r.attrs.x), w: Number(r.attrs.width) }));
   assert.ok(rects.length > 0, 'Barcode must contain SVG rect bars');
-  const patternToChar = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(vm.runInContext('CODE39_PATTERNS', context)))).map(([ch, pat]) => [pat, ch]));
+  const INDEPENDENT_CODE39_SPEC = {
+    'nnnwwnwnn': '0', 'wnnwnnnnw': '1', 'nnwwnnnnw': '2', 'wnwwnnnnn': '3',
+    'nnnwwnnnw': '4', 'wnnwwnnnn': '5', 'nnwwwnnnn': '6', 'nnnwnnwnw': '7',
+    'wnnwnnwnn': '8', 'nnwwnnwnn': '9', 'wnnnnwnnw': 'A', 'nnwnnwnnw': 'B',
+    'wnwnnwnnn': 'C', 'nnnnwwnnw': 'D', 'wnnnwwnnn': 'E', 'nnwnwwnnn': 'F',
+    'nnnnnwwnw': 'G', 'wnnnnwwnn': 'H', 'nnwnnwwnn': 'I', 'nnnnwwwnn': 'J',
+    'wnnnnnnww': 'K', 'nnwnnnnww': 'L', 'wnwnnnnwn': 'M', 'nnnnwnnww': 'N',
+    'wnnnwnnwn': 'O', 'nnwnwnnwn': 'P', 'nnnnnnwww': 'Q', 'wnnnnnwwn': 'R',
+    'nnwnnnwwn': 'S', 'nnnnwnwwn': 'T', 'wwnnnnnnw': 'U', 'nwwnnnnnw': 'V',
+    'wwwnnnnnn': 'W', 'nwnnwnnnw': 'X', 'wwnnwnnnn': 'Y', 'nwwnwnnnn': 'Z',
+    'nwnnnnwnw': '-', 'wwnnnnwnn': '.', 'nwwnnnwnn': ' ', 'nwnwnwnnn': '$',
+    'nwnwnnnwn': '/', 'nwnnnwnwn': '+', 'nnnwnwnwn': '%', 'nwnnwnwnn': '*'
+  };
   // Reconstruct 9-element narrow/wide pattern per character (5 bars + 4 spaces)
   const elements = [];
   for (let i = 0; i < rects.length; i++) {
@@ -690,7 +763,7 @@ test('Code 39 barcode, business-day cutoff, GST/tax breakdown, and standalone ap
   const decodedChars = [];
   for (let i = 0; i + 9 <= elements.length; i += 10) {
     const pat = elements.slice(i, i + 9).join('');
-    decodedChars.push(patternToChar[pat] || '?');
+    decodedChars.push(INDEPENDENT_CODE39_SPEC[pat] || '?');
   }
   assert.equal(decodedChars.join(''), '*FZ-1001*', 'Code 39 barcode must decode to exact *FZ-1001*');
   assert.doesNotMatch(runtime, /receiptBarcodeText.*getFullYear/);

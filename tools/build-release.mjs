@@ -11,7 +11,8 @@ const sha256 = (content) => crypto.createHash('sha256').update(content, 'utf8').
 const version = read('VERSION.txt').trim();
 const pkg = JSON.parse(read('package.json'));
 const html = read('FunZuno_POS.html');
-const bat = read('Start_FunZuno_POS.bat');
+const bat = read('Start_FunZuno_POS.bat').replace(/\r?\n/g, '\r\n');
+fs.writeFileSync(path.join(root, 'Start_FunZuno_POS.bat'), bat, 'utf8');
 
 const htmlAppVersion = html.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]/)?.[1];
 assert.equal(version, `v${pkg.version}`, `VERSION.txt (${version}) must match package.json (v${pkg.version})`);

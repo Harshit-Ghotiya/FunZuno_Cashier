@@ -999,11 +999,11 @@
           <div id="commitStatus" class="commit-status hidden"></div>
         </div>
         <div class="actions">
-          <button type="button" class="btn btn-white btn-lg" data-action="print" data-reset="0" title="Print & log receipt (F9) — keeps the bill on screen for a reprint">
-            <svg class="ic" style="color:#059669"><use href="#i-printer"/></svg> Print Receipt
+          <button type="button" id="printReceiptBtn" class="btn btn-white btn-lg" data-action="print" data-reset="0" title="Print & log receipt (F9) — keeps the bill on screen for a reprint">
+            <svg class="ic" style="color:#059669"><use href="#i-printer"/></svg><span id="printReceiptBtnLabel">Print Receipt</span>
           </button>
-          <button type="button" class="btn btn-dark btn-lg" data-action="print" data-reset="1" title="Print, start the 62-min timer & reset for the next customer (F10 / Enter)">
-            <svg class="ic" style="color:#34d399"><use href="#i-play"/></svg> Print &amp; Start
+          <button type="button" id="printStartBtn" class="btn btn-dark btn-lg" data-action="print" data-reset="1" title="Print, start the 62-min timer & reset for the next customer (F10 / Enter)">
+            <svg class="ic" style="color:#34d399"><use href="#i-play"/></svg><span id="printStartBtnLabel">Print &amp; Start</span>
           </button>
         </div>
       </div>
@@ -2868,9 +2868,18 @@
     // ---------------------------------------------------------------------
     // Print lifecycle and bill reset
     // ---------------------------------------------------------------------
+    function setPrintLockUI(locked) {
+      printInProgress = Boolean(locked);
+      document.querySelectorAll('[data-action="print"], [data-action="export-pdf"], [data-action="exit-export"]').forEach((button) => {
+        button.disabled = printInProgress;
+      });
+      text('printReceiptBtnLabel', printInProgress ? 'Printing...' : 'Print Receipt');
+      text('printStartBtnLabel', printInProgress ? 'Printing...' : 'Print & Start');
+    }
+
     function printWithCleanup(cleanup, fallbackMs = 30000) {
       if (printInProgress) return Promise.resolve('busy');
-      printInProgress = true;
+      setPrintLockUI(true);
       return new Promise((resolve) => {
         let finished = false;
         let timer = null;
@@ -2879,7 +2888,7 @@
           finished = true;
           if (timer) clearTimeout(timer);
           window.removeEventListener('afterprint', onAfterPrint);
-          printInProgress = false;
+          setPrintLockUI(false);
           try { cleanup(reason); } catch (error) { console.error('Print cleanup error:', error); }
           resolve(reason);
         };
@@ -2902,6 +2911,7 @@
       if (state.paymentMode === 'UPI / QR' && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first.', 'warning');
       const fingerprint = billFingerprint();
       if (state.committedReceiptNo && state.committedBillFingerprint !== fingerprint) return showToast('This bill was already logged. Reset it before making a new sale.', 'warning');
+      setPrintLockUI(true);
       refreshTimestamp();
       text('commitStatus', 'Saving encrypted receipt…'); $('commitStatus')?.classList.remove('hidden');
       if (!state.committedReceiptNo) {
@@ -2918,6 +2928,7 @@
           state.committedBillFingerprint = fingerprint;
           state.receiptOverride = receiptNo;
         } catch (error) {
+          setPrintLockUI(false);
           memoryVault = previousVault; liveSessions = previousSessions; state.receiptSequence = previousSequence; renderLiveSessions();
           text('commitStatus', ''); $('commitStatus')?.classList.add('hidden');
           return showToast(error.message || 'Receipt was not saved; nothing was printed.', 'warning');
@@ -2925,6 +2936,7 @@
       }
       refreshTimestamp();
       text('commitStatus', 'Receipt safely logged offline');
+      setPrintLockUI(false);
       const result = await printWithCleanup((reason) => {
         text('commitStatus', ''); $('commitStatus')?.classList.add('hidden');
         if (andReset && reason === 'afterprint') { resetAll(false); showToast('Timer started (62m) & ready for next customer!'); }
@@ -3435,15 +3447,16 @@
     });
 
     document.addEventListener('keydown', (event) => {
-      const dialogOpen = isAnyDialogOpen(); const tag = document.activeElement?.tagName || '';
-      const inputFocused = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+      if (event.repeat) return;
+      const dialogOpen = isAnyDialogOpen(); const active = document.activeElement; const tag = active?.tagName || '';
+      const interactiveFocused = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A', 'DIALOG'].includes(tag) || Boolean(active?.closest?.('button, a, dialog'));
       if (event.key === 'Escape' && !dialogOpen) { event.preventDefault(); resetAll(true); return; }
       if (dialogOpen) return;
       const fastActions = { F1: ['trampoline', 1], F2: ['softplay', 1], F3: ['ext15', 1], F4: ['ext30', 1] };
       if (fastActions[event.key]) { event.preventDefault(); updateQty(...fastActions[event.key]); return; }
       if (event.key === 'F9') { event.preventDefault(); triggerPrint(false); return; }
       if (event.key === 'F10') { event.preventDefault(); triggerPrint(true); return; }
-      if (event.key === 'Enter' && !inputFocused && computeTotals().grandTotal > 0) { event.preventDefault(); triggerPrint(true); }
+      if (event.key === 'Enter' && !interactiveFocused && computeTotals().grandTotal > 0) { event.preventDefault(); triggerPrint(true); }
     });
 
     window.addEventListener('storage', (event) => {

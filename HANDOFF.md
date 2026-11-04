@@ -2,6 +2,19 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.2 — Synchronous duplicate print lock and key-repeat guard (R2, F12) — 2026-11-04
+
+### Changed files and functions
+
+- Added `setPrintLockUI(locked)` in `FunZuno_POS.html` and locked `printInProgress = true` synchronously at the start of `triggerPrint` before `await persistStateBundle()`, updating `#printReceiptBtnLabel` and `#printStartBtnLabel` to `"Printing..."` and disabling print buttons while active.
+- Ignored `event.repeat` in the `keydown` listener and prevented `Enter` from triggering print when a `BUTTON`, `A`, or `DIALOG` element has focus.
+- Added regression test coverage in `tests/pos-static.test.mjs`.
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.1 — Restore preview, merge/replace choice, and lint rules (R1, F6, F7) — 2026-11-04
 
 ### Changed files and functions

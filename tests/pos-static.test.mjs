@@ -126,6 +126,14 @@ test('business guardrails cover printing, recovery, payment audit, and restore w
   assert.match(runtime, /applyConfirmedRestore/);
 });
 
+test('duplicate print lock prevents rapid F10 keydown and key-repeat duplicate sales', async () => {
+  assert.match(runtime, /if \(event\.repeat\) return;/);
+  assert.match(runtime, /setPrintLockUI\(true\)/);
+  assert.match(runtime, /printReceiptBtnLabel/);
+  assert.match(runtime, /printStartBtnLabel/);
+  assert.match(runtime, /const interactiveFocused = \['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A', 'DIALOG'\]\.includes\(tag\)/);
+});
+
 test('restore merge and replace semantics preserve records, detect collisions, and advance sequence', () => {
   const start = runtime.indexOf('function escapeHtml');
   const end = runtime.indexOf('function restoreVaultJson');

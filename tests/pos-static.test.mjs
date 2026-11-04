@@ -191,3 +191,149 @@ test('restore merge and replace semantics preserve records, detect collisions, a
   assert.equal(merged.merged['2026-11-04'].length, 3);
   assert.equal(merged.merged['2026-11-04'].find((r) => r.receiptNo === 'FZ-1001').customerName, 'Newer Sale');
 });
+
+test('accounting correctness: manual timer isolation (R6), append-only void/reissue & reprint (R7), complimentary 100% discount (R15), and dynamic receipt title (R13)', async () => {
+  assert.match(html, /id=["']complimentaryReasonInput["']/);
+  assert.match(html, /id=["']lastReceiptBar["']/);
+  assert.match(html, /data-action=["']reprint-last["']/);
+  assert.match(html, /data-action=["']void-reissue["']/);
+  assert.match(runtime, /Enter a complimentary reason \/ note for a 100% discount bill before printing/);
+  assert.match(runtime, /DUPLICATE COPY/);
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function openTrackerAuth');
+  const aggStart = runtime.indexOf('function computeReportAggregates');
+  const aggEnd = runtime.indexOf('function renderTrackerDashboard');
+  assert.ok(start >= 0 && end > start && aggStart >= 0 && aggEnd > aggStart);
+
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id,
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        disabled: false,
+        dataset: {},
+        classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+        setAttribute: () => {},
+        removeAttribute: () => {},
+        replaceChildren: () => {},
+        appendChild: () => {},
+        append: () => {},
+        focus: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+
+  const context = {
+    STORAGE_SCHEMA_VERSION: 2,
+    APP_VERSION: 'v0.2.0',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    startupComplete: true,
+    storageReady: true,
+    vaultReady: true,
+    vaultReadOnly: false,
+    printInProgress: false,
+    state: {
+      quantities: { trampoline: 1, softplay: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 500, softplay: 400, ext15: 100, ext30: 200 },
+      names: { trampoline: 'Trampoline Park (1 Hr)', softplay: 'Soft Play (1 Hr)', ext15: 'Extra Time (+15 Mins)', ext30: 'Extra Time (+30 Mins)' },
+      customItems: [],
+      discountPercent: 0,
+      complimentaryReason: '',
+      paymentMode: 'CASH',
+      printQrOnReceipt: false,
+      cashTendered: 500,
+      paymentReference: '',
+      receiptSequence: 1001,
+      receiptOverride: '',
+      currentBillId: '',
+      committedReceiptNo: '',
+      committedBillFingerprint: '',
+      committedRevision: 1,
+      replacesReceiptNo: '',
+      voidReason: '',
+      isDuplicateReprint: false,
+      lastPrintedBill: null,
+      qrConfig: { sourceType: 'upi', upiId: 'funzuno@ybl', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: {},
+      expiredAlertDismissed: false
+    },
+    $: (id) => getEl(id),
+    text: (id, val) => { getEl(id).textContent = String(val ?? ''); },
+    showToast: () => {},
+    persistStateBundle: async () => true,
+    window: { crypto: globalThis.crypto, print: () => {}, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: () => 1 },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, length: 0, key: () => null },
+    document: {
+      getElementById: (id) => getEl(id),
+      createElement: () => getEl('tmp'),
+      createElementNS: () => getEl('svg'),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }
+    }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\npersistStateBundle = async () => true;\nthis.startManualSession = startManualSession;\nthis.recordCurrentBillToVaultAndTimer = recordCurrentBillToVaultAndTimer;\nthis.appendVoidRecordForCommittedBill = appendVoidRecordForCommittedBill;\nthis.computeReportAggregates = computeReportAggregates;\nthis.getLocalDateKey = getLocalDateKey;`,
+    context
+  );
+
+  // R6: Manual session then a paid sale produces 2 distinct sessions
+  getEl('customerNameInput').value = 'Walk-in Kid';
+  await context.startManualSession();
+  assert.equal(context.liveSessions.length, 1);
+  assert.match(context.liveSessions[0].receiptNo, /^MANUAL-/);
+
+  getEl('customerNameInput').value = 'Family of 1';
+  const rec1 = context.recordCurrentBillToVaultAndTimer('FZ-1001');
+  assert.equal(context.liveSessions.length, 2, 'sale session must not merge into manual timer');
+  assert.equal(rec1.receiptNo, 'FZ-1001');
+  assert.equal(rec1.eventType, 'SALE');
+
+  // R7: Editing a printed bill creates a VOID record plus a new SALE record (append-only, no overwrite)
+  const dateKey = context.getLocalDateKey();
+  context.state.committedReceiptNo = 'FZ-1001';
+  const voidRec = context.appendVoidRecordForCommittedBill('Added 1 more jumper');
+  assert.equal(voidRec.eventType, 'VOID');
+  assert.equal(voidRec.voidsReceiptNo, 'FZ-1001');
+  assert.equal(voidRec.grandTotal, -500);
+
+  context.state.quantities.trampoline = 2;
+  context.state.cashTendered = 1000;
+  const rec2 = context.recordCurrentBillToVaultAndTimer('FZ-1002');
+  assert.equal(rec2.replacesReceiptNo, 'FZ-1001');
+  assert.equal(rec2.revision, 2);
+  assert.equal(context.memoryVault[dateKey].length, 3, 'ledger must keep FZ-1001, FZ-1001-VOID, and FZ-1002');
+  assert.equal(context.liveSessions.length, 2, 'reissued bill updates its own session by billId');
+
+  // R7: Reprint record does not alter revenue or admission totals
+  context.memoryVault[dateKey].push({
+    receiptNo: 'FZ-1002-COPY-1',
+    dateKey,
+    eventType: 'REPRINT',
+    reprintOf: 'FZ-1002',
+    grandTotal: 0,
+    grandTotalPaise: 0
+  });
+  const agg = context.computeReportAggregates(context.memoryVault[dateKey]);
+  assert.equal(agg.totalReceipts, 1);
+  assert.equal(agg.totalAdmissions, 2);
+  assert.equal(agg.netRevenue, 1000);
+});

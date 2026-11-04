@@ -940,6 +940,10 @@
             <label for="customDiscountInput" class="sr-only">Custom discount percent</label>
             <input type="number" id="customDiscountInput" class="input" min="0" max="100" step="any" inputmode="decimal" placeholder="Custom %">
           </div>
+          <div id="complimentaryReasonWrap" class="hidden" style="margin-top:.55rem">
+            <label for="complimentaryReasonInput" class="field-label muted" style="font-size:11px;font-weight:600">Complimentary / 100% Discount Reason (required)</label>
+            <input type="text" id="complimentaryReasonInput" class="input" maxlength="60" autocomplete="off" placeholder="Enter reason (e.g. Owner guest, Birthday comp)">
+          </div>
         </div>
 
         <div class="divider-top stack-sm">
@@ -1007,6 +1011,22 @@
           </button>
         </div>
       </div>
+
+      <!-- Persistent Last Receipt & Audit Bar -->
+      <div id="lastReceiptBar" class="card subtle row-between wrap" style="padding:.65rem .85rem">
+        <div class="fs-xs">
+          <span class="fw-800 t-emerald">Last Receipt:</span>
+          <span id="lastReceiptSummary" class="mono muted">No receipt printed in this session yet</span>
+        </div>
+        <div class="row" style="gap:.45rem">
+          <button type="button" id="reprintLastBtn" class="btn btn-subtle btn-sm" data-action="reprint-last" disabled title="Reprint the last receipt marked DUPLICATE COPY">
+            <svg class="ic"><use href="#i-printer"/></svg> Reprint Last (Duplicate)
+          </button>
+          <button type="button" id="voidReissueBtn" class="btn btn-soft-rose btn-sm" data-action="void-reissue" disabled title="Void the committed receipt with a reason and issue a new receipt">
+            Void &amp; Reissue
+          </button>
+        </div>
+      </div>
     </section>
 
     <!-- COLUMN 2: 80mm receipt -->
@@ -1047,6 +1067,7 @@
             <div class="rc-line rc-grand rc-strong"><span>Total Payment:</span><span id="receiptTotalAmount">₹0.00</span></div>
             <div class="rc-line"><span>Payment Mode:</span><span id="receiptPaymentMode">CASH</span></div>
             <div class="rc-line hidden" id="receiptReferenceRow"><span>UPI Reference:</span><span id="receiptPaymentReference">--</span></div>
+            <div class="rc-line hidden" id="receiptCompReasonRow"><span>Complimentary Note:</span><span id="receiptCompReason">--</span></div>
             <div class="rc-line hidden" id="receiptTenderedRow"><span>Cash Received:</span><span id="receiptCashTendered">₹0.00</span></div>
             <div class="rc-line hidden" id="receiptChangeRow"><span>Change Returned:</span><span id="receiptChangeDue">₹0.00</span></div>
           </div>
@@ -1481,14 +1502,21 @@
       },
       customItems: [],
       discountPercent: 0,
+      complimentaryReason: '',
       paymentMode: 'CASH',
       printQrOnReceipt: false,
       cashTendered: 0,
       paymentReference: '',
       receiptSequence: 1001,
       receiptOverride: '',
+      currentBillId: '',
       committedReceiptNo: '',
       committedBillFingerprint: '',
+      committedRevision: 1,
+      replacesReceiptNo: '',
+      voidReason: '',
+      isDuplicateReprint: false,
+      lastPrintedBill: null,
       qrConfig: { ...DEFAULT_CONFIG.qrConfig },
       park: { ...DEFAULT_CONFIG },
       reportFilter: { mode: 'today' },
@@ -2478,6 +2506,7 @@
       document.querySelectorAll('[data-action="discount"]').forEach((button) => {
         button.setAttribute('aria-pressed', String(Number(button.dataset.value) === state.discountPercent));
       });
+      $('complimentaryReasonWrap')?.classList.toggle('hidden', state.discountPercent < 100);
     }
 
     function computeTotals() {
@@ -2637,6 +2666,13 @@
       }
 
       const totals = computeTotals();
+      const compReason = String(state.complimentaryReason || $('complimentaryReasonInput')?.value || '').trim();
+      const titleText = state.isDuplicateReprint
+        ? 'DUPLICATE COPY'
+        : (state.discountPercent === 100 && totals.subtotalPaise > 0)
+          ? 'COMPLIMENTARY RECEIPT'
+          : (state.paymentMode === 'UPI / QR' ? 'UPI RECEIPT' : 'CASH RECEIPT');
+      text('rcTitle', titleText);
       $('receiptSubtotalRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
       $('receiptDiscountRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
       $('discountSavedBadge')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
@@ -2647,9 +2683,11 @@
       text('receiptTotalAmount', formatMoney(totals.grandTotalPaise, true));
       text('grandTotalBanner', formatMoney(totals.grandTotalPaise, true));
       text('summaryBillAmount', formatMoney(totals.grandTotalPaise, true));
-      text('receiptPaymentMode', state.paymentMode);
+      text('receiptPaymentMode', state.discountPercent === 100 && totals.subtotalPaise > 0 ? 'COMPLIMENTARY' : state.paymentMode);
       $('receiptReferenceRow')?.classList.toggle('hidden', state.paymentMode !== 'UPI / QR' || !state.paymentReference);
       text('receiptPaymentReference', state.paymentReference || '--');
+      $('receiptCompReasonRow')?.classList.toggle('hidden', !(state.discountPercent === 100 && compReason));
+      text('receiptCompReason', compReason || '--');
 
       const qrSection = $('receiptQrSection');
       if (state.printQrOnReceipt) {
@@ -2757,6 +2795,7 @@
         quantities: state.quantities,
         customItems: state.customItems,
         discountPercent: state.discountPercent,
+        complimentaryReason: String(state.complimentaryReason || $('complimentaryReasonInput')?.value || '').trim(),
         paymentMode: state.paymentMode,
         cashTenderedPaise: toPaise(state.cashTendered),
         paymentReference: String(state.paymentReference || '').trim(),
@@ -2769,18 +2808,26 @@
       const dateKey = getLocalDateKey(now);
       const customer = currentCustomer();
       const totals = computeTotals();
+      if (!state.currentBillId) state.currentBillId = `bill_${now.getTime()}_${Math.random().toString(36).slice(2, 8)}`;
+      const billId = state.currentBillId;
       const sequenceText = String(receiptNo).match(/FZ-(\d+)/)?.[1] || String(state.receiptSequence);
       const name = customer.name || `Guest #${sequenceText}`;
       const quantities = { ...state.quantities };
       const customTotal = state.customItems.reduce((sum, item) => sum + (Number(item.qty) || 0) * fromPaise(item.pricePaise ?? toPaise(item.price)), 0);
+      const compReason = String(state.complimentaryReason || $('complimentaryReasonInput')?.value || '').trim();
       const summary = [];
       if (quantities.trampoline) summary.push(`Trampoline x${quantities.trampoline}`);
       if (quantities.softplay) summary.push(`Soft Play x${quantities.softplay}`);
       if (quantities.ext15) summary.push(`+15m x${quantities.ext15}`);
       if (quantities.ext30) summary.push(`+30m x${quantities.ext30}`);
       state.customItems.forEach((item) => summary.push(`${item.name} (${formatMoney(item.pricePaise ?? toPaise(item.price), true)})`));
+      if (state.discountPercent === 100 && compReason) summary.push(`Comp: ${compReason}`);
       const record = {
-        receiptNo, dateKey,
+        receiptNo, dateKey, billId,
+        eventType: 'SALE',
+        revision: Number(state.committedRevision) || 1,
+        replacesReceiptNo: state.replacesReceiptNo || '',
+        complimentaryReason: state.discountPercent === 100 ? compReason : '',
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
         timestamp: now.getTime(), customerName: name, customerPhone: customer.phone,
         trampolineQty: quantities.trampoline, trampolineRev: quantities.trampoline * state.prices.trampoline,
@@ -2789,9 +2836,10 @@
         extrasRev: quantities.ext15 * state.prices.ext15 + quantities.ext30 * state.prices.ext30 + customTotal,
         itemsSummary: summary.join(', '), subtotal: totals.subtotal, discountPercent: state.discountPercent,
         discountAmount: totals.discountAmount, grandTotal: totals.grandTotal, grandTotalPaise: totals.grandTotalPaise,
-        paymentMode: state.paymentMode, cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : 0,
+        paymentMode: state.discountPercent === 100 && totals.grandTotalPaise === 0 ? 'COMPLIMENTARY' : state.paymentMode,
+        cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : 0,
         changePaise: state.paymentMode === 'CASH' ? Math.max(0, toPaise(state.cashTendered) - totals.grandTotalPaise) : 0,
-        paymentReference: state.paymentMode === 'UPI / QR' ? String(state.paymentReference || '').trim() : '',
+        paymentReference: state.paymentMode === 'UPI / QR' ? String(state.paymentReference || '').trim() : (state.discountPercent === 100 ? compReason : ''),
         recordId: `${dateKey}:${receiptNo}:${now.getTime()}`
       };
       if (!Array.isArray(memoryVault[dateKey])) memoryVault[dateKey] = [];
@@ -2802,17 +2850,18 @@
       const totalJumpers = quantities.trampoline + quantities.softplay;
       const totalMinutes = totalJumpers > 0 ? 62 + quantities.ext15 * 15 + quantities.ext30 * 30 : 0;
       if (totalMinutes > 0) {
-        const existing = liveSessions.find((session) => session.receiptNo === receiptNo && session.dateKey === dateKey && session.status === 'active');
+        const existing = liveSessions.find((session) => session.billId && session.billId === billId && session.dateKey === dateKey && session.status === 'active');
         if (existing) {
+          existing.receiptNo = receiptNo;
           existing.customerName = name; existing.customerPhone = customer.phone;
           existing.summaryText = summary.join(' • '); existing.jumpersCount = Math.max(1, totalJumpers);
-          existing.durationMins = Math.max(existing.durationMins || 62, totalMinutes);
-          existing.endTime = Math.max(existing.endTime, existing.startTime + totalMinutes * 60000);
+          existing.durationMins = totalMinutes;
+          existing.endTime = existing.startTime + totalMinutes * 60000;
         } else {
           const startTime = now.getTime();
           liveSessions.unshift({
             id: `sess_${startTime}_${Math.random().toString(36).slice(2, 8)}`,
-            receiptNo, dateKey, customerName: name, customerPhone: customer.phone,
+            billId, receiptNo, dateKey, customerName: name, customerPhone: customer.phone,
             summaryText: summary.join(' • '), jumpersCount: Math.max(1, totalJumpers),
             startTime, endTime: startTime + totalMinutes * 60000, durationMins: totalMinutes,
             status: 'active', alerted: false
@@ -2832,6 +2881,7 @@
       const previous = liveSessions.map((session) => ({ ...session }));
       liveSessions.unshift({
         id: `sess_${now}_${Math.random().toString(36).slice(2, 8)}`,
+        billId: `manual_${now}`,
         receiptNo: `MANUAL-${now}`, dateKey: getLocalDateKey(),
         customerName: name, customerPhone: customer.phone, summaryText: 'Manual 62m Session', jumpersCount: 1,
         startTime: now, endTime: now + 62 * 60000, durationMins: 62, status: 'active', alerted: false
@@ -2869,6 +2919,7 @@
       const now = new Date();
       memoryVault[dateKey].push({
         receiptNo: extensionNo, dateKey,
+        eventType: 'SALE', revision: 1,
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
         timestamp: now.getTime(), customerName: session.customerName, customerPhone: session.customerPhone || '',
         trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0,
@@ -2887,22 +2938,31 @@
     function snapshotBillState() {
       return {
         quantities: { ...state.quantities }, customItems: state.customItems.map((item) => ({ ...item })),
-        discountPercent: state.discountPercent, paymentMode: state.paymentMode, printQrOnReceipt: state.printQrOnReceipt,
+        discountPercent: state.discountPercent, complimentaryReason: state.complimentaryReason,
+        paymentMode: state.paymentMode, printQrOnReceipt: state.printQrOnReceipt,
         cashTendered: state.cashTendered, paymentReference: state.paymentReference, receiptOverride: state.receiptOverride,
+        currentBillId: state.currentBillId, committedReceiptNo: state.committedReceiptNo, committedBillFingerprint: state.committedBillFingerprint,
+        committedRevision: state.committedRevision, replacesReceiptNo: state.replacesReceiptNo, isDuplicateReprint: state.isDuplicateReprint,
         name: $('customerNameInput')?.value || '', phone: $('customerPhoneInput')?.value || '',
-        cash: $('cashTenderedInput')?.value || '', paymentRef: $('paymentReferenceInput')?.value || '', customName: $('customItemName')?.value || '', customPrice: $('customItemPrice')?.value || '', discount: $('customDiscountInput')?.value || ''
+        cash: $('cashTenderedInput')?.value || '', paymentRef: $('paymentReferenceInput')?.value || '',
+        compReason: $('complimentaryReasonInput')?.value || '',
+        customName: $('customItemName')?.value || '', customPrice: $('customItemPrice')?.value || '', discount: $('customDiscountInput')?.value || ''
       };
     }
 
     function restoreBillState(snapshot) {
       Object.assign(state.quantities, snapshot.quantities);
       state.customItems = snapshot.customItems;
-      state.discountPercent = snapshot.discountPercent; state.paymentMode = snapshot.paymentMode;
+      state.discountPercent = snapshot.discountPercent; state.complimentaryReason = snapshot.complimentaryReason || '';
+      state.paymentMode = snapshot.paymentMode;
       state.printQrOnReceipt = snapshot.printQrOnReceipt; state.cashTendered = snapshot.cashTendered; state.paymentReference = snapshot.paymentReference || ''; state.receiptOverride = snapshot.receiptOverride;
+      state.currentBillId = snapshot.currentBillId || ''; state.committedReceiptNo = snapshot.committedReceiptNo || ''; state.committedBillFingerprint = snapshot.committedBillFingerprint || '';
+      state.committedRevision = snapshot.committedRevision || 1; state.replacesReceiptNo = snapshot.replacesReceiptNo || ''; state.isDuplicateReprint = Boolean(snapshot.isDuplicateReprint);
       if ($('customerNameInput')) $('customerNameInput').value = snapshot.name;
       if ($('customerPhoneInput')) $('customerPhoneInput').value = snapshot.phone;
       if ($('cashTenderedInput')) $('cashTenderedInput').value = snapshot.cash;
       if ($('paymentReferenceInput')) $('paymentReferenceInput').value = snapshot.paymentRef || '';
+      if ($('complimentaryReasonInput')) $('complimentaryReasonInput').value = snapshot.compReason || '';
       if ($('customItemName')) $('customItemName').value = snapshot.customName;
       if ($('customItemPrice')) $('customItemPrice').value = snapshot.customPrice;
       if ($('customDiscountInput')) $('customDiscountInput').value = snapshot.discount;
@@ -2991,7 +3051,7 @@
           <div class="row-between"><div class="grow"><div class="sess-name truncate">${escapeHtml(session.customerName)}</div><div class="sess-meta truncate">#${escapeHtml(session.receiptNo)} • ${escapeHtml(session.summaryText || '')}</div>${session.customerPhone ? `<div class="sess-meta mono">${escapeHtml(session.customerPhone)}</div>` : ''}</div>
             <div class="text-right"><span class="${timeClass}">${expired ? 'TIME UP ' : ''}${formatRemainingMs(remaining)}</span><span class="sess-range">${escapeHtml(startText)} → ${escapeHtml(endText)}</span></div></div>
           <div class="progress"><i style="width:${expired ? 100 : percent}%"></i></div>
-          <div class="sess-actions"><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="15" data-price="100">+15m (₹100)</button><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="30" data-price="200">+30m (₹200)</button><button type="button" class="btn btn-rose" data-action="session-exit" data-session-id="${escapeHtml(session.id)}">Exited</button></div>
+          <div class="sess-actions"><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="15" data-price="${escapeHtml(state.prices.ext15)}">+15m (₹${escapeHtml(state.prices.ext15)})</button><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="30" data-price="${escapeHtml(state.prices.ext30)}">+30m (₹${escapeHtml(state.prices.ext30)})</button><button type="button" class="btn btn-rose" data-action="session-exit" data-session-id="${escapeHtml(session.id)}">Exited</button></div>
         </article>`;
       }).join('');
       const banner = $('expiredAlertBanner');
@@ -3002,8 +3062,22 @@
     }
 
     // ---------------------------------------------------------------------
-    // Print lifecycle and bill reset
+    // Print lifecycle, audit trail (SALE/REPRINT/VOID), and bill reset
     // ---------------------------------------------------------------------
+    function updateLastReceiptUI() {
+      const last = state.lastPrintedBill;
+      const summary = $('lastReceiptSummary');
+      const reprintBtn = $('reprintLastBtn');
+      const voidBtn = $('voidReissueBtn');
+      if (summary) {
+        summary.textContent = last
+          ? `#${last.receiptNo} • ${last.customerName || 'Guest'} • ${formatMoney(last.grandTotalPaise, true)} (${last.paymentMode})`
+          : 'No receipt printed in this session yet';
+      }
+      if (reprintBtn) reprintBtn.disabled = !last || printInProgress;
+      if (voidBtn) voidBtn.disabled = !state.committedReceiptNo || printInProgress;
+    }
+
     function setPrintLockUI(locked) {
       printInProgress = Boolean(locked);
       document.querySelectorAll('[data-action="print"], [data-action="export-pdf"], [data-action="exit-export"]').forEach((button) => {
@@ -3011,6 +3085,7 @@
       });
       text('printReceiptBtnLabel', printInProgress ? 'Printing...' : 'Print Receipt');
       text('printStartBtnLabel', printInProgress ? 'Printing...' : 'Print & Start');
+      updateLastReceiptUI();
     }
 
     function printWithCleanup(cleanup, fallbackMs = 30000) {
@@ -3035,34 +3110,169 @@
       });
     }
 
+    function appendVoidRecordForCommittedBill(reason) {
+      const oldReceiptNo = state.committedReceiptNo;
+      if (!oldReceiptNo) return null;
+      const dateKey = getLocalDateKey();
+      if (!Array.isArray(memoryVault[dateKey])) memoryVault[dateKey] = [];
+      const original = memoryVault[dateKey].find((item) => item.receiptNo === oldReceiptNo && item.eventType !== 'VOID' && item.eventType !== 'REPRINT');
+      if (!original) return null;
+      const now = new Date();
+      let voidReceiptNo = `${oldReceiptNo}-VOID`;
+      let suffix = 2;
+      while (memoryVault[dateKey].some((item) => item.receiptNo === voidReceiptNo)) voidReceiptNo = `${oldReceiptNo}-VOID-${suffix++}`;
+      const nextRevision = (Number(original.revision) || 1) + 1;
+      const voidRecord = {
+        receiptNo: voidReceiptNo,
+        dateKey,
+        billId: original.billId || state.currentBillId || '',
+        eventType: 'VOID',
+        voidsReceiptNo: oldReceiptNo,
+        voidReason: reason,
+        revision: nextRevision,
+        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        timestamp: now.getTime(),
+        customerName: original.customerName,
+        customerPhone: original.customerPhone || '',
+        trampolineQty: -(Number(original.trampolineQty) || 0),
+        trampolineRev: -(Number(original.trampolineRev) || 0),
+        softplayQty: -(Number(original.softplayQty) || 0),
+        softplayRev: -(Number(original.softplayRev) || 0),
+        ext15Qty: -(Number(original.ext15Qty) || 0),
+        ext30Qty: -(Number(original.ext30Qty) || 0),
+        extrasRev: -(Number(original.extrasRev) || 0),
+        itemsSummary: `VOID #${oldReceiptNo} (${reason})`,
+        subtotal: -(Number(original.subtotal) || 0),
+        discountPercent: Number(original.discountPercent) || 0,
+        discountAmount: -(Number(original.discountAmount) || 0),
+        grandTotal: -(Number(original.grandTotal) || 0),
+        grandTotalPaise: -(Number(original.grandTotalPaise) || 0),
+        paymentMode: original.paymentMode || 'CASH',
+        cashTenderedPaise: 0,
+        changePaise: 0,
+        paymentReference: `VOID:${oldReceiptNo}:${reason}`,
+        recordId: `${dateKey}:${voidReceiptNo}:${now.getTime()}`
+      };
+      memoryVault[dateKey].push(voidRecord);
+      state.replacesReceiptNo = oldReceiptNo;
+      state.committedRevision = nextRevision;
+      state.committedReceiptNo = '';
+      state.committedBillFingerprint = '';
+      state.receiptOverride = '';
+      return voidRecord;
+    }
+
+    async function voidAndReissueCommittedBill() {
+      if (!state.committedReceiptNo) return showToast('No committed receipt is currently locked on screen.', 'warning');
+      const reason = String(state.voidReason || '').trim() || (typeof window.prompt === 'function' ? String(window.prompt(`Enter reason to VOID #${state.committedReceiptNo} and reissue a new receipt:`, 'Cashier edit / correction') || '').trim() : '');
+      if (!reason) return showToast('Void & reissue requires a reason.', 'warning');
+      state.voidReason = reason;
+      await triggerPrint(false);
+    }
+
+    async function reprintLastReceipt() {
+      if (!startupComplete || !storageReady) return showToast('Secure storage is not ready.', 'warning');
+      if (printInProgress) return showToast('A print operation is already in progress.', 'warning');
+      const last = state.lastPrintedBill;
+      if (!last) return showToast('No receipt has been printed in this session yet.', 'warning');
+      const dateKey = getLocalDateKey();
+      if (!Array.isArray(memoryVault[dateKey])) memoryVault[dateKey] = [];
+      let copyNo = `${last.receiptNo}-COPY-1`;
+      let suffix = 2;
+      while (memoryVault[dateKey].some((item) => item.receiptNo === copyNo)) copyNo = `${last.receiptNo}-COPY-${suffix++}`;
+      const now = new Date();
+      memoryVault[dateKey].push({
+        receiptNo: copyNo,
+        dateKey,
+        billId: last.billId || '',
+        eventType: 'REPRINT',
+        reprintOf: last.receiptNo,
+        revision: Number(last.revision) || 1,
+        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        timestamp: now.getTime(),
+        customerName: last.customerName || 'Guest',
+        customerPhone: last.customerPhone || '',
+        trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0, ext15Qty: 0, ext30Qty: 0, extrasRev: 0,
+        itemsSummary: `DUPLICATE COPY of #${last.receiptNo}`,
+        subtotal: 0, discountPercent: 0, discountAmount: 0, grandTotal: 0, grandTotalPaise: 0,
+        paymentMode: last.paymentMode || 'CASH', cashTenderedPaise: 0, changePaise: 0, paymentReference: `REPRINT:${last.receiptNo}`,
+        recordId: `${dateKey}:${copyNo}:${now.getTime()}`
+      });
+      await persistStateBundle();
+      const snapshot = snapshotBillState();
+      restoreBillState(last.billSnapshot);
+      state.isDuplicateReprint = true;
+      state.receiptOverride = last.receiptNo;
+      renderReceipt();
+      refreshTimestamp();
+      await printWithCleanup(() => {
+        state.isDuplicateReprint = false;
+        restoreBillState(snapshot);
+      });
+      showToast(`Reprinted #${last.receiptNo} (marked DUPLICATE COPY)`);
+    }
+
     async function triggerPrint(andReset) {
       if (!startupComplete || !storageReady) return showToast('Secure storage is not ready. Receipt printing is blocked.', 'warning');
       if (printInProgress) return showToast('A print operation is already in progress.', 'warning');
       const totals = computeTotals();
       const hasItems = Object.values(state.quantities).some((quantity) => quantity > 0) || state.customItems.length > 0;
-      if (!hasItems || totals.grandTotal <= 0) return showToast('Please add at least 1 ticket or item to print receipt!', 'warning');
+      if (!hasItems) return showToast('Please add at least 1 ticket or item to print receipt!', 'warning');
+      const compReason = String(state.complimentaryReason || $('complimentaryReasonInput')?.value || '').trim();
+      state.complimentaryReason = compReason;
+      if (totals.grandTotal <= 0) {
+        if (state.discountPercent === 100 && totals.subtotalPaise > 0) {
+          if (!compReason) {
+            $('complimentaryReasonInput')?.focus();
+            return showToast('Enter a complimentary reason / note for a 100% discount bill before printing.', 'warning');
+          }
+        } else {
+          return showToast('Bill total is ₹0.00. Add priced items or enter a complimentary reason for 100% discount.', 'warning');
+        }
+      }
       if (!validateCustomerPhone()) return;
       if (state.paymentMode === 'CASH' && toPaise(state.cashTendered) < totals.grandTotalPaise) return showToast(`Cash received must be at least ${formatMoney(totals.grandTotalPaise, true)} before printing.`, 'warning');
-      if (state.paymentMode === 'UPI / QR' && !String(state.paymentReference || '').trim()) return showToast('Enter the confirmed UPI reference / UTR before printing.', 'warning');
-      if (state.paymentMode === 'UPI / QR' && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first.', 'warning');
+      if (totals.grandTotalPaise > 0) {
+        if (state.paymentMode === 'UPI / QR' && !String(state.paymentReference || '').trim()) return showToast('Enter the confirmed UPI reference / UTR before printing.', 'warning');
+        if (state.paymentMode === 'UPI / QR' && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first.', 'warning');
+      }
       const fingerprint = billFingerprint();
-      if (state.committedReceiptNo && state.committedBillFingerprint !== fingerprint) return showToast('This bill was already logged. Reset it before making a new sale.', 'warning');
+      let voidedOldReceipt = '';
+      if (state.committedReceiptNo && state.committedBillFingerprint !== fingerprint) {
+        const reason = String(state.voidReason || '').trim() || (typeof window.prompt === 'function' ? String(window.prompt(`Bill #${state.committedReceiptNo} was already logged. Enter a reason to VOID #${state.committedReceiptNo} and issue a new receipt:`, 'Bill edited before customer left') || '').trim() : '');
+        if (!reason) return showToast('This bill was already logged. Provide a void reason to Void & Reissue, or Reset it before making a new sale.', 'warning');
+        voidedOldReceipt = state.committedReceiptNo;
+        state.voidReason = reason;
+      }
       setPrintLockUI(true);
       refreshTimestamp();
       text('commitStatus', 'Saving encrypted receipt…'); $('commitStatus')?.classList.remove('hidden');
-      if (!state.committedReceiptNo) {
+      if (!state.committedReceiptNo || voidedOldReceipt) {
         const previousVault = normalizeVault(memoryVault);
         const previousSessions = liveSessions.map((session) => ({ ...session }));
         const previousSequence = state.receiptSequence;
         try {
+          if (voidedOldReceipt) appendVoidRecordForCommittedBill(state.voidReason);
           ensureNextReceiptSequence();
           const receiptNo = `FZ-${state.receiptSequence}`;
           state.receiptSequence += 1;
-          recordCurrentBillToVaultAndTimer(receiptNo);
+          const record = recordCurrentBillToVaultAndTimer(receiptNo);
           if (!await persistStateBundle()) throw new Error('Receipt could not be durably saved');
           state.committedReceiptNo = receiptNo;
           state.committedBillFingerprint = fingerprint;
           state.receiptOverride = receiptNo;
+          state.voidReason = '';
+          state.lastPrintedBill = {
+            receiptNo,
+            billId: record.billId,
+            revision: record.revision,
+            customerName: record.customerName,
+            customerPhone: record.customerPhone,
+            grandTotalPaise: record.grandTotalPaise,
+            paymentMode: record.paymentMode,
+            billSnapshot: snapshotBillState()
+          };
+          updateLastReceiptUI();
         } catch (error) {
           setPrintLockUI(false);
           memoryVault = previousVault; liveSessions = previousSessions; state.receiptSequence = previousSequence; renderLiveSessions();
@@ -3075,20 +3285,20 @@
       setPrintLockUI(false);
       const result = await printWithCleanup((reason) => {
         text('commitStatus', ''); $('commitStatus')?.classList.add('hidden');
-        if (andReset && reason === 'afterprint') { resetAll(false); showToast('Timer started (62m) & ready for next customer!'); }
+        if (andReset && reason === 'afterprint') { resetAll(false); showToast('Timer started (62m) & ready for next customer!', 'success', 'Printed OK? Reprint', () => reprintLastReceipt()); }
       });
-      if (result === 'timeout') showToast('Receipt was saved, but the browser did not confirm printing. The bill remains on screen for retry.', 'warning');
-      else if (result === 'afterprint' && !andReset) showToast('Receipt logged & 62-min session timer started!');
+      if (result === 'timeout') showToast('Receipt was saved, but the browser did not confirm printing. The bill remains on screen for retry.', 'warning', 'Reprint Duplicate', () => reprintLastReceipt());
+      else if (result === 'afterprint' && !andReset) showToast('Receipt logged & 62-min session timer started!', 'success', 'Printed OK? Reprint', () => reprintLastReceipt());
     }
 
     function resetAll(promptConfirm) {
       state.quantities = { trampoline: 0, softplay: 0, ext15: 0, ext30: 0 };
-      state.customItems = []; state.discountPercent = 0; state.paymentMode = 'CASH'; state.printQrOnReceipt = false; state.cashTendered = 0; state.paymentReference = ''; state.receiptOverride = '';
-      state.committedReceiptNo = ''; state.committedBillFingerprint = '';
-      ['customerNameInput', 'customerPhoneInput', 'cashTenderedInput', 'paymentReferenceInput', 'customItemName', 'customItemPrice', 'customDiscountInput'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      state.customItems = []; state.discountPercent = 0; state.complimentaryReason = ''; state.paymentMode = 'CASH'; state.printQrOnReceipt = false; state.cashTendered = 0; state.paymentReference = ''; state.receiptOverride = '';
+      state.currentBillId = ''; state.committedReceiptNo = ''; state.committedBillFingerprint = ''; state.committedRevision = 1; state.replacesReceiptNo = ''; state.voidReason = ''; state.isDuplicateReprint = false;
+      ['customerNameInput', 'customerPhoneInput', 'cashTenderedInput', 'paymentReferenceInput', 'complimentaryReasonInput', 'customItemName', 'customItemPrice', 'customDiscountInput'].forEach((id) => { if ($(id)) $(id).value = ''; });
       Object.keys(state.quantities).forEach((key) => text(`qty-${key}`, '0'));
       $('phoneError')?.classList.add('hidden'); $('customerPhoneInput')?.removeAttribute('aria-invalid');
-      setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); renderReceipt(); refreshTimestamp();
+      setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); updateLastReceiptUI(); renderReceipt(); refreshTimestamp();
       if (promptConfirm) showToast('Cleared & reset for new customer');
     }
 
@@ -3162,8 +3372,11 @@
     }
 
     function computeReportAggregates(records) {
-      const aggregate = { totalReceipts: records.length, totalAdmissions: 0, trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0, extrasRev: 0, discountTotal: 0, netRevenue: 0, cashRevenue: 0, upiRevenue: 0 };
+      const activeCount = records.filter((record) => record.eventType !== 'REPRINT' && record.eventType !== 'VOID').length;
+      const voidCount = records.filter((record) => record.eventType === 'VOID').length;
+      const aggregate = { totalReceipts: Math.max(0, activeCount - voidCount), totalAdmissions: 0, trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0, extrasRev: 0, discountTotal: 0, netRevenue: 0, cashRevenue: 0, upiRevenue: 0 };
       records.forEach((record) => {
+        if (record.eventType === 'REPRINT') return;
         const trampoline = Number(record.trampolineQty) || 0; const softplay = Number(record.softplayQty) || 0; const net = Number(record.grandTotal) || 0;
         aggregate.totalAdmissions += trampoline + softplay; aggregate.trampolineQty += trampoline; aggregate.trampolineRev += Number(record.trampolineRev) || 0;
         aggregate.softplayQty += softplay; aggregate.softplayRev += Number(record.softplayRev) || 0; aggregate.extrasRev += Number(record.extrasRev) || 0;
@@ -3487,10 +3700,10 @@
       const safeSeed = JSON.stringify(config).replace(/[<>&]/g, (character) => ({ '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' }[character]));
       if (seed) seed.textContent = safeSeed;
       clone.querySelectorAll('dialog[open]').forEach((dialog) => dialog.removeAttribute('open'));
-      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #customItemName, #customItemPrice, #customDiscountInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
+      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
       ['qty-trampoline', 'qty-softplay', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
-      ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
-      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
+      ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
+      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
       const receiptItems = clone.querySelector('#receiptItemsContainer'); if (receiptItems) receiptItems.replaceChildren();
       const sessions = clone.querySelector('#liveSessionsList'); if (sessions) sessions.replaceChildren();
       clone.querySelector('#liveSessionsEmpty')?.classList.remove('hidden');
@@ -3575,6 +3788,8 @@
         case 'show-qr': openScreenQrModal(); break;
         case 'tender': setTendered(target.dataset.value === 'exact' ? 'exact' : Number(target.dataset.value)); break;
         case 'print': triggerPrint(target.dataset.reset === '1'); break;
+        case 'reprint-last': reprintLastReceipt(); break;
+        case 'void-reissue': voidAndReissueCommittedBill(); break;
         case 'manual-session': startManualSession(); break;
          case 'session-extend': extendActiveSession(target.dataset.sessionId, Number(target.dataset.mins)); break;
         case 'session-exit': markSessionExited(target.dataset.sessionId); break;
@@ -3607,6 +3822,7 @@
       else if (event.target.id === 'customDiscountInput') setCustomDiscount(event.target.value);
       else if (event.target.id === 'cashTenderedInput') calculateChange();
       else if (event.target.id === 'paymentReferenceInput') { state.paymentReference = String(event.target.value || '').trim(); renderReceipt(); }
+      else if (event.target.id === 'complimentaryReasonInput') { state.complimentaryReason = String(event.target.value || '').trim(); renderReceipt(); }
       else if (event.target.classList.contains('report-filter')) renderTrackerDashboard();
     });
 

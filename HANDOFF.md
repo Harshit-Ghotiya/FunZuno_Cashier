@@ -2,6 +2,20 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.5 — Accounting audit trail, reprint/void-reissue, manual timer isolation, and complimentary bills (F8, F9, F10, F11, R6, R7, R13, R15) — 2026-11-04
+
+### Changed files and functions
+
+- Added immutable `billId` session matching in `recordCurrentBillToVaultAndTimer` and `manual_<timestamp>` namespace in `startManualSession` so manual timers never merge into subsequent paid counter sales (`R6`).
+- Added append-only `SALE`, `VOID`, and `REPRINT` ledger events (`appendVoidRecordForCommittedBill`, `voidAndReissueCommittedBill`, `reprintLastReceipt`, `computeReportAggregates`) plus a persistent `#lastReceiptBar` (`#reprintLastBtn`, `#voidReissueBtn`) and post-print `"Printed OK? Reprint"` toast action (`R7`).
+- Separated empty-bill validation from 100% complimentary bills (`#complimentaryReasonInput`), requiring a complimentary reason and starting the 62-min timer (`R15`), and updated `#rcTitle` dynamically (`CASH RECEIPT`, `UPI RECEIPT`, `COMPLIMENTARY RECEIPT`, `DUPLICATE COPY`) (`R13`).
+- Added regression tests in `tests/pos-static.test.mjs`.
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.4 — Security, backup integrity counts, and per-unlock key caching (F1, F2, F3, F4, R11) — 2026-11-04
 
 ### Changed files and functions

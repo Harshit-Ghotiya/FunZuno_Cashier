@@ -1232,6 +1232,28 @@
     </div>
   </dialog>
 
+    <!-- ================= DIALOG: Restore preview & mode selection ================= -->
+    <dialog id="restoreModal" class="dlg-md" closedby="any" aria-labelledby="restoreModalTitle">
+      <div class="dlg-head">
+        <h2 id="restoreModalTitle"><svg class="ic ic-lg t-amber"><use href="#i-upload"/></svg> Confirm Backup Restore</h2>
+        <button type="button" class="dlg-close" data-action="close-dialog" data-target="restoreModal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <div class="dlg-body stack">
+        <p class="muted" style="line-height:1.55">Review the backup summary below. Your current vault will be automatically exported as an encrypted backup before changes are applied.</p>
+        <div class="panel subtle">
+          <div class="kv"><b>Backup Format:</b><span id="restorePreviewFormat" class="mono fw-800">--</span></div>
+          <div class="kv"><b>Exported At:</b><span id="restorePreviewDate" class="mono">--</span></div>
+          <div class="kv"><b>Dates / Receipts:</b><span id="restorePreviewCounts" class="mono t-emerald fw-800">--</span></div>
+          <div class="kv"><b>Sessions / Next Seq:</b><span id="restorePreviewSessions" class="mono">--</span></div>
+        </div>
+      </div>
+      <div class="dlg-foot wrap">
+        <button type="button" class="btn btn-subtle" data-action="close-dialog" data-target="restoreModal">Cancel</button>
+        <button type="button" class="btn btn-rose" data-action="confirm-restore" data-mode="replace">Replace All Current History</button>
+        <button type="button" class="btn btn-emerald" data-action="confirm-restore" data-mode="merge" autofocus>Merge Records (Recommended)</button>
+      </div>
+    </dialog>
+
   <!-- ================= DIALOG: Exit / end of day ================= -->
   <dialog id="exitModal" class="dlg-md" closedby="any" aria-labelledby="exitModalTitle">
     <div class="dlg-head">
@@ -1477,6 +1499,7 @@
     let storageReady = false;
     let printInProgress = false;
     let legacyVaultLoaded = false;
+    let pendingRestorePayload = null;
     const derivedKeyCache = new Map();
 
     const $ = (id) => document.getElementById(id);
@@ -1630,10 +1653,6 @@
       return bytes;
     }
 
-    function obfuscateJson(json) {
-      return `OBF_V1:${btoa(unescape(encodeURIComponent(json)))}`;
-    }
-
     function deobfuscateJson(value) {
       return decodeURIComponent(escape(atob(value.slice(7))));
     }
@@ -1749,14 +1768,6 @@
       };
     }
 
-    async function readStoredJson(key, fallback) {
-      const raw = readStorageValue(key);
-      if (!raw) return { value: fallback, legacy: false, raw: '' };
-      const value = await decryptJson(raw);
-      const legacy = !raw.startsWith('ENC_V1:') || !value || value.schemaVersion !== STORAGE_SCHEMA_VERSION;
-      return { value, legacy, raw };
-    }
-
     async function persistStateBundle(overrides = {}, options = {}) {
       if (!vaultReady || !vaultPassphrase || !hasWebCrypto()) {
         showStorageNotice('Secure storage is locked or unavailable. No receipt can be printed yet.');
@@ -1805,7 +1816,6 @@
       }
     }
 
-    async function saveVaultToStorage() { return persistStateBundle(); }
     async function loadVaultFromStorage() {
       if (!vaultReady) return false;
       const raw = readStorageValue(VAULT_STORAGE_KEY);
@@ -2552,10 +2562,6 @@
       text('receiptDate', date); text('headerDateDisplay', dateOnly); text('receiptNumber', `#${receiptNo}`); generateBarcodeSVG(`${receiptNo}-${now.getFullYear()}`);
     }
 
-    async function saveSequenceNumber(nextValue = state.receiptSequence) {
-      return persistStateBundle({ sequence: nextValue });
-    }
-
     async function loadSequenceNumber() {
       state.receiptSequence = 1001;
       const raw = readStorageValue(SEQ_STORAGE_KEY);
@@ -2579,8 +2585,6 @@
     // ---------------------------------------------------------------------
     // Encrypted sales records and live 62-minute sessions
     // ---------------------------------------------------------------------
-    async function saveLiveSessions() { return persistStateBundle(); }
-
     async function loadLiveSessions() {
       const raw = readStorageValue(SESSIONS_STORAGE_KEY);
       if (!raw) { liveSessions = []; return true; }
@@ -3149,26 +3153,67 @@
           if (!vaultReady || !startupComplete) throw new Error('vault locked');
           const parsed = JSON.parse(reader.result);
           const incoming = await decodeBackupPayload(parsed);
-          if (!await backupVaultJson()) throw new Error('current backup failed');
-          const vaultMerge = mergeVaultRecords(memoryVault, incoming.vault);
-          const sessionMerge = mergeSessions(liveSessions, incoming.sessions);
-          const previous = { vault: normalizeVault(memoryVault), sessions: normalizeSessions(liveSessions), config: normalizeConfig(state.park), sequence: state.receiptSequence };
-          memoryVault = vaultMerge.merged;
-          liveSessions = sessionMerge.merged;
-          if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig(incoming.config));
+          const normalizedIncomingVault = normalizeVault(incoming.vault);
+          const normalizedIncomingSessions = normalizeSessions(incoming.sessions);
+          const dateKeys = Object.keys(normalizedIncomingVault).sort();
+          const receiptCount = dateKeys.reduce((sum, key) => sum + (normalizedIncomingVault[key]?.length || 0), 0);
           const importedSequence = Number(incoming.sequence?.seq ?? incoming.sequence) || 1001;
-          state.receiptSequence = Math.max(state.receiptSequence, importedSequence);
-          ensureNextReceiptSequence();
-          if (!await persistStateBundle()) {
-            memoryVault = previous.vault; liveSessions = previous.sessions; applyParkConfig(previous.config); state.receiptSequence = previous.sequence;
-            throw new Error('restore could not be durably saved');
-          }
-          renderTrackerDashboard(); renderLiveSessions();
-          showToast(`Restore merged ${vaultMerge.added} receipt(s) and ${sessionMerge.added} session(s)${vaultMerge.conflicts ? `; skipped ${vaultMerge.conflicts} collision(s)` : ''}.`);
-        } catch (error) { showToast(error.message === 'legacy backup cancelled' ? 'Restore cancelled.' : 'Failed to validate or restore backup.', 'warning'); }
+          pendingRestorePayload = {
+            incoming,
+            format: parsed?.format || 'LEGACY_JSON_V1',
+            exportedAt: parsed?.exportedAt || '--',
+            dateCount: dateKeys.length,
+            receiptCount,
+            sessionCount: normalizedIncomingSessions.length,
+            sequence: importedSequence
+          };
+          text('restorePreviewFormat', pendingRestorePayload.format);
+          text('restorePreviewDate', pendingRestorePayload.exportedAt);
+          text('restorePreviewCounts', `${pendingRestorePayload.dateCount} date(s) • ${pendingRestorePayload.receiptCount} receipt(s)`);
+          text('restorePreviewSessions', `${pendingRestorePayload.sessionCount} session(s) • #FZ-${pendingRestorePayload.sequence}`);
+          openDialog('restoreModal');
+        } catch (error) {
+          pendingRestorePayload = null;
+          showToast(error.message === 'legacy backup cancelled' ? 'Restore cancelled.' : 'Failed to validate or restore backup.', 'warning');
+        }
         event.target.value = '';
       };
       reader.readAsText(file);
+    }
+
+    async function applyConfirmedRestore(mode = 'merge') {
+      if (!pendingRestorePayload) return;
+      const { incoming, sequence: importedSequence, receiptCount, sessionCount } = pendingRestorePayload;
+      pendingRestorePayload = null;
+      closeDialog('restoreModal');
+      try {
+        if (!vaultReady || !startupComplete) throw new Error('vault locked');
+        if (!await backupVaultJson()) throw new Error('current backup failed');
+        const previous = { vault: normalizeVault(memoryVault), sessions: normalizeSessions(liveSessions), config: normalizeConfig(state.park), sequence: state.receiptSequence };
+        let summaryText = '';
+        if (mode === 'replace') {
+          memoryVault = normalizeVault(incoming.vault);
+          liveSessions = normalizeSessions(incoming.sessions);
+          summaryText = `Restore replaced history with ${receiptCount} receipt(s) and ${sessionCount} session(s).`;
+        } else {
+          const vaultMerge = mergeVaultRecords(memoryVault, incoming.vault);
+          const sessionMerge = mergeSessions(liveSessions, incoming.sessions);
+          memoryVault = vaultMerge.merged;
+          liveSessions = sessionMerge.merged;
+          summaryText = `Restore merged ${vaultMerge.added} receipt(s) and ${sessionMerge.added} session(s)${vaultMerge.conflicts ? `; skipped ${vaultMerge.conflicts} collision(s)` : ''}.`;
+        }
+        if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig(incoming.config));
+        state.receiptSequence = mode === 'replace' ? Math.max(1001, importedSequence) : Math.max(state.receiptSequence, importedSequence);
+        ensureNextReceiptSequence();
+        if (!await persistStateBundle()) {
+          memoryVault = previous.vault; liveSessions = previous.sessions; applyParkConfig(previous.config); state.receiptSequence = previous.sequence;
+          throw new Error('restore could not be durably saved');
+        }
+        renderTrackerDashboard(); renderLiveSessions(); refreshTimestamp();
+        showToast(summaryText);
+      } catch (error) {
+        showToast('Failed to apply backup restore.', 'warning');
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -3350,6 +3395,7 @@
         case 'toast-action': { const fn = pendingToastAction; $('toast')?.classList.remove('show'); pendingToastAction = null; if (fn) fn(); break; }
         case 'backup': backupVaultJson(); break;
         case 'restore': $('restoreVaultInput')?.click(); break;
+        case 'confirm-restore': applyConfirmedRestore(target.dataset.mode); break;
         case 'export-excel': exportReportExcel(); break;
         case 'export-csv': exportReportCSV(); break;
         case 'export-pdf': exportReportPDF(); break;

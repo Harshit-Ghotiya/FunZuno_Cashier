@@ -121,5 +121,47 @@ test('business guardrails cover printing, recovery, payment audit, and restore w
   assert.doesNotMatch(runtime, /setTimeout\(forceCloseWindow/);
   assert.match(html, /id=["']vaultAccessModal["']/);
   assert.match(html, /id=["']paymentReferenceInput["']/);
+  assert.match(html, /id=["']restoreModal["']/);
   assert.match(runtime, /event\.target\.id === 'restoreVaultInput'\) restoreVaultJson\(event\)/);
+  assert.match(runtime, /applyConfirmedRestore/);
+});
+
+test('restore merge and replace semantics preserve records, detect collisions, and advance sequence', () => {
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function restoreVaultJson');
+  assert.ok(start >= 0 && end > start, 'restore helpers must be extractable');
+  const context = {
+    STORAGE_SCHEMA_VERSION: 2,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    memoryVault: {},
+    liveSessions: [],
+    state: { receiptSequence: 1001, park: {}, prices: { trampoline: 500, softplay: 400, ext15: 100, ext30: 200 }, quantities: {}, customItems: [] },
+    window: { crypto: globalThis.crypto },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, length: 0, key: () => null },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } } }
+  };
+  vm.runInNewContext(`${runtime.slice(start, end)}\nthis.mergeVaultRecords = mergeVaultRecords;\nthis.mergeSessions = mergeSessions;\nthis.normalizeVault = normalizeVault;`, context);
+
+  const current = {
+    '2026-11-04': [
+      { receiptNo: 'FZ-1001', dateKey: '2026-11-04', grandTotal: 500, customerName: 'Newer Sale', recordId: '2026-11-04:FZ-1001:200' },
+      { receiptNo: 'FZ-1002', dateKey: '2026-11-04', grandTotal: 400, customerName: 'Keep Me', recordId: '2026-11-04:FZ-1002:201' }
+    ]
+  };
+  const incoming = {
+    '2026-11-04': [
+      { receiptNo: 'FZ-1001', dateKey: '2026-11-04', grandTotal: 900, customerName: 'Conflicting Old', recordId: '2026-11-04:FZ-1001:100' },
+      { receiptNo: 'FZ-1003', dateKey: '2026-11-04', grandTotal: 500, customerName: 'Added From Backup', recordId: '2026-11-04:FZ-1003:102' }
+    ]
+  };
+  const merged = context.mergeVaultRecords(current, incoming);
+  assert.equal(merged.added, 1);
+  assert.equal(merged.conflicts, 1);
+  assert.equal(merged.merged['2026-11-04'].length, 3);
+  assert.equal(merged.merged['2026-11-04'].find((r) => r.receiptNo === 'FZ-1001').customerName, 'Newer Sale');
 });

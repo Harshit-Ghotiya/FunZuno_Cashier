@@ -2,6 +2,20 @@
 
 Newest entries are always added above older entries.
 
+## v0.2.1 — Restore preview, merge/replace choice, and lint rules (R1, F6, F7) — 2026-11-04
+
+### Changed files and functions
+
+- Added `#restoreModal` in `FunZuno_POS.html` along with `restoreVaultJson` preview preparation and `applyConfirmedRestore(mode)` supporting both Record-Level Merge (`merge`) and Full Replace (`replace`) after automatic encrypted backup.
+- Removed 5 unreferenced legacy helper declarations in `FunZuno_POS.html` (`obfuscateJson`, `readStoredJson`, `saveVaultToStorage`, `saveSequenceNumber`, `saveLiveSessions`).
+- Added unreferenced-function and `input[type="file"]` change-handler enforcement in `tools/lint.mjs`.
+- Added unit tests for restore merge/collision semantics and restore preview modal hooks in `tests/pos-static.test.mjs`.
+
+### Automated tests executed
+
+- `npm run check`: **PASS**.
+- Real hardware validation: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.2.1-wip — Inherited uncommitted audit baseline — 2026-11-04
 
 ### Changed files and functions

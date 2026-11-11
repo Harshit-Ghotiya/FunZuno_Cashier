@@ -43,13 +43,14 @@
       --t-indigo: #4338ca;
       --t-amber: #b45309;
       --t-rose: #be123c;
-      --emerald: #059669;
-      --emerald-hi: #10b981;
-      --indigo: #4f46e5;
-      --indigo-hi: #6366f1;
+      --emerald: #047857;
+      --emerald-hi: #065f46;
+      --emerald-accent: #10b981;
+      --indigo: #4338ca;
+      --indigo-hi: #3730a3;
       --amber: #f59e0b;
-      --rose: #e11d48;
-      --rose-hi: #f43f5e;
+      --rose: #be123c;
+      --rose-hi: #9f1239;
       --radius: 1.25rem;
       --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, Roboto, sans-serif;
       --font-mono: "Courier New", Courier, Consolas, monospace;
@@ -64,7 +65,7 @@
       --text: #f8fafc;
       --text-2: #94a3b8;
       --track: #27272a;
-      --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.5);
+      --shadow-card: 0 4px 20px -4px rgba(0, 0, 0, 0.6);
       --t-emerald: #34d399;
       --t-indigo: #a5b4fc;
       --t-amber: #fbbf24;
@@ -202,14 +203,14 @@
     .btn-subtle:hover:not(:disabled) { border-color: var(--emerald-hi); }
     .btn-card { background: var(--bg-surface); border-color: var(--border); }
     .btn-card:hover:not(:disabled) { border-color: var(--amber); }
-    .btn-emerald { background: var(--emerald); color: #fff; box-shadow: 0 1px 2px rgba(5, 150, 105, .25); }
+    .btn-emerald { background: var(--emerald); color: #fff; box-shadow: 0 1px 2px rgba(4, 120, 87, .25); }
     .btn-emerald:hover:not(:disabled) { background: var(--emerald-hi); }
-    .btn-indigo { background: var(--indigo); color: #fff; box-shadow: 0 1px 2px rgba(79, 70, 229, .25); }
+    .btn-indigo { background: var(--indigo); color: #fff; box-shadow: 0 1px 2px rgba(67, 56, 202, .25); }
     .btn-indigo:hover:not(:disabled) { background: var(--indigo-hi); }
     .btn-rose { background: var(--rose); color: #fff; }
     .btn-rose:hover:not(:disabled) { background: var(--rose-hi); }
     .btn-amber { background: var(--amber); color: #0f172a; }
-    .btn-amber:hover:not(:disabled) { background: #fbbf24; }
+    .btn-amber:hover:not(:disabled) { background: #d97706; }
     .btn-dark { background: #0f172a; color: #fff; border-color: rgba(255, 255, 255, .12); }
     .btn-dark:hover:not(:disabled) { background: #1e293b; }
     .btn-white { background: #fff; color: #0f172a; }
@@ -225,9 +226,9 @@
 
     /* Toggle buttons: state is driven purely by aria-pressed (no class juggling) */
     .toggle { background: var(--bg-subtle); border: 1px solid var(--border); }
-    .toggle:hover:not(:disabled) { border-color: var(--emerald-hi); }
-    .toggle[aria-pressed="true"] { background: var(--emerald); border-color: var(--emerald); color: #fff; box-shadow: 0 1px 3px rgba(5, 150, 105, .3); }
-    .toggle-indigo[aria-pressed="true"] { background: var(--indigo); border-color: var(--indigo); box-shadow: 0 1px 3px rgba(79, 70, 229, .3); }
+    .toggle:hover:not(:disabled) { border-color: var(--emerald-accent); }
+    .toggle[aria-pressed="true"] { background: var(--emerald); border-color: var(--emerald); color: #fff; box-shadow: 0 1px 3px rgba(4, 120, 87, .3); }
+    .toggle-indigo[aria-pressed="true"] { background: var(--indigo); border-color: var(--indigo); box-shadow: 0 1px 3px rgba(67, 56, 202, .3); }
 
     .seg { display: inline-flex; padding: .2rem; border-radius: .8rem; background: var(--bg-subtle); border: 1px solid var(--border); gap: .2rem; }
     .seg .btn { border: 0; color: var(--text-2); padding: .35rem .75rem; border-radius: .6rem; }
@@ -282,8 +283,9 @@
       width: 2.5rem; height: 2.5rem; border-radius: 1rem;
       background: linear-gradient(135deg, #34d399, #0d9488);
       color: #fff; display: flex; align-items: center; justify-content: center;
-      font-size: 1.3rem; box-shadow: 0 4px 10px rgba(16, 185, 129, .3);
+      font-size: 1.3rem; box-shadow: 0 4px 10px rgba(16, 185, 129, .25);
     }
+    :root[data-theme="dark"] .brand-logo { box-shadow: var(--shadow-card); }
     .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
     .brand p { font-size: 11px; color: var(--text-2); }
     .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -322,9 +324,13 @@
     .grid-2-fixed { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
     .grid-3-fixed { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
     .grid-4-fixed { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+    @media (max-width: 520px) {
+      .grid-4-fixed { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3-fixed { grid-template-columns: minmax(0, 1fr); }
+    }
 
     .ticket {
-      --accent: var(--emerald-hi); --accent-text: var(--t-emerald); --accent-solid: var(--emerald);
+      --accent: var(--emerald-accent); --accent-text: var(--t-emerald); --accent-solid: var(--emerald);
       padding: .9rem; border-radius: 1.1rem;
       border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
       background: color-mix(in srgb, var(--accent) 5%, transparent);
@@ -337,17 +343,17 @@
       .ticket { border-color: rgba(16, 185, 129, .3); background: rgba(16, 185, 129, .05); }
       .ticket-indigo { border-color: rgba(99, 102, 241, .3); background: rgba(99, 102, 241, .05); }
     }
-    .ticket .zone { font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); }
+    .ticket .zone { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-text); }
     .ticket h3 { font-size: 14px; font-weight: 800; margin-top: .1rem; }
     .ticket .price { font-size: 1.3rem; font-weight: 900; color: var(--accent-text); }
-    .ticket .per { display: block; font-size: 10px; color: var(--text-2); }
+    .ticket .per { display: block; font-size: 11px; color: var(--text-2); }
 
     .stepper { display: flex; align-items: center; justify-content: space-between; padding: .25rem; border-radius: .8rem; background: var(--bg-surface); border: 1px solid var(--border); }
     .stepper .btn { width: 2.25rem; height: 2.25rem; padding: 0; border-radius: .55rem; }
     .stepper .btn .ic { font-size: 16px; }
     .stepper .qty { text-align: center; padding: 0 .5rem; }
     .stepper .qty b { display: block; font-size: 1.3rem; font-weight: 900; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .stepper .qty span { font-size: 9px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
+    .stepper .qty span { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
     .btn-accent { background: var(--accent-solid); color: #fff; }
     .btn-accent:hover:not(:disabled) { filter: brightness(1.1); }
     .chips { display: flex; gap: .35rem; }
@@ -360,9 +366,9 @@
     }
     .ext .lbl { font-size: 12px; font-weight: 800; }
     .ext .amt { font-size: 12px; font-weight: 700; color: var(--t-amber); }
-    .ext kbd { font-size: 10px; padding: 0 .25rem; border-radius: .3rem; background: rgba(245, 158, 11, .2); color: var(--t-amber); }
+    .ext kbd { font-size: 11px; padding: .1rem .35rem; border-radius: .3rem; background: rgba(245, 158, 11, .2); color: var(--t-amber); }
     .mini-stepper { display: flex; align-items: center; gap: .35rem; }
-    .mini-stepper .btn { width: 1.8rem; height: 1.8rem; padding: 0; border-radius: .5rem; font-size: 13px; }
+    .mini-stepper .btn { width: 2.25rem; height: 2.25rem; padding: 0; border-radius: .55rem; font-size: 14px; }
     .mini-stepper b { width: 1.4rem; text-align: center; font-weight: 900; font-variant-numeric: tabular-nums; }
 
     .custom-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
@@ -379,15 +385,18 @@
     .is-bad { color: var(--t-rose) !important; }
 
     .totalbar {
-      background: linear-gradient(90deg, #059669, #059669 40%, #0f766e);
+      background: linear-gradient(90deg, #047857, #047857 40%, #065f46);
       color: #fff; border-radius: 1.1rem; padding: 1rem;
-      box-shadow: 0 16px 30px -12px rgba(5, 150, 105, .45);
+      box-shadow: 0 16px 30px -12px rgba(4, 120, 87, .45);
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem;
     }
-    .totalbar .lbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #d1fae5; }
+    :root[data-theme="dark"] .totalbar {
+      box-shadow: var(--shadow-card);
+    }
+    .totalbar .lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #ffffff; }
     .totalbar .amt { font-size: 1.9rem; font-weight: 900; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     .totalbar .actions { display: flex; gap: .6rem; }
-    .commit-status { font-size: 11px; color: #d1fae5; font-weight: 600; }
+    .commit-status { font-size: 11px; color: #ffffff; font-weight: 600; }
 
     /* =====================================================================
        7. THERMAL RECEIPT PREVIEW (always light, physical paper look)
@@ -426,34 +435,41 @@
     .rc-item .nm { font-weight: 800; word-break: break-word; }
     .rc-item .qx { display: block; font-size: 11px; color: #475569; }
     .rc-item .lt { font-weight: 700; white-space: nowrap; text-align: right; }
-    .rc-remove { color: #e11d48; font-weight: 900; font-size: 14px; line-height: 1; margin-left: .3rem; padding: 0 .2rem; }
-    .rc-empty { padding: 1rem 0; text-align: center; color: #94a3b8; font-size: 12px; font-style: italic; }
+    .rc-remove {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 28px; min-height: 28px; padding: 0;
+      color: #e11d48; font-weight: 900; font-size: 16px; line-height: 1;
+      margin-left: .3rem; border-radius: .4rem;
+    }
+    .rc-remove:hover { background: rgba(225, 29, 72, .1); }
+    .rc-empty { padding: 1rem 0; text-align: center; color: #64748b; font-size: 12px; font-style: italic; }
     .rc-totals { font-size: 11px; }
     .rc-totals .rc-line + .rc-line { margin-top: .15rem; }
     .rc-grand { font-size: 14px; font-weight: 900; margin: .15rem 0; }
     .rc-grand > span:last-child { font-size: 15px; }
     .rc-qr { margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed #94a3b8; display: flex; flex-direction: column; align-items: center; text-align: center; }
-    .rc-qr-label { font-size: 10px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem; }
+    .rc-qr-label { font-size: 11px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem; }
     .rc-qr-box { background: #fff; padding: 2px; border: 1px solid #000; line-height: 0; }
     .rc-qr-box svg, .rc-qr-box img { display: block; }
-    .rc-qr-cap { font-size: 9px; font-weight: 700; margin-top: .2rem; color: #334155; word-break: break-all; }
-    .rc-qr-setup { cursor: pointer; padding: .75rem; border: 2px dashed #94a3b8; border-radius: 4px; max-width: 170px; line-height: 1.3; color: #475569; font-size: 10px; font-weight: 700; font-family: var(--font-sans); }
+    .rc-qr-cap { font-size: 10px; font-weight: 700; margin-top: .2rem; color: #334155; word-break: break-all; }
+    .rc-qr-setup { cursor: pointer; padding: .75rem; border: 2px dashed #94a3b8; border-radius: 4px; max-width: 170px; line-height: 1.3; color: #475569; font-size: 11px; font-weight: 700; font-family: var(--font-sans); }
     .rc-foot { text-align: center; margin-top: .35rem; }
     .rc-thanks { font-weight: 900; letter-spacing: .08em; font-size: 12px; }
-    .rc-rules { font-size: 10px; color: #475569; line-height: 1.3; margin-top: .25rem; }
+    .rc-rules { font-size: 11px; color: #475569; line-height: 1.3; margin-top: .25rem; }
     .rc-barcode { display: block; width: 12rem; height: 2.25rem; margin: .5rem auto 0; }
-    .rc-barcode-text { font-size: 9px; letter-spacing: .2em; color: #64748b; margin-top: .1rem; }
+    .rc-barcode-text { font-size: 10px; letter-spacing: .2em; color: #64748b; margin-top: .1rem; }
 
     /* =====================================================================
        8. LIVE SESSIONS SIDEBAR
        ===================================================================== */
     .col-sessions { display: flex; flex-direction: column; max-height: calc(100vh - 6rem); min-height: 22rem; }
-    .live-dot { width: .6rem; height: .6rem; border-radius: 999px; background: var(--emerald-hi); animation: live-pulse 2s infinite; }
+    .live-dot { width: .6rem; height: .6rem; border-radius: 999px; background: var(--text-2); opacity: .4; }
+    .live-dot.is-active { background: var(--emerald-accent); opacity: 1; animation: live-pulse 2s infinite; }
     @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
     .sessions-list { flex: 1; overflow-y: auto; margin: .75rem 0; padding-right: .15rem; min-height: 14rem; }
     .sessions-list > * + * { margin-top: .6rem; }
     .sess-empty { height: 13rem; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 1rem; color: var(--text-2); }
-    .sess-empty .ic { font-size: 2rem; color: var(--emerald-hi); opacity: .6; margin-bottom: .4rem; }
+    .sess-empty .ic { font-size: 2rem; color: var(--emerald-accent); opacity: .6; margin-bottom: .4rem; }
     .sess {
       padding: .75rem; border-radius: 1rem;
       background: var(--bg-subtle); border: 1px solid var(--border);
@@ -461,18 +477,18 @@
     }
     .sess > * + * { margin-top: .5rem; }
     .sess-name { font-size: 12px; font-weight: 800; }
-    .sess-meta { font-size: 10px; color: var(--text-2); }
+    .sess-meta { font-size: 11px; color: var(--text-2); }
     .sess-time {
       font-family: var(--font-mono); font-size: 14px; font-weight: 900;
       padding: .1rem .45rem; border-radius: .5rem;
       background: rgba(16, 185, 129, .15); color: var(--t-emerald);
       font-variant-numeric: tabular-nums; white-space: nowrap;
     }
-    .sess-range { display: block; font-size: 9px; font-family: var(--font-mono); color: var(--text-2); margin-top: .15rem; text-align: right; }
+    .sess-range { display: block; font-size: 11px; font-family: var(--font-mono); color: var(--text-2); margin-top: .15rem; text-align: right; }
     .progress { height: .4rem; border-radius: 999px; overflow: hidden; background: var(--track); }
-    .progress > i { display: block; height: 100%; background: var(--emerald-hi); transition: width .6s linear, background-color .3s ease; }
+    .progress > i { display: block; height: 100%; background: var(--emerald-accent); transition: width .6s linear, background-color .3s ease; }
     .sess-actions { display: flex; gap: .35rem; }
-    .sess-actions .btn { flex: 1; padding: .3rem .35rem; font-size: 10px; border-radius: .55rem; }
+    .sess-actions .btn { flex: 1; padding: .45rem .5rem; font-size: 11px; min-height: 32px; border-radius: .55rem; }
     .sess-actions .btn-card { color: var(--t-amber); }
     .sess-actions .btn-rose { flex: 0 0 auto; padding-left: .65rem; padding-right: .65rem; }
     .sess.is-warning { border-color: var(--amber); background: rgba(245, 158, 11, .10); }
@@ -516,7 +532,7 @@
     .dlg-close:hover { color: var(--text); background: var(--bg-subtle); }
     .panel { padding: .9rem; border-radius: 1rem; }
     .panel-emerald { background: rgba(16, 185, 129, .10); border: 1px solid rgba(16, 185, 129, .22); color: var(--t-emerald); line-height: 1.5; font-weight: 500; }
-    .step-tag { display: inline-block; font-size: 10px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: #fff; padding: .1rem .45rem; border-radius: .3rem; }
+    .step-tag { display: inline-block; font-size: 11px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; color: #fff; padding: .1rem .45rem; border-radius: .3rem; }
     .kv { display: flex; justify-content: space-between; gap: 1rem; }
     .kv + .kv { margin-top: .55rem; }
     .kv b { color: var(--text); }
@@ -540,17 +556,17 @@
     @media (min-width: 640px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (min-width: 1024px) { .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
     .kpi { padding: .85rem; border-radius: 1rem; }
-    .kpi .k { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
+    .kpi .k { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-2); }
     .kpi .v { font-size: 1.45rem; font-weight: 900; margin-top: .1rem; font-variant-numeric: tabular-nums; }
     .kpi .s { font-size: 11px; color: var(--text-2); display: block; }
-    .kpi-hero { background: linear-gradient(135deg, #059669, #0f766e); color: #fff; box-shadow: 0 6px 14px -6px rgba(5, 150, 105, .5); }
-    .kpi-hero .k, .kpi-hero .s { color: #d1fae5; }
+    .kpi-hero { background: linear-gradient(135deg, #047857, #065f46); color: #fff; box-shadow: 0 6px 14px -6px rgba(4, 120, 87, .5); }
+    .kpi-hero .k, .kpi-hero .s { color: #ffffff; }
     .table-wrap { overflow: auto; border-radius: .8rem; border: 1px solid var(--border); }
     .table-wrap.h-sm { max-height: 11rem; }
     .table-wrap.h-md { max-height: 17rem; }
     table.data { width: 100%; font-size: 12px; text-align: left; }
-    table.data th { position: sticky; top: 0; z-index: 1; background: var(--bg-subtle); font-size: 11px; text-transform: uppercase; color: var(--text-2); padding: .55rem .75rem; font-weight: 700; white-space: nowrap; }
-    table.data td { padding: .5rem .75rem; border-top: 1px solid var(--border); vertical-align: top; }
+    table.data th { position: sticky; top: 0; z-index: 1; background: var(--bg-subtle); font-size: 11px; text-transform: uppercase; color: var(--text-2); padding: .65rem 1rem; font-weight: 700; white-space: nowrap; }
+    table.data td { padding: .65rem 1rem; border-top: 1px solid var(--border); vertical-align: top; }
     table.data tbody tr:hover { background: rgba(100, 116, 139, .06); }
     table.data .num { text-align: right; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
     table.data .empty { text-align: center; color: var(--text-2); font-style: italic; padding: 1.5rem; }
@@ -577,6 +593,10 @@
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .sess.is-expired {
+        animation: none !important;
+        box-shadow: 0 0 0 3px var(--rose-hi) !important;
+      }
     }
 
     /* Report print area is only shown while printing an A4 report */
@@ -670,7 +690,7 @@
         padding: 0 !important;
         background: #ffffff !important;
         color: #000000 !important;
-        font-family: -apple-system, "Segoe UI", Arial, sans-serif !important;
+        font-family: var(--font-sans) !important;
       }
       html.print-report #pdfReportPrintArea tr { break-inside: avoid; page-break-inside: avoid; }
     }
@@ -981,7 +1001,7 @@
               </div>
             </div>
             <div class="change-box subtle">
-              <span style="font-size:10px;font-weight:700;text-transform:uppercase" class="muted">Change to Return</span>
+              <span style="font-size:11px;font-weight:700;text-transform:uppercase" class="muted">Change to Return</span>
               <div>
                 <div id="changeReturnDisplay" class="val">₹0.00</div>
                 <span id="changeStatusHint" class="fs-xs muted">Enter cash received (or tap Exact)</span>
@@ -1182,7 +1202,7 @@
         <div class="row wrap">
           <h2 id="trackerModalTitle" style="font-size:18px;font-weight:900"><svg class="ic ic-lg t-indigo"><use href="#i-chart"/></svg> FunZuno Private Sales &amp; Customer Vault</h2>
           <span class="badge badge-emerald" style="font-size:10px;text-transform:uppercase">AES-GCM Encrypted Offline</span>
-          <span id="storageUsageMeter" class="badge badge-subtle mono" style="font-size:10px" title="Local storage capacity used">Storage: 0%</span>
+          <span id="storageUsageMeter" class="badge badge-subtle mono" style="font-size:11px" title="Local storage capacity used">Storage: 0%</span>
         </div>
         <p class="fs-sm muted" style="margin-top:.15rem">Filter by Today, Single Date, Weekly, Monthly, or a Custom Range and export to Excel, CSV or PDF</p>
       </div>
@@ -1355,7 +1375,7 @@
       <div class="panel subtle stack-sm">
         <div class="row-between">
           <span class="row fw-800" style="font-size:14px"><svg class="ic t-emerald"><use href="#i-qr"/></svg> Receipt Payment QR Code</span>
-          <span class="badge badge-emerald" style="font-size:10px">100% Offline Ready</span>
+          <span class="badge badge-emerald" style="font-size:11px">100% Offline Ready</span>
         </div>
         <div class="grid-2-fixed" style="gap:.5rem" role="group" aria-label="QR source">
           <button type="button" class="btn toggle" data-action="qr-source" data-value="upi" aria-pressed="true" style="padding:.55rem">PhonePe / UPI ID</button>
@@ -1382,7 +1402,7 @@
           <label for="configQrImageInput" class="field-label" style="margin:0">Upload Business QR Standee Photo / Screenshot</label>
           <input type="file" id="configQrImageInput" class="file-input" accept="image/*">
           <div id="uploadedQrPreviewWrap" class="row hidden" style="gap:.75rem">
-            <img id="uploadedQrPreviewImg" class="qr-preview" alt="Processed QR preview">
+            <img id="uploadedQrPreviewImg" class="qr-preview" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Processed QR preview">
             <button type="button" class="btn-link" data-action="clear-qr-image">Remove Image</button>
           </div>
         </div>
@@ -1447,7 +1467,7 @@
       <div class="panel panel-emerald row-between wrap" style="color:inherit">
         <div>
           <span class="step-tag" style="background:var(--emerald)">Step 1 • Standalone App</span>
-          <h4 style="font-size:14px;color:var(--text);margin-top:.3rem">FunZuno_POS.html</h4>
+          <h3 style="font-size:14px;color:var(--text);margin-top:.3rem">FunZuno_POS.html</h3>
           <p class="fs-xs">Self-contained POS file with your current Park, Price &amp; QR settings pre-loaded (sales data is never included).</p>
         </div>
         <button type="button" class="btn btn-emerald" data-action="download-app" style="padding:.6rem 1rem"><svg class="ic"><use href="#i-download"/></svg> Download App (.html)</button>
@@ -1455,7 +1475,7 @@
       <div class="panel subtle row-between wrap">
         <div>
           <span class="step-tag" style="background:var(--indigo)">Step 2 • Instant Silent Printing</span>
-          <h4 style="font-size:14px;color:var(--text);margin-top:.3rem">Start_FunZuno_POS.bat</h4>
+          <h3 style="font-size:14px;color:var(--text);margin-top:.3rem">Start_FunZuno_POS.bat</h3>
           <p class="fs-xs">Place it in the same folder as <code>FunZuno_POS.html</code>. Double-clicking opens a dedicated app window with <b>1-Click Silent Thermal Printing</b>.</p>
         </div>
         <button type="button" class="btn btn-invert" data-action="download-launcher" style="padding:.6rem 1rem"><svg class="ic" style="color:var(--emerald-hi)"><use href="#i-terminal"/></svg> Download Launcher (.bat)</button>
@@ -3410,29 +3430,78 @@
       const exited = liveSessions.filter((session) => session.status === 'exited' && session.dateKey === getLocalDateKey()).length;
       text('activeSessionsBadge', `${active.length} Active`); text('exitedTodayCount', exited);
       $('liveSessionsEmpty')?.classList.toggle('hidden', active.length > 0);
+      const dot = document.querySelector('.live-dot');
+      if (dot) dot.classList.toggle('is-active', active.length > 0);
       const now = Date.now(); const expiredNames = []; let shouldDing = false;
-      container.innerHTML = active.map((session) => {
-        const remaining = session.endTime - now;
-        const expired = remaining <= 0;
-        const warning = !expired && remaining <= 5 * 60000;
-        if (expired) {
-          expiredNames.push(`${session.customerName} (#${session.receiptNo})`);
-          if (!session.alerted) { session.alerted = true; shouldDing = true; }
-        }
-        const totalMs = Math.max(1, (Number(session.durationMins) || 62) * 60000);
-        const percent = Math.max(0, Math.min(100, remaining / totalMs * 100));
-        const start = new Date(session.startTime); const end = new Date(session.endTime);
-        const startText = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
-        const endText = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
-        const cardClass = expired ? 'sess is-expired' : warning ? 'sess is-warning' : 'sess';
-        const timeClass = 'sess-time';
-        return `<article class="${cardClass}" data-session-id="${escapeHtml(session.id)}">
-          <div class="row-between"><div class="grow"><div class="sess-name truncate">${escapeHtml(session.customerName)}</div><div class="sess-meta truncate">#${escapeHtml(session.receiptNo)} • ${escapeHtml(session.summaryText || '')}</div>${session.customerPhone ? `<div class="sess-meta mono">${escapeHtml(session.customerPhone)}</div>` : ''}</div>
-            <div class="text-right"><span class="${timeClass}">${expired ? 'TIME UP ' : ''}${formatRemainingMs(remaining)}</span><span class="sess-range">${escapeHtml(startText)} → ${escapeHtml(endText)}</span></div></div>
-          <div class="progress"><i style="width:${expired ? 100 : percent}%"></i></div>
-          <div class="sess-actions"><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="15" data-price="${escapeHtml(state.prices.ext15)}">+15m (₹${escapeHtml(state.prices.ext15)})</button><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="30" data-price="${escapeHtml(state.prices.ext30)}">+30m (₹${escapeHtml(state.prices.ext30)})</button><button type="button" class="btn btn-rose" data-action="session-exit" data-session-id="${escapeHtml(session.id)}">Exited</button></div>
-        </article>`;
-      }).join('');
+
+      if (!container.children || typeof container.querySelector !== 'function') {
+        container.innerHTML = active.map((session) => {
+          const remaining = session.endTime - now;
+          const expired = remaining <= 0;
+          const warning = !expired && remaining <= 5 * 60000;
+          if (expired) {
+            expiredNames.push(`${session.customerName} (#${session.receiptNo})`);
+            if (!session.alerted) { session.alerted = true; shouldDing = true; }
+          }
+          const totalMs = Math.max(1, (Number(session.durationMins) || 62) * 60000);
+          const percent = Math.max(0, Math.min(100, remaining / totalMs * 100));
+          const start = new Date(session.startTime); const end = new Date(session.endTime);
+          const startText = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+          const endText = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+          const cardClass = expired ? 'sess is-expired' : warning ? 'sess is-warning' : 'sess';
+          return `<article class="${cardClass}" data-session-id="${escapeHtml(session.id)}">
+            <div class="row-between"><div class="grow"><div class="sess-name truncate">${escapeHtml(session.customerName)}</div><div class="sess-meta truncate">#${escapeHtml(session.receiptNo)} • ${escapeHtml(session.summaryText || '')}</div>${session.customerPhone ? `<div class="sess-meta mono">${escapeHtml(session.customerPhone)}</div>` : ''}</div>
+              <div class="text-right"><span class="sess-time">${expired ? 'TIME UP ' : ''}${formatRemainingMs(remaining)}</span><span class="sess-range">${escapeHtml(startText)} → ${escapeHtml(endText)}</span></div></div>
+            <div class="progress"><i style="width:${expired ? 100 : percent}%"></i></div>
+            <div class="sess-actions"><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="15" data-price="${escapeHtml(state.prices.ext15)}">+15m (₹${escapeHtml(state.prices.ext15)})</button><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="30" data-price="${escapeHtml(state.prices.ext30)}">+30m (₹${escapeHtml(state.prices.ext30)})</button><button type="button" class="btn btn-rose" data-action="session-exit" data-session-id="${escapeHtml(session.id)}">Exited</button></div>
+          </article>`;
+        }).join('');
+      } else {
+        const activeIds = new Set(active.map((s) => String(s.id)));
+        Array.from(container.children).forEach((child) => {
+          if (!activeIds.has(child.getAttribute('data-session-id'))) child.remove();
+        });
+
+        active.forEach((session) => {
+          const remaining = session.endTime - now;
+          const expired = remaining <= 0;
+          const warning = !expired && remaining <= 5 * 60000;
+          if (expired) {
+            expiredNames.push(`${session.customerName} (#${session.receiptNo})`);
+            if (!session.alerted) { session.alerted = true; shouldDing = true; }
+          }
+          const totalMs = Math.max(1, (Number(session.durationMins) || 62) * 60000);
+          const percent = Math.max(0, Math.min(100, remaining / totalMs * 100));
+          const start = new Date(session.startTime); const end = new Date(session.endTime);
+          const startText = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+          const endText = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+          const cardClass = expired ? 'sess is-expired' : warning ? 'sess is-warning' : 'sess';
+          const timeClass = 'sess-time';
+          const timeStr = `${expired ? 'TIME UP ' : ''}${formatRemainingMs(remaining)}`;
+          const rangeStr = `${startText} → ${endText}`;
+
+          let card = Array.from(container.children).find((el) => el.getAttribute('data-session-id') === String(session.id));
+          if (!card) {
+            card = document.createElement('article');
+            card.setAttribute('data-session-id', String(session.id));
+            card.className = cardClass;
+            card.innerHTML = `<div class="row-between"><div class="grow"><div class="sess-name truncate">${escapeHtml(session.customerName)}</div><div class="sess-meta truncate">#${escapeHtml(session.receiptNo)} • ${escapeHtml(session.summaryText || '')}</div>${session.customerPhone ? `<div class="sess-meta mono">${escapeHtml(session.customerPhone)}</div>` : ''}</div>
+              <div class="text-right"><span class="${timeClass}">${escapeHtml(timeStr)}</span><span class="sess-range">${escapeHtml(rangeStr)}</span></div></div>
+            <div class="progress"><i style="width:${expired ? 100 : percent}%"></i></div>
+            <div class="sess-actions"><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="15" data-price="${escapeHtml(state.prices.ext15)}">+15m (₹${escapeHtml(state.prices.ext15)})</button><button type="button" class="btn btn-card" data-action="session-extend" data-session-id="${escapeHtml(session.id)}" data-mins="30" data-price="${escapeHtml(state.prices.ext30)}">+30m (₹${escapeHtml(state.prices.ext30)})</button><button type="button" class="btn btn-rose" data-action="session-exit" data-session-id="${escapeHtml(session.id)}">Exited</button></div>`;
+            container.appendChild(card);
+          } else {
+            if (card.className !== cardClass) card.className = cardClass;
+            const timeEl = card.querySelector('.sess-time');
+            if (timeEl && timeEl.textContent !== timeStr) timeEl.textContent = timeStr;
+            const rangeEl = card.querySelector('.sess-range');
+            if (rangeEl && rangeEl.textContent !== rangeStr) rangeEl.textContent = rangeStr;
+            const progBar = card.querySelector('.progress > i');
+            const widthStr = `${expired ? 100 : percent}%`;
+            if (progBar && progBar.style.width !== widthStr) progBar.style.width = widthStr;
+          }
+        });
+      }
       const banner = $('expiredAlertBanner');
       if (expiredNames.length && !state.expiredAlertDismissed) {
         text('expiredAlertText', `TIME EXPIRED: ${expiredNames.join(', ')}`); banner?.classList.remove('hidden');
@@ -3868,7 +3937,7 @@
         return `<tr><td>${escapeHtml(formatDateKeyPretty(key))}</td><td>${escapeHtml(day.totalReceipts)}</td><td>${escapeHtml(day.totalAdmissions)}</td><td>${escapeHtml(day.trampolineQty)} (${escapeHtml(formatCompactMoney(day.trampolineRev))})</td><td>${escapeHtml(day.softplayQty)} (${escapeHtml(formatCompactMoney(day.softplayRev))})</td><td>${escapeHtml(formatCompactMoney(day.extrasRev))}</td><td>-${escapeHtml(formatCompactMoney(day.discountTotal))}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatCompactMoney(day.netRevenue))}</td></tr>`;
       }).join('');
       const receiptRows = records.map((record) => `<tr><td>${escapeHtml(formatDateKeyPretty(record.dateKey))} ${escapeHtml(record.time || '')}</td><td><b>#${escapeHtml(record.receiptNo || '')}</b></td><td>${escapeHtml(record.customerName || '-')}</td><td>${escapeHtml(record.customerPhone || '-')}</td><td>${escapeHtml(record.itemsSummary || '-')}</td><td>${record.discountAmount > 0 ? `-${escapeHtml(formatMoney(record.discountAmount))}` : '-'}</td><td>${escapeHtml(record.paymentMode || 'CASH')}</td><td>${escapeHtml(record.paymentReference || '-')}</td><td style="text-align:right;font-weight:bold">${escapeHtml(formatMoney(record.grandTotal || 0))}</td></tr>`).join('');
-      return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>FunZuno A4 Report</title><style id="fzReportStyle">@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body,.rpt-root{font-family:Arial,sans-serif;color:#000;background:#fff;font-size:11px;margin:0}.rpt-root h1{font-size:22px;margin:0}.rpt-root h2{font-size:14px;margin:18px 0 6px;text-transform:uppercase}.rpt-header{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:10px}.rpt-header p{margin:4px 0}.rpt-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}.rpt-kpi{border:1px solid #000;border-radius:6px;padding:8px}.rpt-kpi b{display:block;font-size:18px;margin-top:4px}.rpt-table{width:100%;border-collapse:collapse;margin-bottom:16px}.rpt-table th,.rpt-table td{border-bottom:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top}.rpt-table th{border-bottom:2px solid #000;text-transform:uppercase;font-size:10px}</style></head><body><div class="rpt-root"><header class="rpt-header"><div><h1>FUNZUNO — SALES &amp; CUSTOMER REPORT</h1><p>Period: <b>${escapeHtml(label)}</b></p></div><div style="text-align:right">Generated: ${escapeHtml(new Date().toLocaleString('en-IN'))}<br>Cashier: ${escapeHtml($('receiptCashier')?.textContent || 'Dinesh')}</div></header><div class="rpt-kpis"><div class="rpt-kpi">Total Admissions<b>${escapeHtml(aggregate.totalAdmissions)}</b>${escapeHtml(aggregate.totalReceipts)} receipts</div><div class="rpt-kpi">Trampoline Park<b>${escapeHtml(aggregate.trampolineQty)}</b>${escapeHtml(formatCompactMoney(aggregate.trampolineRev))}</div><div class="rpt-kpi">Soft Play<b>${escapeHtml(aggregate.softplayQty)}</b>${escapeHtml(formatCompactMoney(aggregate.softplayRev))}</div><div class="rpt-kpi">Extras / Discounts<b>${escapeHtml(formatCompactMoney(aggregate.extrasRev))}</b>-${escapeHtml(formatCompactMoney(aggregate.discountTotal))}</div><div class="rpt-kpi">Net Revenue<b>${escapeHtml(formatCompactMoney(aggregate.netRevenue))}</b>Cash ${escapeHtml(formatCompactMoney(aggregate.cashRevenue))} | UPI ${escapeHtml(formatCompactMoney(aggregate.upiRevenue))}</div></div><h2>Day-by-Day Summary</h2><table class="rpt-table"><thead><tr><th>Date</th><th>Receipts</th><th>Admissions</th><th>Trampoline</th><th>Soft Play</th><th>Extras</th><th>Discounts</th><th>Net Revenue</th></tr></thead><tbody>${dayRows || '<tr><td colspan="8">No dates recorded.</td></tr>'}</tbody></table><h2>Detailed Receipt &amp; Customer Marketing List</h2><table class="rpt-table"><thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer</th><th>Phone</th><th>Items</th><th>Discount</th><th>Mode</th><th>UPI Reference</th><th>Paid</th></tr></thead><tbody>${receiptRows || '<tr><td colspan="8">No receipts recorded.</td></tr>'}</tbody></table></div></body></html>`;
+      return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>FunZuno A4 Report</title><style id="fzReportStyle">@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body,.rpt-root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#000;background:#fff;font-size:11px;margin:0}.rpt-root h1{font-size:22px;margin:0}.rpt-root h2{font-size:14px;margin:18px 0 6px;text-transform:uppercase}.rpt-header{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:10px}.rpt-header p{margin:4px 0}.rpt-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0}.rpt-kpi{border:1px solid #000;border-radius:6px;padding:8px}.rpt-kpi b{display:block;font-size:18px;margin-top:4px}.rpt-table{width:100%;border-collapse:collapse;margin-bottom:16px}.rpt-table th,.rpt-table td{border-bottom:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top}.rpt-table th{border-bottom:2px solid #000;text-transform:uppercase;font-size:10px}</style></head><body><div class="rpt-root"><header class="rpt-header"><div><h1>FUNZUNO — SALES &amp; CUSTOMER REPORT</h1><p>Period: <b>${escapeHtml(label)}</b></p></div><div style="text-align:right">Generated: ${escapeHtml(new Date().toLocaleString('en-IN'))}<br>Cashier: ${escapeHtml($('receiptCashier')?.textContent || 'Dinesh')}</div></header><div class="rpt-kpis"><div class="rpt-kpi">Total Admissions<b>${escapeHtml(aggregate.totalAdmissions)}</b>${escapeHtml(aggregate.totalReceipts)} receipts</div><div class="rpt-kpi">Trampoline Park<b>${escapeHtml(aggregate.trampolineQty)}</b>${escapeHtml(formatCompactMoney(aggregate.trampolineRev))}</div><div class="rpt-kpi">Soft Play<b>${escapeHtml(aggregate.softplayQty)}</b>${escapeHtml(formatCompactMoney(aggregate.softplayRev))}</div><div class="rpt-kpi">Extras / Discounts<b>${escapeHtml(formatCompactMoney(aggregate.extrasRev))}</b>-${escapeHtml(formatCompactMoney(aggregate.discountTotal))}</div><div class="rpt-kpi">Net Revenue<b>${escapeHtml(formatCompactMoney(aggregate.netRevenue))}</b>Cash ${escapeHtml(formatCompactMoney(aggregate.cashRevenue))} | UPI ${escapeHtml(formatCompactMoney(aggregate.upiRevenue))}</div></div><h2>Day-by-Day Summary</h2><table class="rpt-table"><thead><tr><th>Date</th><th>Receipts</th><th>Admissions</th><th>Trampoline</th><th>Soft Play</th><th>Extras</th><th>Discounts</th><th>Net Revenue</th></tr></thead><tbody>${dayRows || '<tr><td colspan="8">No dates recorded.</td></tr>'}</tbody></table><h2>Detailed Receipt &amp; Customer Marketing List</h2><table class="rpt-table"><thead><tr><th>Date &amp; Time</th><th>Receipt #</th><th>Customer</th><th>Phone</th><th>Items</th><th>Discount</th><th>Mode</th><th>UPI Reference</th><th>Paid</th></tr></thead><tbody>${receiptRows || '<tr><td colspan="8">No receipts recorded.</td></tr>'}</tbody></table></div></body></html>`;
     }
 
     function exportReportHtml() {

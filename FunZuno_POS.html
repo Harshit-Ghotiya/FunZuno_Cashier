@@ -69,7 +69,7 @@
       --t-emerald: #34d399;
       --t-indigo: #a5b4fc;
       --t-amber: #fbbf24;
-      --t-rose: #fb7185;
+      --t-rose: #fda4af;
       color-scheme: dark;
     }
     @media (prefers-color-scheme: dark) {
@@ -86,7 +86,7 @@
         --t-emerald: #34d399;
         --t-indigo: #a5b4fc;
         --t-amber: #fbbf24;
-        --t-rose: #fb7185;
+        --t-rose: #fda4af;
         color-scheme: dark;
       }
     }
@@ -281,16 +281,16 @@
     .brand { display: flex; align-items: center; gap: .75rem; }
     .brand-logo {
       width: 2.5rem; height: 2.5rem; border-radius: 1rem;
-      background: linear-gradient(135deg, #34d399, #0d9488);
+      background: var(--emerald);
       color: #fff; display: flex; align-items: center; justify-content: center;
-      font-size: 1.3rem; box-shadow: 0 4px 10px rgba(16, 185, 129, .25);
+      font-size: 1.3rem; box-shadow: var(--shadow-sm);
     }
     :root[data-theme="dark"] .brand-logo { box-shadow: var(--shadow-card); }
     .brand h1 { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
     .brand p { font-size: 11px; color: var(--text-2); }
     .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 
-    .alert-strip { background: var(--rose); color: #fff; padding: .6rem 1rem; box-shadow: 0 4px 12px rgba(225, 29, 72, .35); }
+    .alert-strip { background: var(--rose); color: #fff; padding: .6rem 1rem; box-shadow: var(--shadow-sm); border-left: 4px solid var(--rose-hi); }
     .alert-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: 12px; }
     .alert-bell { display: inline-flex; padding: .25rem; border-radius: 999px; background: #fff; color: var(--rose); animation: bell-bounce 1s infinite; }
     @keyframes bell-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
@@ -447,22 +447,29 @@
     .rc-totals .rc-line + .rc-line { margin-top: .15rem; }
     .rc-grand { font-size: 14px; font-weight: 900; margin: .15rem 0; }
     .rc-grand > span:last-child { font-size: 15px; }
-    .rc-qr { margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed #94a3b8; display: flex; flex-direction: column; align-items: center; text-align: center; }
-    .rc-qr-label { font-size: 11px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem; }
+    .rc-qr { margin-top: .5rem; padding-top: .5rem; border-top: 1px dashed #475569; display: flex; flex-direction: column; align-items: center; text-align: center; color: #0f172a; }
+    .rc-qr-label { font-size: 11px; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; margin-bottom: .25rem; color: #0f172a; }
     .rc-qr-box { background: #fff; padding: 2px; border: 1px solid #000; line-height: 0; }
     .rc-qr-box svg, .rc-qr-box img { display: block; }
-    .rc-qr-cap { font-size: 10px; font-weight: 700; margin-top: .2rem; color: #334155; word-break: break-all; }
-    .rc-qr-setup { cursor: pointer; padding: .75rem; border: 2px dashed #94a3b8; border-radius: 4px; max-width: 170px; line-height: 1.3; color: #475569; font-size: 11px; font-weight: 700; font-family: var(--font-sans); }
+    .rc-qr-cap { font-size: 11px; font-weight: 700; margin-top: .2rem; color: #1e293b; word-break: break-all; }
+    .rc-qr-setup { cursor: pointer; padding: .75rem; border: 2px dashed #475569; border-radius: 4px; max-width: 170px; line-height: 1.3; color: #1e293b; font-size: 11px; font-weight: 700; font-family: var(--font-sans); }
     .rc-foot { text-align: center; margin-top: .35rem; }
-    .rc-thanks { font-weight: 900; letter-spacing: .08em; font-size: 12px; }
-    .rc-rules { font-size: 11px; color: #475569; line-height: 1.3; margin-top: .25rem; }
+    .rc-thanks { font-weight: 900; letter-spacing: .08em; font-size: 12px; color: #0f172a; }
+    .rc-rules { font-size: 11px; color: #334155; line-height: 1.3; margin-top: .25rem; }
     .rc-barcode { display: block; width: 12rem; height: 2.25rem; margin: .5rem auto 0; }
-    .rc-barcode-text { font-size: 10px; letter-spacing: .2em; color: #64748b; margin-top: .1rem; }
+    .rc-barcode-text { font-size: 11px; letter-spacing: .2em; color: #1e293b; margin-top: .1rem; }
 
     /* =====================================================================
        8. LIVE SESSIONS SIDEBAR
        ===================================================================== */
     .col-sessions { display: flex; flex-direction: column; max-height: calc(100vh - 6rem); min-height: 22rem; }
+    .filter-pills { display: flex; gap: .35rem; padding: .35rem 0; overflow-x: auto; scrollbar-width: none; }
+    .filter-pills::-webkit-scrollbar { display: none; }
+    .filter-pills .btn { font-size: 11px; padding: .3rem .6rem; white-space: nowrap; border-radius: 999px; }
+    .filter-pills .btn.is-active { background: var(--emerald); color: #fff; font-weight: 700; }
+    .split-box { background: var(--bg-subtle); border: 1px solid var(--border); border-radius: .85rem; padding: .75rem; }
+    .split-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; align-items: start; }
+    @media (max-width: 580px) { .split-grid { grid-template-columns: 1fr; } }
     .live-dot { width: .6rem; height: .6rem; border-radius: 999px; background: var(--text-2); opacity: .4; }
     .live-dot.is-active { background: var(--emerald-accent); opacity: 1; animation: live-pulse 2s infinite; }
     @keyframes live-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
@@ -974,6 +981,7 @@
               <button type="button" class="btn" data-action="pay-mode" data-mode="CASH" aria-pressed="true"><svg class="ic"><use href="#i-cash"/></svg>Cash</button>
               <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / DESK" aria-pressed="false" title="Customer scans the physical UPI QR / speaker machine on the counter desk"><svg class="ic"><use href="#i-scan"/></svg>UPI on Desk</button>
               <button type="button" class="btn" data-action="pay-mode" data-mode="UPI / QR" aria-pressed="false" title="Print the UPI QR code directly on the receipt (UTR optional)"><svg class="ic"><use href="#i-qr"/></svg>Print UPI QR</button>
+              <button type="button" class="btn" data-action="pay-mode" data-mode="SPLIT" aria-pressed="false" title="Part in cash, remaining balance via UPI"><svg class="ic"><use href="#i-wallet"/></svg>Split Cash+UPI</button>
             </div>
           </div>
 
@@ -995,9 +1003,11 @@
               </div>
               <div class="chips" style="margin-top:.5rem">
                 <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="exact">Exact</button>
-                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="500">₹500</button>
-                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="1000">₹1k</button>
-                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="2000">₹2k</button>
+                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="100">+₹100</button>
+                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="200">+₹200</button>
+                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="500">+₹500</button>
+                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="1000">+₹1k</button>
+                <button type="button" class="btn btn-subtle btn-sm" data-action="tender" data-value="clear">Clear</button>
               </div>
             </div>
             <div class="change-box subtle">
@@ -1007,6 +1017,40 @@
                 <span id="changeStatusHint" class="fs-xs muted">Enter cash received (or tap Exact)</span>
               </div>
               <div class="foot"><span>Payable:</span><b id="summaryBillAmount">₹0.00</b></div>
+            </div>
+          </div>
+
+          <div id="splitCalculatorSection" class="hidden split-box stack-sm" style="margin-top:.5rem">
+            <div class="row-between">
+              <span style="font-size:12px;font-weight:700;color:var(--text)"><svg class="ic t-indigo"><use href="#i-wallet"/></svg> Split Tender Breakdown</span>
+              <span class="fs-xs muted">Cash + UPI Combination</span>
+            </div>
+            <div class="split-grid">
+              <div>
+                <label for="splitCashInput" class="field-label muted" style="font-size:11px;font-weight:600">1. Cash Portion (₹)</label>
+                <div class="input-prefix">
+                  <span>₹</span>
+                  <input type="number" id="splitCashInput" class="input input-lg" min="0" step="any" inputmode="decimal" placeholder="0">
+                </div>
+                <div class="chips" style="margin-top:.4rem">
+                  <button type="button" class="btn btn-subtle btn-sm" data-action="split-cash-preset" data-value="half">50%</button>
+                  <button type="button" class="btn btn-subtle btn-sm" data-action="split-cash-preset" data-value="100">+₹100</button>
+                  <button type="button" class="btn btn-subtle btn-sm" data-action="split-cash-preset" data-value="500">+₹500</button>
+                  <button type="button" class="btn btn-subtle btn-sm" data-action="split-cash-preset" data-value="clear">Reset</button>
+                </div>
+              </div>
+              <div class="change-box subtle" style="padding:.75rem">
+                <span style="font-size:11px;font-weight:700;text-transform:uppercase" class="muted">2. Remaining UPI Due</span>
+                <div>
+                  <div id="splitRemainingUpiDisplay" class="val t-indigo">₹0.00</div>
+                  <span id="splitStatusHint" class="fs-xs muted">Pay balance via counter QR</span>
+                </div>
+                <div style="margin-top:.4rem">
+                  <button type="button" class="btn btn-sm btn-subtle grow" data-action="show-split-qr" style="width:100%;font-size:11px">
+                    <svg class="ic t-indigo"><use href="#i-qr"/></svg> Show UPI QR for Balance
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1090,6 +1134,8 @@
             <div class="rc-line hidden" id="receiptTaxRow"><span id="receiptTaxLabel">GST (18%):</span><span id="receiptTaxAmount">₹0.00</span></div>
             <div class="rc-line rc-grand rc-strong"><span>Total Payment:</span><span id="receiptTotalAmount">₹0.00</span></div>
             <div class="rc-line"><span>Payment Mode:</span><span id="receiptPaymentMode">CASH</span></div>
+            <div class="rc-line hidden" id="receiptSplitCashRow"><span>Cash Paid:</span><span id="receiptSplitCash">₹0.00</span></div>
+            <div class="rc-line hidden" id="receiptSplitUpiRow"><span>UPI Paid:</span><span id="receiptSplitUpi">₹0.00</span></div>
             <div class="rc-line hidden" id="receiptReferenceRow"><span>UPI Reference:</span><span id="receiptPaymentReference">--</span></div>
             <div class="rc-line hidden" id="receiptCompReasonRow"><span>Complimentary Note:</span><span id="receiptCompReason">--</span></div>
             <div class="rc-line hidden" id="receiptTenderedRow"><span>Cash Received:</span><span id="receiptCashTendered">₹0.00</span></div>
@@ -1132,6 +1178,13 @@
       <div class="row-between" style="padding:.6rem 0;border-bottom:1px solid var(--border)">
         <span class="fs-xs muted">Timers auto-start when you print</span>
         <button type="button" class="btn btn-subtle btn-sm" data-action="manual-session">+ Start Manual Timer</button>
+      </div>
+
+      <div class="filter-pills" role="tablist" aria-label="Session filters" style="border-bottom:1px solid var(--border);padding:.4rem 0">
+        <button type="button" class="btn btn-subtle is-active" data-action="filter-sessions" data-filter="all">All (<span id="sessFilterAllCount">0</span>)</button>
+        <button type="button" class="btn btn-subtle" data-action="filter-sessions" data-filter="trampoline">Trampoline</button>
+        <button type="button" class="btn btn-subtle" data-action="filter-sessions" data-filter="softplay">Soft Play</button>
+        <button type="button" class="btn btn-subtle" data-action="filter-sessions" data-filter="expiring">Expiring &lt;5m</button>
       </div>
 
       <div id="liveSessionsList" class="sessions-list"></div>
@@ -1434,6 +1487,42 @@
     </div>
   </dialog>
 
+  <!-- ================= DIALOG: Supervisor Void & Reissue ================= -->
+  <dialog id="voidModal" class="dlg-md" closedby="any" aria-labelledby="voidModalTitle">
+    <div class="dlg-head">
+      <h2 id="voidModalTitle" style="color:var(--rose)"><svg class="ic ic-lg" style="color:var(--rose)"><use href="#i-trash"/></svg> Void &amp; Reissue Receipt</h2>
+      <button type="button" class="dlg-close" data-action="close-dialog" data-target="voidModal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="dlg-body stack">
+      <div class="card subtle stack-xs" style="padding:.75rem">
+        <div class="row-between">
+          <span class="fs-xs muted">Receipt to Void:</span>
+          <b id="voidModalReceiptNo" class="mono t-rose">#FZ-1001</b>
+        </div>
+        <div class="row-between">
+          <span class="fs-xs muted">Customer / Bill:</span>
+          <span id="voidModalDetails" class="fs-xs fw-700">--</span>
+        </div>
+      </div>
+      <div>
+        <label for="voidReasonInput" class="field-label muted" style="font-size:11px;font-weight:600">Select or Type Void Reason (required for audit log)</label>
+        <div class="chips" style="margin:.4rem 0">
+          <button type="button" class="btn btn-subtle btn-sm" data-action="set-void-reason" data-value="Customer cancellation">Cancellation</button>
+          <button type="button" class="btn btn-subtle btn-sm" data-action="set-void-reason" data-value="Wrong ticket / count selected">Wrong Ticket</button>
+          <button type="button" class="btn btn-subtle btn-sm" data-action="set-void-reason" data-value="Payment mode correction">Payment Correction</button>
+          <button type="button" class="btn btn-subtle btn-sm" data-action="set-void-reason" data-value="Cashier entry mistake">Entry Mistake</button>
+        </div>
+        <input type="text" id="voidReasonInput" class="input" maxlength="80" autocomplete="off" placeholder="e.g. Wrong tickets chosen by customer">
+      </div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn btn-subtle" data-action="close-dialog" data-target="voidModal">Cancel</button>
+      <button type="button" class="btn" data-action="confirm-void" style="background:var(--rose);color:#fff">
+        <svg class="ic"><use href="#i-trash"/></svg> Confirm Void &amp; Reissue
+      </button>
+    </div>
+  </dialog>
+
   <!-- ================= DIALOG: Printer tips ================= -->
   <dialog id="setupGuideModal" class="dlg-lg" closedby="any" aria-labelledby="setupGuideModalTitle">
     <div class="dlg-head">
@@ -1551,6 +1640,8 @@
       paymentMode: 'CASH',
       printQrOnReceipt: false,
       cashTendered: 0,
+      splitCash: 0,
+      sessionFilter: 'all',
       paymentReference: '',
       receiptSequence: 1001,
       receiptOverride: '',
@@ -1825,6 +1916,7 @@
       ['ext15Qty', 'e1'], ['ext30Qty', 'e3'], ['extrasRev', 'er'], ['itemsSummary', 's'], ['subtotal', 'sb'],
       ['discountPercent', 'dp'], ['discountAmount', 'da'], ['taxMode', 'tm'], ['taxPercent', 'tp'], ['taxAmount', 'ta'],
       ['grandTotal', 'gt'], ['paymentMode', 'pm'], ['cashTenderedPaise', 'ct'], ['changePaise', 'ch'],
+      ['splitCashPaise', 'sc'], ['splitUpiPaise', 'su'],
       ['paymentReference', 'pr'], ['recordId', 'id']
     ];
 
@@ -1883,6 +1975,8 @@
         : value.grandTotal;
       value.cashTenderedPaise = Math.max(0, Number.isSafeInteger(Number(value.cashTenderedPaise)) ? Number(value.cashTenderedPaise) : toPaise(value.cashTendered));
       value.changePaise = Math.max(0, Number.isSafeInteger(Number(value.changePaise)) ? Number(value.changePaise) : toPaise(value.change));
+      value.splitCashPaise = Math.max(0, Number.isSafeInteger(Number(value.splitCashPaise)) ? Number(value.splitCashPaise) : 0);
+      value.splitUpiPaise = Math.max(0, Number.isSafeInteger(Number(value.splitUpiPaise)) ? Number(value.splitUpiPaise) : 0);
       value.paymentReference = String(value.paymentReference || '');
       value.recordId = String(value.recordId || `${value.dateKey}:${receiptNo}:${value.timestamp ?? index}`);
       return value;
@@ -1934,6 +2028,8 @@
           if (r.paymentMode && r.paymentMode !== 'CASH') item.pm = r.paymentMode;
           if (r.cashTenderedPaise) item.ct = r.cashTenderedPaise;
           if (r.changePaise) item.ch = r.changePaise;
+          if (r.splitCashPaise) item.sc = r.splitCashPaise;
+          if (r.splitUpiPaise) item.su = r.splitUpiPaise;
           if (r.paymentReference) item.pr = r.paymentReference;
           const defaultId = `${dateKey}:${r.receiptNo}:${r.timestamp ?? index}`;
           if (r.recordId && r.recordId !== defaultId) item.id = r.recordId;
@@ -2855,18 +2951,20 @@
     }
 
     function isUpiPaymentMode(mode = state.paymentMode) {
-      return mode === 'UPI / QR' || mode === 'UPI / DESK' || String(mode || '').startsWith('UPI');
+      return mode === 'UPI / QR' || mode === 'UPI / DESK' || mode === 'SPLIT' || String(mode || '').startsWith('UPI');
     }
 
     function setPaymentMode(mode) {
-      const nextMode = mode === 'UPI / QR' ? 'UPI / QR' : mode === 'UPI / DESK' ? 'UPI / DESK' : 'CASH';
+      const nextMode = mode === 'UPI / QR' ? 'UPI / QR' : mode === 'UPI / DESK' ? 'UPI / DESK' : mode === 'SPLIT' ? 'SPLIT' : 'CASH';
       const changed = nextMode !== state.paymentMode;
       state.paymentMode = nextMode;
       if (changed) {
         state.paymentReference = '';
         state.cashTendered = 0;
+        state.splitCash = 0;
         if ($('paymentReferenceInput')) $('paymentReferenceInput').value = '';
         if ($('cashTenderedInput')) $('cashTenderedInput').value = '';
+        if ($('splitCashInput')) $('splitCashInput').value = '';
       }
       if (nextMode === 'UPI / QR') state.printQrOnReceipt = true;
       else if (nextMode === 'UPI / DESK' || nextMode === 'CASH') state.printQrOnReceipt = false;
@@ -2875,7 +2973,48 @@
         button.setAttribute('aria-pressed', String(button.dataset.mode === state.paymentMode));
       });
       $('cashCalculatorSection')?.classList.toggle('hidden', state.paymentMode !== 'CASH');
+      $('splitCalculatorSection')?.classList.toggle('hidden', state.paymentMode !== 'SPLIT');
       $('upiReferenceSection')?.classList.toggle('hidden', !isUpiPaymentMode(state.paymentMode));
+      if (nextMode === 'SPLIT') calculateSplitTender();
+      renderReceipt();
+    }
+
+    function calculateSplitTender() {
+      const totals = computeTotals();
+      const input = $('splitCashInput');
+      const totalPaise = totals.grandTotalPaise;
+      let cashPaise = toPaise(input?.value);
+      if (input && (input.value === '' || input.value === undefined)) {
+        cashPaise = Math.round(totalPaise / 2);
+        input.value = (fromPaise(cashPaise)).toFixed(0);
+      }
+      cashPaise = Math.min(totalPaise, Math.max(0, cashPaise));
+      state.splitCash = fromPaise(cashPaise);
+      const upiPaise = Math.max(0, totalPaise - cashPaise);
+      const display = $('splitRemainingUpiDisplay');
+      const hint = $('splitStatusHint');
+      if (display) display.textContent = formatMoney(upiPaise, true);
+      if (hint) hint.textContent = upiPaise > 0 ? `Pay balance ${formatMoney(upiPaise, true)} via UPI QR` : 'Full bill covered in cash';
+      $('receiptSplitCashRow')?.classList.toggle('hidden', state.paymentMode !== 'SPLIT');
+      $('receiptSplitUpiRow')?.classList.toggle('hidden', state.paymentMode !== 'SPLIT');
+      text('receiptSplitCash', formatMoney(cashPaise, true));
+      text('receiptSplitUpi', formatMoney(upiPaise, true));
+    }
+
+    function setSplitCashPreset(value) {
+      const totals = computeTotals();
+      const input = $('splitCashInput');
+      if (!input) return;
+      if (value === 'half') {
+        input.value = Math.round(totals.grandTotal / 2).toFixed(0);
+      } else if (value === 'clear') {
+        input.value = '0';
+      } else {
+        const addAmt = Number(value) || 0;
+        const current = Number(input.value) || 0;
+        input.value = Math.min(totals.grandTotal, current + addAmt).toFixed(0);
+      }
+      calculateSplitTender();
       renderReceipt();
     }
 
@@ -2896,8 +3035,10 @@
       text('toggleReceiptQrText', `Print QR on Receipt: ${state.printQrOnReceipt ? 'ON' : 'OFF'}`);
     }
 
-    function openScreenQrModal() {
-      const total = computeTotals().grandTotal;
+    function openScreenQrModal(customAmount) {
+      const totals = computeTotals();
+      const defaultTotal = state.paymentMode === 'SPLIT' ? Math.max(0, totals.grandTotal - (state.splitCash || 0)) : totals.grandTotal;
+      const total = customAmount !== undefined && Number.isFinite(Number(customAmount)) ? Number(customAmount) : defaultTotal;
       const qr = buildQrMarkup(total, 210);
       if (!qr) {
         showToast('Set your PhonePe number / UPI ID or upload a QR image first!', 'warning');
@@ -2912,7 +3053,17 @@
 
     function setTendered(value) {
       const input = $('cashTenderedInput');
-      if (input) input.value = value === 'exact' ? computeTotals().grandTotal.toFixed(2) : value;
+      if (!input) return;
+      const totals = computeTotals();
+      if (value === 'exact') {
+        input.value = totals.grandTotal.toFixed(2);
+      } else if (value === 'clear') {
+        input.value = '';
+      } else {
+        const addAmt = Number(value) || 0;
+        const current = Number(input.value) || 0;
+        input.value = (current + addAmt).toFixed(current % 1 !== 0 ? 2 : 0);
+      }
       calculateChange();
     }
 
@@ -3001,7 +3152,7 @@
         ? 'DUPLICATE COPY'
         : (state.discountPercent === 100 && totals.subtotalPaise > 0)
           ? 'COMPLIMENTARY RECEIPT'
-          : (isUpiPaymentMode(state.paymentMode) ? 'UPI RECEIPT' : 'CASH RECEIPT');
+          : (state.paymentMode === 'SPLIT' ? 'SPLIT PAYMENT RECEIPT' : (isUpiPaymentMode(state.paymentMode) ? 'UPI RECEIPT' : 'CASH RECEIPT'));
       text('rcTitle', titleText);
       $('receiptSubtotalRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
       $('receiptDiscountRow')?.classList.toggle('hidden', !(state.discountPercent > 0 && totals.subtotalPaise > 0));
@@ -3017,7 +3168,14 @@
       text('receiptTotalAmount', formatMoney(totals.grandTotalPaise, true));
       text('grandTotalBanner', formatMoney(totals.grandTotalPaise, true));
       text('summaryBillAmount', formatMoney(totals.grandTotalPaise, true));
-      text('receiptPaymentMode', state.discountPercent === 100 && totals.subtotalPaise > 0 ? 'COMPLIMENTARY' : state.paymentMode);
+      const isSplit = state.paymentMode === 'SPLIT';
+      const splitCashPaise = isSplit ? Math.min(totals.grandTotalPaise, toPaise($('splitCashInput')?.value || state.splitCash || totals.grandTotal / 2)) : 0;
+      const splitUpiPaise = isSplit ? Math.max(0, totals.grandTotalPaise - splitCashPaise) : 0;
+      $('receiptSplitCashRow')?.classList.toggle('hidden', !isSplit);
+      $('receiptSplitUpiRow')?.classList.toggle('hidden', !isSplit);
+      text('receiptSplitCash', formatMoney(splitCashPaise, true));
+      text('receiptSplitUpi', formatMoney(splitUpiPaise, true));
+      text('receiptPaymentMode', state.discountPercent === 100 && totals.subtotalPaise > 0 ? 'COMPLIMENTARY' : (isSplit ? 'SPLIT (CASH + UPI)' : state.paymentMode));
       $('receiptReferenceRow')?.classList.toggle('hidden', !isUpiPaymentMode(state.paymentMode) || !state.paymentReference);
       text('receiptPaymentReference', state.paymentReference || '--');
       $('receiptCompReasonRow')?.classList.toggle('hidden', !(state.discountPercent === 100 && compReason));
@@ -3184,6 +3342,7 @@
         complimentaryReason: String(state.complimentaryReason || $('complimentaryReasonInput')?.value || '').trim(),
         paymentMode: state.paymentMode,
         cashTenderedPaise: toPaise(state.cashTendered),
+        splitCashPaise: state.paymentMode === 'SPLIT' ? toPaise($('splitCashInput')?.value || state.splitCash || 0) : 0,
         paymentReference: String(state.paymentReference || '').trim(),
         customer: currentCustomer()
       });
@@ -3208,6 +3367,9 @@
       if (quantities.ext30) summary.push(`+30m x${quantities.ext30}`);
       state.customItems.forEach((item) => summary.push(`${item.name} (${formatMoney(item.pricePaise ?? toPaise(item.price), true)})`));
       if (state.discountPercent === 100 && compReason) summary.push(`Comp: ${compReason}`);
+      const isSplit = state.paymentMode === 'SPLIT';
+      const splitCashPaise = isSplit ? Math.min(totals.grandTotalPaise, toPaise($('splitCashInput')?.value || state.splitCash || totals.grandTotal / 2)) : 0;
+      const splitUpiPaise = isSplit ? Math.max(0, totals.grandTotalPaise - splitCashPaise) : 0;
       const record = {
         receiptNo, dateKey, billId,
         eventType: 'SALE',
@@ -3224,8 +3386,10 @@
         discountAmount: totals.discountAmount, taxMode: totals.taxMode || 'none', taxPercent: totals.taxPercent || 0, taxAmount: totals.taxAmount || 0,
         grandTotal: totals.grandTotal, grandTotalPaise: totals.grandTotalPaise,
         paymentMode: state.discountPercent === 100 && totals.grandTotalPaise === 0 ? 'COMPLIMENTARY' : state.paymentMode,
-        cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : 0,
+        cashTenderedPaise: state.paymentMode === 'CASH' ? toPaise(state.cashTendered) : (isSplit ? splitCashPaise : 0),
         changePaise: state.paymentMode === 'CASH' ? Math.max(0, toPaise(state.cashTendered) - totals.grandTotalPaise) : 0,
+        splitCashPaise: isSplit ? splitCashPaise : 0,
+        splitUpiPaise: isSplit ? splitUpiPaise : 0,
         paymentReference: isUpiPaymentMode(state.paymentMode) ? String(state.paymentReference || '').trim() : (state.discountPercent === 100 ? compReason : ''),
         recordId: `${dateKey}:${receiptNo}:${now.getTime()}`
       };
@@ -3338,6 +3502,7 @@
         committedRevision: state.committedRevision, replacesReceiptNo: state.replacesReceiptNo, isDuplicateReprint: state.isDuplicateReprint,
         name: $('customerNameInput')?.value || '', phone: $('customerPhoneInput')?.value || '',
         cash: $('cashTenderedInput')?.value || '', paymentRef: $('paymentReferenceInput')?.value || '',
+        splitCash: $('splitCashInput')?.value || '',
         compReason: $('complimentaryReasonInput')?.value || '',
         customName: $('customItemName')?.value || '', customPrice: $('customItemPrice')?.value || '', discount: $('customDiscountInput')?.value || ''
       };
@@ -3354,6 +3519,7 @@
       if ($('customerNameInput')) $('customerNameInput').value = snapshot.name;
       if ($('customerPhoneInput')) $('customerPhoneInput').value = snapshot.phone;
       if ($('cashTenderedInput')) $('cashTenderedInput').value = snapshot.cash;
+      if ($('splitCashInput')) $('splitCashInput').value = snapshot.splitCash || '';
       if ($('paymentReferenceInput')) $('paymentReferenceInput').value = snapshot.paymentRef || '';
       if ($('complimentaryReasonInput')) $('complimentaryReasonInput').value = snapshot.compReason || '';
       if ($('customItemName')) $('customItemName').value = snapshot.customName;
@@ -3429,13 +3595,23 @@
       const active = liveSessions.filter((session) => session.status === 'active');
       const exited = liveSessions.filter((session) => session.status === 'exited' && session.dateKey === getLocalDateKey()).length;
       text('activeSessionsBadge', `${active.length} Active`); text('exitedTodayCount', exited);
+      text('sessFilterAllCount', active.length);
       $('liveSessionsEmpty')?.classList.toggle('hidden', active.length > 0);
       const dot = document.querySelector('.live-dot');
       if (dot) dot.classList.toggle('is-active', active.length > 0);
       const now = Date.now(); const expiredNames = []; let shouldDing = false;
 
+      let displayed = active;
+      if (state.sessionFilter === 'trampoline') {
+        displayed = active.filter((s) => String(s.summaryText || '').toLowerCase().includes('trampoline'));
+      } else if (state.sessionFilter === 'softplay') {
+        displayed = active.filter((s) => String(s.summaryText || '').toLowerCase().includes('soft'));
+      } else if (state.sessionFilter === 'expiring') {
+        displayed = active.filter((s) => s.endTime - now <= 5 * 60000);
+      }
+
       if (!container.children || typeof container.querySelector !== 'function') {
-        container.innerHTML = active.map((session) => {
+        container.innerHTML = displayed.map((session) => {
           const remaining = session.endTime - now;
           const expired = remaining <= 0;
           const warning = !expired && remaining <= 5 * 60000;
@@ -3457,12 +3633,12 @@
           </article>`;
         }).join('');
       } else {
-        const activeIds = new Set(active.map((s) => String(s.id)));
+        const displayedIds = new Set(displayed.map((s) => String(s.id)));
         Array.from(container.children).forEach((child) => {
-          if (!activeIds.has(child.getAttribute('data-session-id'))) child.remove();
+          if (!displayedIds.has(child.getAttribute('data-session-id'))) child.remove();
         });
 
-        active.forEach((session) => {
+        displayed.forEach((session) => {
           const remaining = session.endTime - now;
           const expired = remaining <= 0;
           const warning = !expired && remaining <= 5 * 60000;
@@ -3507,6 +3683,14 @@
         text('expiredAlertText', `TIME EXPIRED: ${expiredNames.join(', ')}`); banner?.classList.remove('hidden');
       } else if (!expiredNames.length || state.expiredAlertDismissed) banner?.classList.add('hidden');
       if (shouldDing) { state.expiredAlertDismissed = false; void persistStateBundle(); playAlertChime(); }
+    }
+
+    function setSessionFilter(filter = 'all') {
+      state.sessionFilter = filter;
+      document.querySelectorAll('[data-action="filter-sessions"]').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.filter === state.sessionFilter);
+      });
+      renderLiveSessions();
     }
 
     // ---------------------------------------------------------------------
@@ -3610,10 +3794,33 @@
       return voidRecord;
     }
 
+    function openVoidModal() {
+      if (!state.committedReceiptNo) return showToast('No committed receipt is currently locked on screen.', 'warning');
+      text('voidModalReceiptNo', `#${state.committedReceiptNo}`);
+      const customer = currentCustomer();
+      const totals = computeTotals();
+      text('voidModalDetails', `${customer.name || 'Guest'} • ${formatMoney(totals.grandTotalPaise, true)}`);
+      if ($('voidReasonInput')) $('voidReasonInput').value = '';
+      openDialog('voidModal');
+    }
+
     async function voidAndReissueCommittedBill() {
       if (!state.committedReceiptNo) return showToast('No committed receipt is currently locked on screen.', 'warning');
-      const reason = String(state.voidReason || '').trim() || (typeof window.prompt === 'function' ? String(window.prompt(`Enter reason to VOID #${state.committedReceiptNo} and reissue a new receipt:`, 'Cashier edit / correction') || '').trim() : '');
-      if (!reason) return showToast('Void & reissue requires a reason.', 'warning');
+      if (state.voidReason) {
+        await triggerPrint(false);
+      } else {
+        openVoidModal();
+      }
+    }
+
+    async function confirmVoidFromModal() {
+      const reason = String($('voidReasonInput')?.value || '').trim();
+      if (!reason) {
+        showToast('Please select or enter a void reason before confirming.', 'warning');
+        $('voidReasonInput')?.focus();
+        return;
+      }
+      closeDialog('voidModal');
       state.voidReason = reason;
       await triggerPrint(false);
     }
@@ -3679,17 +3886,29 @@
         }
       }
       if (!validateCustomerPhone()) return;
+      if (state.paymentMode === 'CASH') {
+        if (!state.cashTendered || toPaise(state.cashTendered) === 0) {
+          state.cashTendered = totals.grandTotal;
+          if ($('cashTenderedInput')) $('cashTenderedInput').value = totals.grandTotal.toFixed(2);
+          calculateChange();
+        }
+      }
       if (state.paymentMode === 'CASH' && toPaise(state.cashTendered) < totals.grandTotalPaise) return showToast(`Cash received must be at least ${formatMoney(totals.grandTotalPaise, true)} before printing.`, 'warning');
+      if (state.paymentMode === 'SPLIT') {
+        const splitCashPaise = toPaise($('splitCashInput')?.value || state.splitCash || totals.grandTotal / 2);
+        if (splitCashPaise > totals.grandTotalPaise) return showToast('Split cash portion cannot exceed the total bill amount.', 'warning');
+      }
       if (totals.grandTotalPaise > 0) {
         if ((state.paymentMode === 'UPI / QR' || state.printQrOnReceipt) && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first (or choose UPI on Desk).', 'warning');
       }
       const fingerprint = billFingerprint();
       let voidedOldReceipt = '';
       if (state.committedReceiptNo && state.committedBillFingerprint !== fingerprint) {
-        const reason = String(state.voidReason || '').trim() || (typeof window.prompt === 'function' ? String(window.prompt(`Bill #${state.committedReceiptNo} was already logged. Enter a reason to VOID #${state.committedReceiptNo} and issue a new receipt:`, 'Bill edited before customer left') || '').trim() : '');
-        if (!reason) return showToast('This bill was already logged. Provide a void reason to Void & Reissue, or Reset it before making a new sale.', 'warning');
+        if (!state.voidReason) {
+          openVoidModal();
+          return showToast('Bill was already logged. Please confirm void reason in the dialog.', 'warning');
+        }
         voidedOldReceipt = state.committedReceiptNo;
-        state.voidReason = reason;
       }
       setPrintLockUI(true);
       refreshTimestamp();
@@ -3740,9 +3959,9 @@
 
     function resetAll(promptConfirm) {
       state.quantities = { trampoline: 0, softplay: 0, ext15: 0, ext30: 0 };
-      state.customItems = []; state.discountPercent = 0; state.complimentaryReason = ''; state.paymentMode = 'CASH'; state.printQrOnReceipt = false; state.cashTendered = 0; state.paymentReference = ''; state.receiptOverride = '';
+      state.customItems = []; state.discountPercent = 0; state.complimentaryReason = ''; state.paymentMode = 'CASH'; state.printQrOnReceipt = false; state.cashTendered = 0; state.splitCash = 0; state.paymentReference = ''; state.receiptOverride = '';
       state.currentBillId = ''; state.committedReceiptNo = ''; state.committedBillFingerprint = ''; state.committedRevision = 1; state.replacesReceiptNo = ''; state.voidReason = ''; state.isDuplicateReprint = false;
-      ['customerNameInput', 'customerPhoneInput', 'cashTenderedInput', 'paymentReferenceInput', 'complimentaryReasonInput', 'customItemName', 'customItemPrice', 'customDiscountInput'].forEach((id) => { if ($(id)) $(id).value = ''; });
+      ['customerNameInput', 'customerPhoneInput', 'cashTenderedInput', 'splitCashInput', 'voidReasonInput', 'paymentReferenceInput', 'complimentaryReasonInput', 'customItemName', 'customItemPrice', 'customDiscountInput'].forEach((id) => { if ($(id)) $(id).value = ''; });
       Object.keys(state.quantities).forEach((key) => text(`qty-${key}`, '0'));
       $('phoneError')?.classList.add('hidden'); $('customerPhoneInput')?.removeAttribute('aria-invalid');
       setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); updateLastReceiptUI(); renderReceipt(); refreshTimestamp();
@@ -3828,7 +4047,16 @@
         aggregate.totalAdmissions += trampoline + softplay; aggregate.trampolineQty += trampoline; aggregate.trampolineRev += Number(record.trampolineRev) || 0;
         aggregate.softplayQty += softplay; aggregate.softplayRev += Number(record.softplayRev) || 0; aggregate.extrasRev += Number(record.extrasRev) || 0;
         aggregate.discountTotal += Number(record.discountAmount) || 0; aggregate.netRevenue += net;
-        if (String(record.paymentMode || '').includes('UPI')) aggregate.upiRevenue += net; else aggregate.cashRevenue += net;
+        if (record.paymentMode === 'SPLIT') {
+          const cashNet = fromPaise(record.splitCashPaise || Math.round(toPaise(net) / 2));
+          const upiNet = net - cashNet;
+          aggregate.cashRevenue += cashNet;
+          aggregate.upiRevenue += upiNet;
+        } else if (String(record.paymentMode || '').includes('UPI')) {
+          aggregate.upiRevenue += net;
+        } else {
+          aggregate.cashRevenue += net;
+        }
       });
       return aggregate;
     }
@@ -4235,15 +4463,16 @@
       const safeSeed = JSON.stringify(config).replace(/[<>&]/g, (character) => ({ '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' }[character]));
       if (seed) seed.textContent = safeSeed;
       clone.querySelectorAll('dialog[open]').forEach((dialog) => dialog.removeAttribute('open'));
-      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput, #vaultAccessPasswordInput, #vaultAccessConfirmInput, #trackerPasswordInput, #exitPasswordInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
+      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #splitCashInput, #voidReasonInput, #paymentReferenceInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput, #vaultAccessPasswordInput, #vaultAccessConfirmInput, #trackerPasswordInput, #exitPasswordInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
       ['qty-trampoline', 'qty-softplay', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
-      ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
-      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice', 'upiReferenceSection', 'phoneError'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
+      ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue', 'voidModalDetails'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
+      ['receiptSplitCash', 'receiptSplitUpi', 'splitRemainingUpiDisplay'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '₹0.00'; });
+      ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'complimentaryReasonWrap', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSplitCashRow', 'receiptSplitUpiRow', 'splitCalculatorSection', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'expiredAlertBanner', 'storageNotice', 'upiReferenceSection', 'phoneError'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
       const receiptItems = clone.querySelector('#receiptItemsContainer'); if (receiptItems) receiptItems.replaceChildren();
       const sessions = clone.querySelector('#liveSessionsList'); if (sessions) sessions.replaceChildren();
       clone.querySelector('#liveSessionsEmpty')?.classList.remove('hidden');
       ['trackerTableBody', 'dayByDayTableBody'].forEach((id) => clone.querySelector(`#${id}`)?.replaceChildren());
-      ['activeSessionsBadge', 'exitedTodayCount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'activeSessionsBadge' ? '0 Active' : '0'; });
+      ['activeSessionsBadge', 'exitedTodayCount', 'sessFilterAllCount'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'activeSessionsBadge' ? '0 Active' : '0'; });
       ['receiptDate', 'receiptNumber', 'receiptBarcodeText', 'expiredAlertText', 'commitStatus', 'lastReceiptSummary', 'rcTitle', 'receiptPaymentMode', 'receiptQrCaption', 'screenQrSubtext', 'changeStatusHint'].forEach((id) => {
         const el = clone.querySelector(`#${id}`);
         if (!el) return;
@@ -4339,7 +4568,12 @@
         case 'pay-mode': setPaymentMode(target.dataset.mode); break;
         case 'toggle-qr': togglePrintQrOnReceipt(); break;
         case 'show-qr': openScreenQrModal(); break;
-        case 'tender': setTendered(target.dataset.value === 'exact' ? 'exact' : Number(target.dataset.value)); break;
+        case 'tender': setTendered(target.dataset.value === 'exact' ? 'exact' : target.dataset.value === 'clear' ? 'clear' : Number(target.dataset.value)); break;
+        case 'split-cash-preset': setSplitCashPreset(target.dataset.value); break;
+        case 'show-split-qr': openScreenQrModal(Math.max(0, computeTotals().grandTotal - (state.splitCash || 0))); break;
+        case 'set-void-reason': if ($('voidReasonInput')) $('voidReasonInput').value = target.dataset.value; break;
+        case 'confirm-void': void confirmVoidFromModal(); break;
+        case 'filter-sessions': setSessionFilter(target.dataset.filter); break;
         case 'print': triggerPrint(target.dataset.reset === '1'); break;
         case 'reprint-last': reprintLastReceipt(); break;
         case 'void-reissue': voidAndReissueCommittedBill(); break;
@@ -4374,6 +4608,7 @@
       if (event.target.id === 'customerNameInput' || event.target.id === 'customerPhoneInput') { if (event.target.id === 'customerPhoneInput') validateCustomerPhone(false); renderReceipt(); }
       else if (event.target.id === 'customDiscountInput') setCustomDiscount(event.target.value);
       else if (event.target.id === 'cashTenderedInput') calculateChange();
+      else if (event.target.id === 'splitCashInput') { calculateSplitTender(); renderReceipt(); }
       else if (event.target.id === 'paymentReferenceInput') { state.paymentReference = String(event.target.value || '').trim(); renderReceipt(); }
       else if (event.target.id === 'complimentaryReasonInput') { state.complimentaryReason = String(event.target.value || '').trim(); renderReceipt(); }
       else if (event.target.classList.contains('report-filter')) renderTrackerDashboard();

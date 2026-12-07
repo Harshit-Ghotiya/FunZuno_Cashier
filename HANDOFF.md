@@ -2,6 +2,60 @@
 
 Newest entries are always added above older entries.
 
+## v0.3.0 Release Summary & Checklist — 2026-12-07
+
+**Architecture & Agreed Decisions (for low-token continuation across sessions):**
+- **Deployment:** Single-file offline-first `FunZuno_POS.html` (zero CDNs/runtime npm deps) + optional Cloudflare Worker `whatsapp-proxy/` (deferred to Phase 7 once dedicated SIM & Meta Business onboarding are ready).
+- **Print-Cancel Policy:** Intentionally keep commit-before-print; Owner resolves accidental print cancels via Individual Receipt Delete (which also stops linked active timers).
+- **Storage Schema:** Schema `v3` using two-password envelope encryption (`funzuno_auth_envelope_v1`: Cashier wrap + Owner wrap + Owner verifier around a random 256-bit DEK) and separate persistent Customer DB (`funzuno_customers_v1`).
+
+**Phased Checklist:**
+- [x] **Phase 1** — Two-Password Security (Cashier startup vs Owner Reports/Settings/Exports/Passwords), Envelope Crypto (`funzuno_auth_envelope_v1`, schema v3), `v0.2.0` migration, & Inline SVG Option Symbols
+- [x] **Phase 2** — 4 Small Game Cards below Trampoline & Soft Play (Car Racing ₹149, Massage Chair 15m ₹149, Air Hockey 300s ₹149, Hammer Game ₹99; no POS timers; editable prices in Owner Settings; Games & Arcade reporting breakdown)
+- [x] **Phase 3** — Cash + UPI Split Upgrades (fix `VOID` split negation, Cash Paid & UPI Paid columns in Tracker & Excel, two-way Cash ↔ UPI inputs, optional Cash Tendered/Change calculator, safe session extension fallback)
+- [x] **Phase 4** — Individual Receipt Delete in Tracker (Owner-only confirm modal, stops linked active timer if checked, handles archived months, preserves separate Customer DB) + Counter Audit Trail (mandatory reason for manual discounts, Owner override summary strip, optional Settings toggle to require Owner password on counter overrides) + keep commit-before-print policy
+- [x] **Phase 5** — Native Offline AES-256 Password-Protected `.xlsx` Exporter (ECMA-376 Agile Encryption / MS-OFFCRYPTO §2.3.4 inside OLE2 CFB v3, 4 sheets: Summary, Day-by-Day, Receipts, Customers; Owner Password default + optional separate Export Password) + Remove CSV, A4 HTML, and A4 Print PDF exports
+- [x] **Phase 6** — Separate Persistent Customer DB (`funzuno_customers_v1`, survives receipt/period delete, included in `ENC_BACKUP_V2`) + Return Customer Discount Engine (Day 0 = 0%, 1–7d = 15%, 8–30d = 10%, >30d = 0%; Trampoline & Soft Play admissions only, rounded to nearest ₹1; editable thresholds in Settings; receipt footer reminder)
+- [ ] **Phase 7 (Deferred — Ready When Dedicated SIM & Meta Business Account Available)** — WhatsApp Business Cloud API Cloudflare Worker Proxy (`whatsapp-proxy/`) + POS Blind 4-digit OTP Verification (HMAC token, never exposed in browser/DevTools; audited Offline Override during outages; 60s cooldown, 3/phone/day, 150/day & ₹500/mo hard KV caps, zero auto-retry) + Owner Customers & WhatsApp Promo Broadcast Tab (filter by Last Visit Date Range & Total Spend Range ₹, live ₹ cost preview, opt-out toggle, sequential send with stop button)
+- [x] **Phase 8** — Release Polish & Docs (bumped `v0.3.0` across `VERSION.txt`, `package.json`, `package-lock.json`, `FunZuno_POS.html`, rebuilt `ALL_CODE_BUNDLE.txt` & `FunZuno_POS_Offline_Release.zip`, updated `CLAUDE.md`, `PRODUCT.md`, `DESIGN.md`, `README.md`, finalized `HANDOFF.md`)
+
+### Phase 8 Completed — 2026-12-07
+- Bumped release version to `v0.3.0` (`0.3.0`) across `VERSION.txt`, `package.json`, `package-lock.json`, `FunZuno_POS.html` (`APP_VERSION` & `#appVersionBadge`), and test fixtures in `tests/pos-static.test.mjs`.
+- Updated `CLAUDE.md`, `PRODUCT.md`, `DESIGN.md`, `README.md`, and `HANDOFF.md` to reflect Phases 1–6 shipped in `v0.3.0` (with Phase 7 WhatsApp OTP clearly documented as deferred until dedicated SIM & Meta Business setup).
+- Verified `npm run check` (`lint passed`, **24/24** tests passing) and rebuilt deterministic release artifacts (`ALL_CODE_BUNDLE.txt`, `FunZuno_POS_Offline_Release.zip`) via `npm run build:release` (`Passed automated test suite; real hardware validation pending.`).
+
+### Phase 6 Completed — 2026-12-07
+- Added separate AES-GCM encrypted persistent Customer DB (`CUSTOMERS_STORAGE_KEY = 'funzuno_customers_v1'`) in `FunZuno_POS.html` (`normalizeCustomerPhone`, `normalizeCustomers`, `compactCustomersForStorage`, `mergeCustomers`, `applyRecordToCustomerMap`, `seedCustomersFromVaults`, `loadCustomersFromStorage`, `upsertCustomerVisitFromRecord`) stored independently of `memoryVault` and `archiveVault`, seeded automatically from existing sales history on first upgrade, included in `ENC_BACKUP_V2` backup/restore and Sheet 4 (`Customers`) of `.xlsx` exports, and preserved across single-receipt and period deletions.
+- Added Return Customer Discount Engine (`getCalendarDaysBetween`, `evaluateReturnDiscount`, `updateReturnCustomerUI`, `applyReturnDiscount`, `removeReturnDiscount`): Day 0 = `0%`, Days `1–7` = `15%`, Days `8–30` = `10%`, Day `31+` = `0%` applied strictly to Trampoline & Soft Play admission subtotal and rounded to the nearest `₹1` in `computeTotals()`, with live `#returnCustomerBanner` lookup & name auto-fill on `#customerPhoneInput`, editable tier thresholds in Owner Settings (`#configReturnTier1Days`, `#configReturnTier1Percent`, `#configReturnTier2Days`, `#configReturnTier2Percent`), and dynamic `#receiptReturnPromoLine` footer reminder.
+- Added Phase 6 behavioral tests in `tests/pos-static.test.mjs` (`24/24` tests passing via `npm run check`; real hardware validation pending).
+
+### Phase 5 Completed — 2026-12-07
+- Built native offline OOXML `.xlsx` + MS-OFFCRYPTO §2.3.4 Agile AES-256-CBC + OLE2 CFB v3 exporter in `FunZuno_POS.html` (`sha512Bytes`, `hmacSha512Bytes`, `buildZipUint8Array`, `buildSalesWorkbookXlsxBytes`, `aesCbcEncryptNoPad`, `encryptXlsxAgileBytes`, `buildOle2CfbV3Bytes`, `createProtectedXlsxBytes`, `exportReportExcel`) exporting 4 sheets (`Summary`, `Day-by-Day`, `Receipts`, `Customers`) with formula-injection neutralization and zero remote CDNs or npm dependencies.
+- Added optional `#configExportPassword` (`exportPassword`, min 6 chars) in Owner Settings (defaulting to Owner Password when left blank, scrubbed from `downloadStandaloneApp`), and updated Tracker & Exit exports (`handleExitExport`) to export only AES-256 password-protected `.xlsx` files.
+- Removed plaintext CSV, A4 HTML, and A4 Print PDF exports (`exportReportCSV`, `buildReportHtml`, `exportReportHtml`, `exportReportPDF`, `#pdfReportPrintArea`, `html.print-report` print CSS) while keeping 80mm/72mm thermal receipt printing intact.
+- Verified with `npm run check` (`lint passed`, **23/23** tests passing including independent `node:crypto` MS-OFFCRYPTO §2.3.4 + OLE2 + ZIP CRC decryption test) and `openpyxl` workbook load validation (`real hardware validation pending`).
+
+### Phase 4 Completed — 2026-12-07
+- Added Owner-only individual receipt deletion in Tracker (`#deleteReceiptModal`, `openDeleteReceiptModal`, `deleteReceiptById`, `confirmDeleteSingleReceipt`, `findRecordInVaults`) with transactional rollback across `memoryVault`, encrypted monthly archives (`funzuno_archive_v1_<YYYY-MM>`), and linked `liveSessions` timers (optional checkbox `#delReceiptStopSession`, defaulted checked).
+- Added Counter Override & Audit Trail in `FunZuno_POS.html`: mandatory manual discount reason (`#discountReasonWrap`, `#discountReasonInput`, 4 quick chips via `data-action="set-discount-reason"`), persisted `discountSource` (`ds`) / `discountReason` (`dr`) across records, `VOID` records, Excel, and CSV, `#trackerAuditStrip` badges (`manualDiscountCount`, `otpReturnCount`, `offlineReturnCount`, `voidCount`, `reprintCount`), and optional Owner Settings toggle `#configRequireOwnerOverrides` (`requireOwnerForCounterOverrides`) gating manual discounts and Void & Reissue via `openTrackerAuth('counter-override', callback)`.
+- Added Phase 4 behavioral test in `tests/pos-static.test.mjs` (`22/22` tests passing via `npm run check`; real hardware validation pending).
+
+### Phase 3 Completed — 2026-12-07
+- Upgraded Split Cash+UPI calculator in `FunZuno_POS.html` with synchronized two-way `#splitCashInput` ↔ `#splitUpiInput` editing (`getSplitAmountsPaise`, `calculateSplitTender`), `50%` quick preset, and an optional `#splitCashTenderedInput` / `#splitChangeReturnDisplay` change calculator for the cash portion (also printed on thermal receipts).
+- Fixed Split `VOID` accounting (`normalizeRecord`, `appendVoidRecordForCommittedBill`), added `getRecordPaymentBreakdown` for exact Cash Paid / UPI Paid columns in Tracker & exports, and defaulted `extendActiveSession` safely to `CASH` when counter is in `SPLIT` mode.
+- Added Phase 3 behavioral tests in `tests/pos-static.test.mjs` (`21/21` tests passing via `npm run check`; real hardware validation pending).
+
+### Phase 2 Completed — 2026-12-07
+- Fixed UI overlaps and clipping in `FunZuno_POS.html`: added `min-width: 0` grid guards, switched Cash & Split preset chips to a 3-column `.chips-grid`, wrapped `.filter-pills` so `Ending Soon` never clips, wrapped `.seg` and `.ext` rows, dynamically synced `--sticky-top` to the topbar height via `updateStickyTopOffset()` for sticky `.col-receipt` and `.col-sessions`, and balanced the `.kpis` 4×2 desktop grid.
+- Added 4 compact `.game-card` steppers in `.arcade-grid` directly below the 2 large Trampoline & Soft Play cards (`Car Racing Game` ₹149, `Massage Chair 15m` ₹149, `Air Hockey 300s` ₹149, `Hammer Game` ₹99) with no POS timers, editable prices in Owner Settings (`#configCarRacingPrice`, `#configMassageChairPrice`, `#configAirHockeyPrice`, `#configHammerGamePrice`), compact storage fields (`cg`, `mc`, `ah`, `hg`, `gq`, `gr`), `VOID` negation, and **Games & Arcade** reporting KPI + Day-by-Day breakdown.
+- Added Phase 2 behavioral tests in `tests/pos-static.test.mjs` (`20/20` tests passing via `npm run check`) and verified rendered Dark mode layout at `1280×800` in browser with zero overlaps (`real hardware validation pending`).
+
+### Phase 1 Completed — 2026-12-07
+- Added inline SVG `<symbol>` icons (`#i-trampoline`, `#i-softplay`, `#i-car`, `#i-chair`, `#i-hockey`, `#i-hammer`, `#i-key`, `#i-users`, `#i-split`, `#i-message`) in `FunZuno_POS.html` and wired existing UI controls.
+- Implemented two-password envelope encryption (`funzuno_auth_envelope_v1`, `STORAGE_SCHEMA_VERSION = 3`) in `FunZuno_POS.html` (`generateRandomDek`, `readAuthEnvelope`, `createAuthEnvelope`, `unwrapAuthEnvelope`, `reEncryptAllArchivedMonths`, `rotateRolePassword`, `verifyOwnerPassword`) with backwards-compatible schema v2/v3 unwrapping and `v0.2.0` -> `v3` pre-migration backup upgrade flow.
+- Gated Reports & Tracker, Park & QR Setup (`openTrackerAuth('settings')`), Exit exports, and independent Cashier/Owner password rotation behind Owner verification with ephemeral session clearing on dialog close.
+- Updated `tools/build-release.mjs` (`schemaVersion: 3`) and `tests/pos-static.test.mjs` (`19/19` tests passing via `npm run check`; real hardware validation pending).
+
 ## v0.2.10 — Operator runbook, hardware validation checklist, content-level lint scan, lockfile engine sync, and deterministic release rebuild (F24, F26, R22) — 2026-11-04
 
 ### Changed files and functions

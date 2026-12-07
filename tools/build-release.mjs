@@ -21,7 +21,7 @@ assert.equal(htmlAppVersion, version, `FunZuno_POS.html APP_VERSION (${htmlAppVe
 const releaseManifest = JSON.stringify({
   name: pkg.name,
   version,
-  schemaVersion: 2,
+  schemaVersion: 3,
   supportedBrowser: 'Microsoft Edge / Chromium (Windows Kiosk & Desktop)',
   targetPrinter: 'TVS RP 3200 Lite (80mm Thermal Receipt Printer)',
   files: {

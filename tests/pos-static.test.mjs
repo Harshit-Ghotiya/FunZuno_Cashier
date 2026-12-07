@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import nodeCrypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -33,9 +34,10 @@ test('required print, storage, and security invariants remain present', () => {
     "SEQ_STORAGE_KEY = 'funzuno_receipt_seq_v1'",
     "PENDING_COMMIT_STORAGE_KEY = 'funzuno_pending_commit_v1'",
     'MIN_OWNER_PASSWORD_LENGTH = 8',
-    'iterations: 50000',
-    'name: \'AES-GCM\'',
-    'classList.add(\'print-report\')',
+    "iterations: 50000",
+    "name: 'AES-GCM'",
+    'EncryptedPackage',
+    'EncryptionInfo',
     'escapeHtml',
     'ENC_BACKUP_V2',
     'Cash received must be at least',
@@ -104,10 +106,11 @@ test('QR raster output decodes to the exact UPI payload', () => {
 test('descriptive export filenames are encoded in the production runtime', () => {
   for (const name of [
     'FunZuno_Sales_Customer_Report_',
-    'FunZuno_Customer_Sales_Export_',
-    'FunZuno_A4_Sales_Customer_Report_',
     'FunZuno_Encrypted_Vault_Backup_'
   ]) assert.match(runtime, new RegExp(name));
+  assert.match(runtime, /\.xlsx/);
+  assert.doesNotMatch(runtime, /FunZuno_Customer_Sales_Export_/);
+  assert.doesNotMatch(runtime, /FunZuno_A4_Sales_Customer_Report_/);
 });
 
 test('business guardrails cover printing, recovery, payment audit, and restore wiring', () => {
@@ -119,7 +122,7 @@ test('business guardrails cover printing, recovery, payment audit, and restore w
   assert.match(runtime, /PENDING_COMMIT_STORAGE_KEY/);
   assert.match(runtime, /mergeVaultRecords/);
   assert.match(runtime, /ENC_BACKUP_V2/);
-  assert.match(runtime, /spreadsheetText/);
+  assert.match(runtime, /neutralizeFormulaText/);
   assert.doesNotMatch(runtime, /setTimeout\(forceCloseWindow/);
   assert.match(html, /id=["']vaultAccessModal["']/);
   assert.match(html, /id=["']paymentReferenceInput["']/);
@@ -150,14 +153,17 @@ test('quarantine, read-only schema skew protection, and monthly archive are pres
   const end = runtime.indexOf('function setVaultAccessForm');
   const store = new Map([['funzuno_encrypted_vault_v1', 'ENC_V1:AAAA:BBBB:CORRUPT_CIPHERTEXT']]);
   const context = {
-    STORAGE_SCHEMA_VERSION: 2,
-    APP_VERSION: 'v0.2.0',
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
     VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
     SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
     CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
     SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
     PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
     AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8,
+    MIN_CASHIER_PASSWORD_LENGTH: 6,
     QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
     ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
     MAX_STORAGE_BYTES: 5000000,
@@ -208,14 +214,17 @@ test('security and privacy: per-unlock CryptoKey caching, backup integrity count
   const end = runtime.indexOf('function restoreVaultJson');
   const store = new Map();
   const context = {
-    STORAGE_SCHEMA_VERSION: 2,
-    APP_VERSION: 'v0.2.0',
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
     VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
     SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
     CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
     SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
     PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
     AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8,
+    MIN_CASHIER_PASSWORD_LENGTH: 6,
     QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
     ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
     MAX_STORAGE_BYTES: 5000000,
@@ -226,6 +235,7 @@ test('security and privacy: per-unlock CryptoKey caching, backup integrity count
     storageReady: true,
     startupComplete: true,
     vaultPassphrase: 'TestPassword123!',
+    activeOwnerPassphrase: '',
     previousPassphrases: [],
     activeEncryptionSession: null,
     derivedKeyCache: new Map(),
@@ -287,7 +297,7 @@ test('restore merge and replace semantics preserve records, detect collisions, a
   const end = runtime.indexOf('function restoreVaultJson');
   assert.ok(start >= 0 && end > start, 'restore helpers must be extractable');
   const context = {
-    STORAGE_SCHEMA_VERSION: 2,
+    STORAGE_SCHEMA_VERSION: 3,
     DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
     memoryVault: {},
     liveSessions: [],
@@ -359,8 +369,8 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
   };
 
   const context = {
-    STORAGE_SCHEMA_VERSION: 2,
-    APP_VERSION: 'v0.2.0',
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
     QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
     ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
     MAX_STORAGE_BYTES: 4500000,
@@ -423,7 +433,7 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
   };
 
   const formStart = runtime.indexOf('function neutralizeFormulaText');
-  const formEnd = runtime.indexOf('function buildReportHtml');
+  const formEnd = runtime.indexOf('async function exportReportExcel');
   assert.ok(formStart >= 0 && formEnd > formStart);
 
   vm.runInNewContext(
@@ -520,6 +530,28 @@ test('accounting correctness: manual timer isolation (R6), append-only void/reis
     assert.ok(context.neutralizeFormulaText(dangerous).startsWith("'"), `must neutralize ${JSON.stringify(dangerous)}`);
   }
   assert.equal(context.neutralizeFormulaText('Normal Customer'), 'Normal Customer');
+
+  // SPLIT payment accounting correctness and report aggregate verification:
+  const splitAgg1 = context.computeReportAggregates([
+    { eventType: 'SALE', paymentMode: 'SPLIT', grandTotal: 900, splitCashPaise: 50000, splitUpiPaise: 40000 }
+  ]);
+  assert.equal(splitAgg1.cashRevenue, 500, 'split cash portion must be ₹500');
+  assert.equal(splitAgg1.upiRevenue, 400, 'split upi portion must be ₹400');
+  assert.equal(splitAgg1.netRevenue, 900);
+
+  // When split cash is 0, reports must NOT guess 50/50:
+  const splitAggZeroCash = context.computeReportAggregates([
+    { eventType: 'SALE', paymentMode: 'SPLIT', grandTotal: 900, splitCashPaise: 0, splitUpiPaise: 90000 }
+  ]);
+  assert.equal(splitAggZeroCash.cashRevenue, 0, 'zero cash in split must not fallback to 50/50');
+  assert.equal(splitAggZeroCash.upiRevenue, 900, 'all remaining net goes to UPI');
+
+  // Entering SPLIT mode must reset printQrOnReceipt to false:
+  context.setPaymentMode('UPI / QR');
+  assert.equal(context.state.printQrOnReceipt, true);
+  context.setPaymentMode('SPLIT');
+  assert.equal(context.state.paymentMode, 'SPLIT');
+  assert.equal(context.state.printQrOnReceipt, false, 'entering SPLIT mode must reset printQrOnReceipt to false');
 });
 
 test('QR reference matrices (v1-v10 and 47/58/78/103-byte UPI) match and pass both jsQR and an independent strict ISO/IEC 18004 decoder (R3, F16, F17, R20)', () => {
@@ -685,9 +717,11 @@ test('QR reference matrices (v1-v10 and 47/58/78/103-byte UPI) match and pass bo
   assert.equal(context.resolveUpiVpa('invalid@@vpa'), '');
 });
 
-test('A4 report scoped styles and Windows launcher parity (R4, R5, R8, R18)', () => {
-  assert.match(runtime, /#pdfReportPrintArea \.rpt-/);
-  assert.match(runtime, /Send A4 Report to the Windows default printer/);
+test('plaintext exports removed and Windows launcher parity preserved (R4, R8, R18)', () => {
+  assert.doesNotMatch(html, /id=["']pdfReportPrintArea["']/);
+  assert.doesNotMatch(html, /data-action=["']export-csv["']/);
+  assert.doesNotMatch(html, /data-action=["']export-pdf["']/);
+  assert.doesNotMatch(html, /data-action=["']export-report-html["']/);
   assert.match(html, /Driver Preferences/);
 
   const batRaw = fs.readFileSync(path.join(root, 'Start_FunZuno_POS.bat'), 'utf8');
@@ -819,4 +853,1109 @@ test('dev server deny list, release manifest, version sync, and repo hygiene (F2
   assert.match(ciYml, /node-version:\s*\[20,\s*22\]/);
   assert.match(gitignore, /backups\//);
   assert.match(gitignore, /\*Backup\*\.json/);
+});
+
+test('two-password envelope encryption separates Cashier launch from Owner access and rotates roles safely (Phase 1)', async () => {
+  assert.match(html, /id=["']vaultAccessCashierInput["']/);
+  assert.match(html, /data-action=["']change-cashier-password["']/);
+  assert.match(runtime, /case\s+['"]open-settings['"]:\s*openTrackerAuth\(['"]settings['"]\)/);
+  for (const symbolId of ['i-trampoline', 'i-softplay', 'i-car', 'i-chair', 'i-hockey', 'i-hammer', 'i-key', 'i-users', 'i-split', 'i-message']) {
+    assert.match(html, new RegExp(`<symbol id="${symbolId}"`));
+  }
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function setVaultAccessForm');
+  const store = new Map();
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8,
+    MIN_CASHIER_PASSWORD_LENGTH: 6,
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 5000000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, taxPercent: 18, businessDayCutoffHour: 4, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    vaultReady: true,
+    vaultReadOnly: false,
+    storageReady: true,
+    startupComplete: true,
+    vaultPassphrase: '',
+    activeOwnerPassphrase: '',
+    previousPassphrases: [],
+    activeEncryptionSession: null,
+    derivedKeyCache: new Map(),
+    failedAuthAttempts: 0,
+    authLockoutUntil: 0,
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    state: { receiptSequence: 1001, lastKnownTimestamp: 0, park: {}, prices: { trampoline: 500, softplay: 400, ext15: 100, ext30: 200 }, quantities: {}, customItems: [] },
+    $: () => null,
+    text: () => {},
+    showStorageNotice: () => {},
+    window: { crypto: globalThis.crypto },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } } }
+  };
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\nthis.generateRandomDek = generateRandomDek;\nthis.createAuthEnvelope = createAuthEnvelope;\nthis.unwrapAuthEnvelope = unwrapAuthEnvelope;\nthis.verifyOwnerPassword = verifyOwnerPassword;\nthis.rotateRolePassword = rotateRolePassword;\nthis.normalizeVault = normalizeVault;\nthis.normalizeSessions = normalizeSessions;\nthis.normalizeConfig = normalizeConfig;\nthis.setActiveOwner = (v) => { activeOwnerPassphrase = v; };\nthis.setVaultPass = (v) => { vaultPassphrase = v; };`,
+    context
+  );
+
+  const dek = context.generateRandomDek();
+  assert.ok(dek && dek.length >= 40, 'DEK must be 32 random bytes base64-encoded');
+
+  // 1. Rejects identical or short passwords
+  await assert.rejects(() => context.createAuthEnvelope(dek, 'SamePass123', 'SamePass123'), /different from the Owner password/);
+  await assert.rejects(() => context.createAuthEnvelope(dek, 'short', 'Cashier1'), /at least 8/);
+  await assert.rejects(() => context.createAuthEnvelope(dek, 'OwnerPass123', '12345'), /at least 6/);
+
+  // 2. Both Cashier and Owner unwrap the exact same DEK with distinct roles
+  const envJson = await context.createAuthEnvelope(dek, 'OwnerPass123!', 'Cashier1');
+  store.set('funzuno_auth_envelope_v1', envJson);
+  const byCashier = await context.unwrapAuthEnvelope('Cashier1');
+  const byOwner = await context.unwrapAuthEnvelope('OwnerPass123!');
+  assert.equal(byCashier.role, 'cashier');
+  assert.equal(byOwner.role, 'owner');
+  assert.equal(byCashier.dek, dek);
+  assert.equal(byOwner.dek, dek);
+
+  // 3. Cashier password and raw DEK MUST fail verifyOwnerPassword; Owner password succeeds
+  context.setVaultPass(dek);
+  assert.equal(await context.verifyOwnerPassword('Cashier1'), false, 'Cashier password must NOT pass Owner verification');
+  assert.equal(await context.verifyOwnerPassword(dek), false, 'Raw DEK must NOT pass Owner verification');
+  assert.equal(await context.verifyOwnerPassword('OwnerPass123!'), true, 'Owner password must pass Owner verification');
+
+  // 4. Cashier rotation preserves DEK & Owner password, invalidates old Cashier password
+  context.setActiveOwner('OwnerPass123!');
+  await context.rotateRolePassword('cashier', 'NewCash99');
+  await assert.rejects(() => context.unwrapAuthEnvelope('Cashier1'), /Incorrect password/);
+  const byNewCashier = await context.unwrapAuthEnvelope('NewCash99');
+  assert.equal(byNewCashier.role, 'cashier');
+  assert.equal(byNewCashier.dek, dek);
+  assert.equal(await context.verifyOwnerPassword('OwnerPass123!'), true);
+
+  // 5. Owner rotation rejects matching Cashier password, preserves DEK & Cashier password, invalidates old Owner password
+  await assert.rejects(() => context.rotateRolePassword('owner', 'NewCash99'), /different from the Cashier password/);
+  await context.rotateRolePassword('owner', 'NewOwner999!');
+  assert.equal(await context.verifyOwnerPassword('OwnerPass123!'), false);
+  assert.equal(await context.verifyOwnerPassword('NewOwner999!'), true);
+  assert.equal((await context.unwrapAuthEnvelope('NewOwner999!')).dek, dek);
+  assert.equal((await context.unwrapAuthEnvelope('NewCash99')).dek, dek);
+
+  // 6. Backwards compatibility for schema v2 and v3 envelopes
+  const v2Vault = context.normalizeVault({ schemaVersion: 2, kind: 'sales-vault', vault: { '2026-11-04': [{ receiptNo: 'FZ-1001', grandTotal: 500 }] } });
+  const v3Vault = context.normalizeVault({ schemaVersion: 3, kind: 'sales-vault', vault: { '2026-11-04': [{ receiptNo: 'FZ-1002', grandTotal: 400 }] } });
+  assert.equal(v2Vault['2026-11-04'][0].receiptNo, 'FZ-1001');
+  assert.equal(v3Vault['2026-11-04'][0].receiptNo, 'FZ-1002');
+  const v2Cfg = context.normalizeConfig({ schemaVersion: 2, kind: 'config', config: { shop: 'OLD' } });
+  assert.equal(v2Cfg.shop, 'OLD');
+  const v2Sess = context.normalizeSessions({ schemaVersion: 2, kind: 'sessions', sessions: [{ id: 's1', status: 'active' }] });
+  assert.equal(v2Sess.length, 1);
+});
+
+test('four small game cards calculate totals, stay timer-free, aggregate in reports, and support editable prices (Phase 2)', async () => {
+  for (const token of [
+    'qty-carRacing', 'qty-massageChair', 'qty-airHockey', 'qty-hammerGame',
+    'priceLabelCarRacing', 'priceLabelMassageChair', 'priceLabelAirHockey', 'priceLabelHammerGame',
+    'configCarRacingPrice', 'configMassageChairPrice', 'configAirHockeyPrice', 'configHammerGamePrice',
+    'kpiGamesQty', 'kpiGamesRev', 'arcade-grid', 'chips-grid'
+  ]) {
+    assert.match(html, new RegExp(token), `missing Phase 2 token ${token}`);
+  }
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function openTrackerAuth');
+  const aggStart = runtime.indexOf('function computeReportAggregates');
+  const aggEnd = runtime.indexOf('function renderTrackerDashboard');
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', disabled: false, dataset: {},
+        classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+        setAttribute: () => {}, removeAttribute: () => {},
+        replaceChildren: () => {}, appendChild: () => {}, append: () => {}, focus: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    startupComplete: true,
+    storageReady: true,
+    vaultReady: true,
+    vaultReadOnly: false,
+    printInProgress: false,
+    state: {
+      quantities: { trampoline: 0, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 500, softplay: 400, carRacing: 149, massageChair: 149, airHockey: 149, hammerGame: 99, ext15: 100, ext30: 200 },
+      names: {
+        trampoline: 'Trampoline Park (1 Hr)', softplay: 'Soft Play (1 Hr)',
+        carRacing: 'Car Racing Game', massageChair: 'Massage Chair (15 Min)',
+        airHockey: 'Air Hockey (300s)', hammerGame: 'Hammer Game',
+        ext15: 'Extra Time (+15 Mins)', ext30: 'Extra Time (+30 Mins)'
+      },
+      customItems: [], discountPercent: 0, complimentaryReason: '', paymentMode: 'CASH', printQrOnReceipt: false,
+      cashTendered: 0, paymentReference: '', receiptSequence: 1001, receiptOverride: '', currentBillId: '',
+      committedReceiptNo: '', committedBillFingerprint: '', committedRevision: 1, replacesReceiptNo: '', voidReason: '',
+      isDuplicateReprint: false, lastPrintedBill: null,
+      qrConfig: { sourceType: 'upi', upiId: 'funzuno@ybl', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: {}, expiredAlertDismissed: false
+    },
+    $: (id) => getEl(id),
+    text: (id, val) => { getEl(id).textContent = String(val ?? ''); },
+    showToast: () => {},
+    persistStateBundle: async () => true,
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    window: { crypto: globalThis.crypto, print: () => {}, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; }, clearTimeout: () => {} },
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, length: 0, key: () => null },
+    document: {
+      getElementById: (id) => getEl(id), createElement: () => getEl('tmp'), createElementNS: () => getEl('svg'),
+      querySelector: () => null, querySelectorAll: () => [],
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }
+    }
+  };
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\nthis.computeTotals = computeTotals;\nthis.recordCurrentBillToVaultAndTimer = recordCurrentBillToVaultAndTimer;\nthis.appendVoidRecordForCommittedBill = appendVoidRecordForCommittedBill;\nthis.computeReportAggregates = computeReportAggregates;\nthis.compactVaultForStorage = compactVaultForStorage;\nthis.normalizeVault = normalizeVault;\nthis.getLocalDateKey = getLocalDateKey;\nthis.resetAll = resetAll;`,
+    context
+  );
+
+  // 1. Game-only bill computes ₹546 and starts ZERO live sessions
+  context.state.quantities.carRacing = 1;
+  context.state.quantities.massageChair = 1;
+  context.state.quantities.airHockey = 1;
+  context.state.quantities.hammerGame = 1;
+  assert.equal(context.computeTotals().grandTotal, 546);
+  const rec1 = context.recordCurrentBillToVaultAndTimer('FZ-1001');
+  assert.equal(rec1.gamesQty, 4);
+  assert.equal(rec1.gamesRev, 546);
+  assert.equal(rec1.trampolineQty, 0);
+  assert.equal(rec1.softplayQty, 0);
+  assert.equal(context.liveSessions.length, 0, 'game-only bill must NOT start a 62-min play timer');
+
+  // 2. Compact + normalize round-trip preserves all 6 game fields
+  const dateKey = context.getLocalDateKey();
+  const compacted = context.compactVaultForStorage(context.memoryVault);
+  assert.equal(compacted[dateKey][0].cg, 1);
+  assert.equal(compacted[dateKey][0].mc, 1);
+  assert.equal(compacted[dateKey][0].ah, 1);
+  assert.equal(compacted[dateKey][0].hg, 1);
+  assert.equal(compacted[dateKey][0].gq, 4);
+  assert.equal(compacted[dateKey][0].gr, 546);
+  const restored = context.normalizeVault(compacted);
+  assert.equal(restored[dateKey][0].gamesRev, 546);
+  assert.equal(restored[dateKey][0].hammerGameQty, 1);
+
+  // 3. Voiding a game bill nets Games & Arcade revenue and qty to 0
+  context.state.committedReceiptNo = 'FZ-1001';
+  const voidRec = context.appendVoidRecordForCommittedBill('Mistake');
+  assert.equal(voidRec.gamesQty, -4);
+  assert.equal(voidRec.gamesRev, -546);
+  const zeroAgg = context.computeReportAggregates(context.memoryVault[dateKey]);
+  assert.equal(zeroAgg.gamesQty, 0);
+  assert.equal(zeroAgg.gamesRev, 0);
+  assert.equal(zeroAgg.netRevenue, 0);
+
+  // 4. Mixed bill (1 Trampoline + 1 Hammer Game) starts 1 session for Trampoline only & separates revenue
+  context.resetAll(false);
+  assert.equal(context.state.quantities.carRacing, 0);
+  assert.equal(context.state.quantities.hammerGame, 0);
+  context.state.quantities.trampoline = 1;
+  context.state.quantities.hammerGame = 1;
+  context.state.currentBillId = 'bill_mix_1';
+  context.recordCurrentBillToVaultAndTimer('FZ-1002');
+  assert.equal(context.liveSessions.length, 1);
+  assert.equal(context.liveSessions[0].jumpersCount, 1);
+  const mixAgg = context.computeReportAggregates(context.memoryVault[dateKey]);
+  assert.equal(mixAgg.trampolineRev, 500);
+  assert.equal(mixAgg.gamesQty, 1);
+  assert.equal(mixAgg.gamesRev, 99);
+  assert.equal(mixAgg.netRevenue, 599);
+});
+
+test('cash + UPI split supports two-way entry, cash change, accurate VOID negation, safe extension fallback, and payment breakdown (Phase 3)', async () => {
+  for (const id of ['splitUpiInput', 'splitCashTenderedInput', 'splitChangeReturnDisplay', 'splitChangeHint']) {
+    assert.match(html, new RegExp(`id=["']${id}["']`), `missing Phase 3 DOM id ${id}`);
+  }
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function openTrackerAuth');
+  const aggStart = runtime.indexOf('function computeReportAggregates');
+  const aggEnd = runtime.indexOf('function renderTrackerDashboard');
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', disabled: false, dataset: {},
+        classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+        setAttribute: () => {}, removeAttribute: () => {},
+        replaceChildren: () => {}, appendChild: () => {}, append: () => {}, focus: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    startupComplete: true,
+    storageReady: true,
+    vaultReady: true,
+    vaultReadOnly: false,
+    printInProgress: false,
+    state: {
+      quantities: { trampoline: 1, softplay: 0, carRacing: 1, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 500, softplay: 400, carRacing: 149, massageChair: 149, airHockey: 149, hammerGame: 99, ext15: 100, ext30: 200 },
+      names: {
+        trampoline: 'Trampoline Park (1 Hr)', softplay: 'Soft Play (1 Hr)',
+        carRacing: 'Car Racing Game', massageChair: 'Massage Chair (15 Min)',
+        airHockey: 'Air Hockey (300s)', hammerGame: 'Hammer Game',
+        ext15: 'Extra Time (+15 Mins)', ext30: 'Extra Time (+30 Mins)'
+      },
+      customItems: [], discountPercent: 0, complimentaryReason: '', paymentMode: 'CASH', printQrOnReceipt: false,
+      cashTendered: 0, splitCash: undefined, splitUpi: undefined, splitLastEdited: 'cash', splitCashTendered: 0,
+      paymentReference: '', receiptSequence: 1001, receiptOverride: '', currentBillId: '',
+      committedReceiptNo: '', committedBillFingerprint: '', committedRevision: 1, replacesReceiptNo: '', voidReason: '',
+      isDuplicateReprint: false, lastPrintedBill: null,
+      qrConfig: { sourceType: 'upi', upiId: 'funzuno@ybl', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: {}, expiredAlertDismissed: false
+    },
+    $: (id) => getEl(id),
+    text: (id, val) => { getEl(id).textContent = String(val ?? ''); },
+    showToast: () => {},
+    persistStateBundle: async () => true,
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    window: { crypto: globalThis.crypto, print: () => {}, addEventListener: () => {}, removeEventListener: () => {}, setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; }, clearTimeout: () => {} },
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, length: 0, key: () => null },
+    document: {
+      getElementById: (id) => getEl(id), createElement: () => getEl('tmp'), createElementNS: () => getEl('svg'),
+      querySelector: () => null, querySelectorAll: () => [],
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }
+    }
+  };
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\npersistStateBundle = async () => true;\nthis.setPaymentMode = setPaymentMode;\nthis.calculateSplitTender = calculateSplitTender;\nthis.getSplitAmountsPaise = getSplitAmountsPaise;\nthis.recordCurrentBillToVaultAndTimer = recordCurrentBillToVaultAndTimer;\nthis.appendVoidRecordForCommittedBill = appendVoidRecordForCommittedBill;\nthis.getRecordPaymentBreakdown = getRecordPaymentBreakdown;\nthis.computeReportAggregates = computeReportAggregates;\nthis.compactVaultForStorage = compactVaultForStorage;\nthis.normalizeVault = normalizeVault;\nthis.extendActiveSession = extendActiveSession;\nthis.getLocalDateKey = getLocalDateKey;`,
+    context
+  );
+
+  // 1. Two-way edit on ₹649 bill: typing 500 in UPI input auto-fills Cash input with 149
+  context.setPaymentMode('SPLIT');
+  getEl('splitUpiInput').value = '500';
+  context.calculateSplitTender('upi');
+  assert.equal(getEl('splitCashInput').value, '149');
+  assert.equal(context.state.splitCash, 149);
+  assert.equal(context.state.splitUpi, 500);
+
+  // 2. Cash note given for the ₹149 cash portion (₹200 -> ₹51 change)
+  getEl('splitCashTenderedInput').value = '200';
+  context.state.splitCashTendered = 200;
+  context.calculateSplitTender('upi');
+  const splitInfo = context.getSplitAmountsPaise();
+  assert.equal(splitInfo.cashPaise, 14900);
+  assert.equal(splitInfo.upiPaise, 50000);
+  assert.equal(splitInfo.tenderedPaise, 20000);
+  assert.equal(splitInfo.changePaise, 5100);
+  assert.equal(getEl('splitChangeReturnDisplay').textContent, '₹51.00');
+
+  // 3. Record SPLIT sale, verify breakdown, then VOID and confirm accurate negative split totals
+  const saleRec = context.recordCurrentBillToVaultAndTimer('FZ-1001');
+  assert.equal(saleRec.splitCashPaise, 14900);
+  assert.equal(saleRec.splitUpiPaise, 50000);
+  assert.equal(saleRec.cashTenderedPaise, 20000);
+  assert.equal(saleRec.changePaise, 5100);
+  const salePay = context.getRecordPaymentBreakdown(saleRec);
+  assert.equal(salePay.cash, 149);
+  assert.equal(salePay.upi, 500);
+  assert.equal(salePay.modeLabel, 'SPLIT (Cash ₹149 + UPI ₹500)');
+
+  const dateKey = context.getLocalDateKey();
+  context.state.committedReceiptNo = 'FZ-1001';
+  const voidRec = context.appendVoidRecordForCommittedBill('Customer changed mind');
+  assert.equal(voidRec.splitCashPaise, -14900);
+  assert.equal(voidRec.splitUpiPaise, -50000);
+
+  const roundTrip = context.normalizeVault(context.compactVaultForStorage(context.memoryVault));
+  assert.equal(roundTrip[dateKey][1].splitCashPaise, -14900);
+  assert.equal(roundTrip[dateKey][1].splitUpiPaise, -50000);
+  const netAgg = context.computeReportAggregates(roundTrip[dateKey]);
+  assert.equal(netAgg.cashRevenue, 0, 'voided split must cancel split cash revenue');
+  assert.equal(netAgg.upiRevenue, 0, 'voided split must cancel split upi revenue');
+  assert.equal(netAgg.netRevenue, 0);
+
+  // 4. Active session extension while counter is in SPLIT mode falls back safely to CASH
+  const sess = context.liveSessions[0];
+  assert.ok(sess, 'trampoline bill should have started an active session');
+  const extRec = await context.extendActiveSession(sess.id, 15);
+  assert.equal(extRec.paymentMode, 'CASH');
+  assert.equal(extRec.splitCashPaise, 0);
+  assert.equal(extRec.splitUpiPaise, 0);
+});
+
+test('individual receipt deletion, archived-month cleanup, linked timer removal, and counter audit trail (Phase 4)', async () => {
+  for (const id of [
+    'discountReasonWrap', 'discountReasonInput', 'trackerAuditStrip',
+    'auditManualDiscountBadge', 'auditReturnDiscountBadge', 'auditVoidBadge', 'auditReprintBadge',
+    'deleteReceiptModal', 'delReceiptNo', 'delReceiptStopSession', 'configRequireOwnerOverrides'
+  ]) {
+    assert.match(html, new RegExp(`id=["']${id}["']`), `missing Phase 4 DOM id ${id}`);
+  }
+  for (const action of ['delete-receipt', 'confirm-delete-receipt', 'set-discount-reason']) {
+    assert.ok(html.includes(`data-action="${action}"`), `missing Phase 4 data-action="${action}"`);
+  }
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('async function exportReportExcel');
+  const store = new Map();
+  const elements = new Map();
+  const toasts = [];
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, disabled: false, dataset: {}, open: false,
+        classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+        setAttribute: () => {}, removeAttribute: () => {},
+        replaceChildren: () => {}, appendChild: () => {}, append: () => {}, focus: () => {}, select: () => {},
+        showModal() { this.open = true; }, close() { this.open = false; }
+      });
+    }
+    return elements.get(id);
+  };
+
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8,
+    MIN_CASHIER_PASSWORD_LENGTH: 6,
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, requireOwnerForCounterOverrides: false, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    startupComplete: true,
+    storageReady: true,
+    vaultReady: true,
+    vaultReadOnly: false,
+    printInProgress: false,
+    vaultPassphrase: '',
+    activeOwnerPassphrase: '',
+    previousPassphrases: [],
+    activeEncryptionSession: null,
+    derivedKeyCache: new Map(),
+    failedAuthAttempts: 0,
+    authLockoutUntil: 0,
+    state: {
+      quantities: { trampoline: 1, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 500, softplay: 400, carRacing: 149, massageChair: 149, airHockey: 149, hammerGame: 99, ext15: 100, ext30: 200 },
+      names: {
+        trampoline: 'Trampoline Park (1 Hr)', softplay: 'Soft Play (1 Hr)',
+        carRacing: 'Car Racing Game', massageChair: 'Massage Chair (15 Min)',
+        airHockey: 'Air Hockey (300s)', hammerGame: 'Hammer Game',
+        ext15: 'Extra Time (+15 Mins)', ext30: 'Extra Time (+30 Mins)'
+      },
+      customItems: [], discountPercent: 0, discountSource: 'NONE', discountReason: '', complimentaryReason: '',
+      counterOverrideAuthorizedFingerprint: '',
+      paymentMode: 'CASH', printQrOnReceipt: false,
+      cashTendered: 0, splitCash: undefined, splitUpi: undefined, splitLastEdited: 'cash', splitCashTendered: 0,
+      paymentReference: '', receiptSequence: 1001, receiptOverride: '', currentBillId: '',
+      committedReceiptNo: '', committedBillFingerprint: '', committedRevision: 1, replacesReceiptNo: '', voidReason: '',
+      isDuplicateReprint: false, lastPrintedBill: null,
+      qrConfig: { sourceType: 'upi', upiId: 'funzuno@ybl', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: { shop: 'FUNZUNO', taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, requireOwnerForCounterOverrides: false },
+      reportFilter: { mode: 'today' },
+      authTarget: 'dashboard',
+      expiredAlertDismissed: false
+    },
+    $: (id) => getEl(id),
+    text: (id, val) => { getEl(id).textContent = String(val ?? ''); },
+    showToast: (msg, type = 'success') => { toasts.push({ msg, type }); },
+    showStorageNotice: () => {},
+    openDialog: (id) => { getEl(id).open = true; },
+    closeDialog: (id) => { getEl(id).open = false; },
+    refreshTimestamp: () => {},
+    renderReceipt: () => {},
+    playAlertChime: async () => {},
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    window: {
+      crypto: globalThis.crypto,
+      print: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+      clearTimeout: () => {}
+    },
+    crypto: globalThis.crypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+    btoa,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    document: {
+      getElementById: (id) => getEl(id),
+      createElement: () => getEl('tmp'),
+      createElementNS: () => getEl('svg'),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }
+    }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\nthis.generateRandomDek = generateRandomDek;\nthis.createAuthEnvelope = createAuthEnvelope;\nthis.setVaultPass = (v) => { vaultPassphrase = v; };\nthis.getActiveOwner = () => activeOwnerPassphrase;\nthis.setDiscount = setDiscount;\nthis.triggerPrint = triggerPrint;\nthis.resetAll = resetAll;\nthis.computeReportAggregates = computeReportAggregates;\nthis.renderTrackerDashboard = renderTrackerDashboard;\nthis.deleteReceiptById = deleteReceiptById;\nthis.compactVaultForStorage = compactVaultForStorage;\nthis.normalizeVault = normalizeVault;\nthis.getLocalDateKey = getLocalDateKey;\nthis.openTrackerAuth = openTrackerAuth;\nthis.submitTrackerPassword = submitTrackerPassword;\nthis.encryptJsonWithKey = encryptJsonWithKey;\nthis.createEncryptionContext = createEncryptionContext;`,
+    context
+  );
+
+  // Set up Owner & Cashier passwords so storage & Owner gate work in full
+  const dek = context.generateRandomDek();
+  store.set('funzuno_auth_envelope_v1', await context.createAuthEnvelope(dek, 'OwnerPass123!', 'Cashier1'));
+  context.setVaultPass(dek);
+
+  // 1. Manual discount < 100% requires discount reason before printing
+  context.setDiscount(10);
+  getEl('discountReasonInput').value = '';
+  context.state.discountReason = '';
+  await context.triggerPrint(false);
+  assert.ok(toasts.some((t) => /manual discount reason/i.test(t.msg)), 'must block print when manual discount reason is empty');
+  assert.equal(Object.keys(context.memoryVault).length, 0, 'blocked print must not write to vault');
+
+  // 2. Providing manual discount reason allows printing and persists ds/dr audit fields
+  getEl('discountReasonInput').value = 'Group Discount';
+  context.state.discountReason = 'Group Discount';
+  await context.triggerPrint(false);
+  const dateKey = context.getLocalDateKey();
+  assert.equal(context.memoryVault[dateKey]?.length, 1);
+  const savedRec = context.memoryVault[dateKey][0];
+  assert.equal(savedRec.discountPercent, 10);
+  assert.equal(savedRec.discountSource, 'MANUAL');
+  assert.equal(savedRec.discountReason, 'Group Discount');
+  assert.equal(context.liveSessions.length, 1, 'trampoline receipt starts linked session');
+
+  const compacted = context.compactVaultForStorage(context.memoryVault);
+  assert.equal(compacted[dateKey][0].ds, 'MANUAL');
+  assert.equal(compacted[dateKey][0].dr, 'Group Discount');
+  const normalized = context.normalizeVault(compacted);
+  assert.equal(normalized[dateKey][0].discountSource, 'MANUAL');
+  assert.equal(normalized[dateKey][0].discountReason, 'Group Discount');
+
+  // 3. Print a second non-session bill, then verify single receipt delete removes ONLY the target receipt + linked session
+  context.resetAll(false);
+  context.state.quantities.carRacing = 1;
+  context.setDiscount(0);
+  await context.triggerPrint(false);
+  assert.equal(context.memoryVault[dateKey].length, 2);
+
+  const delRes = await context.deleteReceiptById(dateKey, savedRec.recordId, savedRec.receiptNo, true);
+  assert.equal(delRes.deleted, true);
+  assert.equal(delRes.removedSessions, 1, 'deleting trampoline receipt stops/removes its linked timer');
+  assert.equal(context.memoryVault[dateKey].length, 1);
+  assert.equal(context.liveSessions.length, 0);
+  const postDelAgg = context.computeReportAggregates(context.memoryVault[dateKey]);
+  assert.equal(postDelAgg.netRevenue, 149);
+  assert.equal(postDelAgg.totalReceipts, 1);
+
+  // 4. Deleting an archived-month receipt updates or removes the encrypted monthly archive key cleanly
+  const oldMonth = '2025-11';
+  const oldDateKey = '2025-11-15';
+  const archRec = {
+    receiptNo: 'FZ-900',
+    dateKey: oldDateKey,
+    recordId: `${oldDateKey}:FZ-900:1`,
+    customerName: 'Archive Guest',
+    trampolineQty: 1, trampolineRev: 500,
+    discountPercent: 15, discountAmount: 75, discountSource: 'RETURN_OTP', discountReason: '7-day OTP return',
+    grandTotal: 425, grandTotalPaise: 42500, paymentMode: 'CASH'
+  };
+  context.archiveVault[oldDateKey] = [archRec];
+  const encCtx = await context.createEncryptionContext();
+  store.set(`funzuno_archive_v1_${oldMonth}`, await context.encryptJsonWithKey({
+    schemaVersion: 3, appVersion: 'v0.3.0', kind: 'monthly-archive', month: oldMonth, vault: context.compactVaultForStorage(context.archiveVault)
+  }, encCtx.key, encCtx.salt));
+
+  const archDel = await context.deleteReceiptById(oldDateKey, archRec.recordId, archRec.receiptNo, true);
+  assert.equal(archDel.deleted, true);
+  assert.equal(archDel.fromArchive, true);
+  assert.equal(store.has(`funzuno_archive_v1_${oldMonth}`), false, 'empty archive month key must be removed');
+
+  // 5. Audit counts in computeReportAggregates and renderTrackerDashboard
+  const auditRecords = [
+    { dateKey, receiptNo: 'FZ-1', recordId: `${dateKey}:FZ-1:1`, eventType: 'SALE', discountPercent: 10, discountSource: 'MANUAL', discountAmount: 50, discountReason: 'Promo Flyer', grandTotal: 450, paymentMode: 'CASH' },
+    { dateKey, receiptNo: 'FZ-2', recordId: `${dateKey}:FZ-2:2`, eventType: 'SALE', discountPercent: 15, discountSource: 'RETURN_OTP', discountAmount: 75, grandTotal: 425, paymentMode: 'UPI / QR' },
+    { dateKey, receiptNo: 'FZ-3', recordId: `${dateKey}:FZ-3:3`, eventType: 'SALE', discountPercent: 10, discountSource: 'RETURN_OFFLINE', discountAmount: 50, grandTotal: 450, paymentMode: 'CASH' },
+    { dateKey, receiptNo: 'FZ-3-VOID', recordId: `${dateKey}:FZ-3-VOID:4`, eventType: 'VOID', discountPercent: 0, discountAmount: 0, grandTotal: -450, paymentMode: 'CASH' },
+    { dateKey, receiptNo: 'FZ-1-COPY-1', recordId: `${dateKey}:FZ-1-COPY-1:5`, eventType: 'REPRINT', grandTotal: 0, paymentMode: 'CASH' }
+  ];
+  const auditAgg = context.computeReportAggregates(auditRecords);
+  assert.equal(auditAgg.manualDiscountCount, 1);
+  assert.equal(auditAgg.otpReturnCount, 1);
+  assert.equal(auditAgg.offlineReturnCount, 1);
+  assert.equal(auditAgg.voidCount, 1);
+  assert.equal(auditAgg.reprintCount, 1);
+
+  context.memoryVault[dateKey] = auditRecords;
+  context.renderTrackerDashboard();
+  assert.match(getEl('auditManualDiscountBadge').textContent, /1 Manual Disc/);
+  assert.match(getEl('auditReturnDiscountBadge').textContent, /2 Return Disc \(1 OTP \/ 1 Offline\)/);
+  assert.match(getEl('auditVoidBadge').textContent, /1 Voids/);
+  assert.match(getEl('auditReprintBadge').textContent, /1 Reprints/);
+  assert.match(getEl('trackerTableBody').innerHTML, /data-action="delete-receipt"/);
+
+  // 6. Optional Owner Override gate blocks manual discount print until Owner password is verified
+  context.resetAll(false);
+  context.state.park.requireOwnerForCounterOverrides = true;
+  context.state.quantities.trampoline = 1;
+  context.setDiscount(10);
+  getEl('discountReasonInput').value = 'Birthday Special';
+  context.state.discountReason = 'Birthday Special';
+  const countBefore = context.memoryVault[dateKey].length;
+  await context.triggerPrint(true);
+  assert.equal(getEl('authModal').open, true, 'should open Owner authorization dialog for manual discount');
+  assert.equal(context.memoryVault[dateKey].length, countBefore, 'bill must NOT be committed before Owner approval');
+
+  // Cashier password must fail override authorization
+  getEl('trackerPasswordInput').value = 'Cashier1';
+  await context.submitTrackerPassword({ preventDefault: () => {} });
+  assert.equal(context.memoryVault[dateKey].length, countBefore, 'Cashier password must NOT authorize counter override');
+
+  // Owner password authorizes override, completes print, and clears activeOwnerPassphrase afterward
+  getEl('trackerPasswordInput').value = 'OwnerPass123!';
+  await context.submitTrackerPassword({ preventDefault: () => {} });
+  assert.equal(context.memoryVault[dateKey].length, countBefore + 1, 'Owner password must complete the deferred print');
+  assert.equal(context.getActiveOwner(), '', 'Owner passphrase must be cleared immediately after single counter override');
+});
+
+test('native offline AES-256 password-protected .xlsx export decrypts with independent MS-OFFCRYPTO + OLE2 verifier and removes plaintext exports (Phase 5)', async () => {
+  assert.match(html, /id=["']configExportPassword["']/);
+  assert.match(html, /Export Protected Excel \(\.xlsx\)/);
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function openTrackerAuth');
+  const exportStart = runtime.indexOf('function neutralizeFormulaText');
+  const exportEnd = runtime.indexOf('async function backupVaultJson');
+  const aggStart = runtime.indexOf('function computeReportAggregates');
+  const aggEnd = runtime.indexOf('function renderTrackerDashboard');
+  const dlStart = runtime.indexOf('function downloadStandaloneApp');
+  const dlEnd = runtime.indexOf('function downloadWindowsLauncher');
+  assert.ok(start >= 0 && end > start && exportStart >= 0 && exportEnd > exportStart);
+
+  const elements = new Map();
+  let downloadedBlobHtml = '';
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, disabled: false, dataset: {}, open: false,
+        classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+        setAttribute: () => {}, removeAttribute: () => {},
+        replaceChildren: () => {}, appendChild: () => {}, append: () => {}, focus: () => {}, select: () => {},
+        querySelector: () => null, querySelectorAll: () => []
+      });
+    }
+    return elements.get(id);
+  };
+  const fakeClone = {
+    querySelector: (sel) => {
+      if (sel === '#fz-seed-config') return getEl('seed-cfg');
+      if (sel === '#configRequireOwnerOverrides') return getEl('clone-override');
+      return null;
+    },
+    querySelectorAll: () => [],
+    outerHTML: '<html></html>'
+  };
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    PRISTINE_DOCUMENT_HTML: '',
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, exportPassword: '', qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    memoryVault: {}, archiveVault: {}, liveSessions: [],
+    startupComplete: true, storageReady: true, vaultReady: true, vaultReadOnly: false, printInProgress: false,
+    activeOwnerPassphrase: '',
+    state: {
+      quantities: { trampoline: 0, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 500, softplay: 400, carRacing: 149, massageChair: 149, airHockey: 149, hammerGame: 99, ext15: 100, ext30: 200 },
+      names: {}, customItems: [], discountPercent: 0, paymentMode: 'CASH',
+      qrConfig: { sourceType: 'upi', upiId: 'funzuno@ybl', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: { shop: 'FUNZUNO', cashier: 'Dinesh', exportPassword: 'ExportPass#2026' }
+    },
+    $: (id) => getEl(id),
+    text: () => {},
+    showToast: () => {},
+    closeDialog: () => {},
+    renderReceipt: () => {},
+    downloadBlob: (content, filename) => { if (filename === 'FunZuno_POS.html') downloadedBlobHtml = String(content); },
+    getParkConfigSnapshot: () => ({ ...context.state.park, qrConfig: { ...context.state.qrConfig }, exportPassword: 'SecretExportPassword99' }),
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    window: { crypto: globalThis.crypto },
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, length: 0, key: () => null },
+    document: { documentElement: { cloneNode: () => fakeClone } }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\n${runtime.slice(aggStart, aggEnd)}\n${runtime.slice(exportStart, exportEnd)}\n${runtime.slice(dlStart, dlEnd)}\nthis.sha512Bytes = sha512Bytes;\nthis.crc32Uint8 = crc32Uint8;\nthis.createProtectedXlsxBytes = createProtectedXlsxBytes;\nthis.downloadStandaloneApp = downloadStandaloneApp;`,
+    context
+  );
+
+  // 1. Verify pure-JS FIPS 180-4 SHA-512 matches Node native crypto on exact boundary lengths
+  for (const len of [0, 3, 68, 111, 112, 128, 256]) {
+    const sample = Uint8Array.from({ length: len }, (_, i) => (i * 37 + 13) & 0xff);
+    const got = Buffer.from(context.sha512Bytes(sample)).toString('hex');
+    const want = nodeCrypto.createHash('sha512').update(sample).digest('hex');
+    assert.equal(got, want, `sha512Bytes mismatch at length ${len}`);
+  }
+
+  // 2. Build protected .xlsx for representative records (including formula injection & split payments)
+  const records = [
+    {
+      dateKey: '2026-12-07', time: '14:10', receiptNo: 'FZ-1001', eventType: 'SALE',
+      customerName: '=SUM(A1:A9)', customerPhone: '9876543210',
+      trampolineQty: 2, trampolineRev: 1000, softplayQty: 1, softplayRev: 400,
+      carRacingQty: 1, gamesQty: 1, gamesRev: 149, extrasRev: 0,
+      itemsSummary: 'Trampoline x2, Soft Play x1, Car Racing x1',
+      subtotal: 1549, discountPercent: 10, discountAmount: 154.9,
+      discountSource: 'MANUAL', discountReason: 'Promo Flyer',
+      paymentMode: 'SPLIT', splitCashPaise: 50000, splitUpiPaise: 89410,
+      cashTenderedPaise: 50000, changePaise: 0, paymentReference: 'UTR123456',
+      grandTotal: 1394.1, grandTotalPaise: 139410
+    },
+    {
+      dateKey: '2026-12-07', time: '15:05', receiptNo: 'FZ-1002', eventType: 'SALE',
+      customerName: 'Aarav Patel', customerPhone: '9811122233',
+      trampolineQty: 0, trampolineRev: 0, softplayQty: 0, softplayRev: 0,
+      hammerGameQty: 2, gamesQty: 2, gamesRev: 198, extrasRev: 0,
+      itemsSummary: 'Hammer Game x2',
+      subtotal: 198, discountPercent: 0, discountAmount: 0,
+      discountSource: 'NONE', discountReason: '',
+      paymentMode: 'CASH', cashTenderedPaise: 20000, changePaise: 200,
+      grandTotal: 198, grandTotalPaise: 19800
+    }
+  ];
+  const reportData = {
+    startKey: '2026-12-07', endKey: '2026-12-07', label: 'Today (07 Dec 2026)',
+    records, matchingDateKeys: ['2026-12-07'], combinedVault: { '2026-12-07': records }
+  };
+  const aggregate = context.computeReportAggregates(records);
+  const cfb = Buffer.from(await context.createProtectedXlsxBytes(reportData, aggregate, 'ExportPass#2026'));
+
+  // Confirm OLE2 CFB v3 magic bytes and that sensitive plaintext never appears unencrypted
+  assert.equal(cfb.subarray(0, 8).toString('hex'), 'd0cf11e0a1b11ae1');
+  assert.equal(cfb.includes('9876543210'), false, 'customer phone must be encrypted in CFB output');
+  assert.equal(cfb.includes('Aarav Patel'), false, 'customer name must be encrypted in CFB output');
+  assert.equal(cfb.includes('<workbook'), false, 'workbook XML must not appear in plaintext');
+
+  // 3. Independent MS-CFB + MS-OFFCRYPTO §2.3.4 Agile decryption verification
+  const SECTOR = 512;
+  const miniFatStart = cfb.readUInt32LE(60);
+  const miniFatSects = cfb.readUInt32LE(64);
+  const fatSects = [];
+  for (let i = 0; i < cfb.readUInt32LE(44) && i < 109; i++) fatSects.push(cfb.readUInt32LE(76 + i * 4));
+  const fatBuf = Buffer.concat(fatSects.map((s) => cfb.subarray((1 + s) * SECTOR, (2 + s) * SECTOR)));
+  const readChain = (startSect, byteLen) => {
+    const chunks = [];
+    let sect = startSect;
+    while (sect < 0xfffffffa) {
+      chunks.push(cfb.subarray((1 + sect) * SECTOR, (2 + sect) * SECTOR));
+      sect = fatBuf.readUInt32LE(sect * 4);
+    }
+    return Buffer.concat(chunks).subarray(0, byteLen);
+  };
+  const dirBuf = readChain(cfb.readUInt32LE(48), 512);
+  const parseEntry = (idx) => {
+    const off = idx * 128;
+    const nameLen = dirBuf.readUInt16LE(off + 64);
+    return {
+      name: dirBuf.subarray(off, off + Math.max(0, nameLen - 2)).toString('utf16le'),
+      startSect: dirBuf.readUInt32LE(off + 116),
+      size: dirBuf.readUInt32LE(off + 120)
+    };
+  };
+  const rootEntry = parseEntry(0);
+  const infoEntry = parseEntry(1);
+  const pkgEntry = parseEntry(2);
+  assert.equal(infoEntry.name, 'EncryptionInfo');
+  assert.equal(pkgEntry.name, 'EncryptedPackage');
+
+  const miniFatBuf = readChain(miniFatStart, miniFatSects * SECTOR);
+  const miniStreamBuf = readChain(rootEntry.startSect, rootEntry.size);
+  const miniChunks = [];
+  for (let ms = infoEntry.startSect; ms < 0xfffffffa; ms = miniFatBuf.readUInt32LE(ms * 4)) {
+    miniChunks.push(miniStreamBuf.subarray(ms * 64, (ms + 1) * 64));
+  }
+  const encInfoStream = Buffer.concat(miniChunks).subarray(0, infoEntry.size);
+  const encPackageStream = readChain(pkgEntry.startSect, pkgEntry.size);
+
+  const infoXml = encInfoStream.subarray(8).toString('utf8');
+  const attr = (name) => infoXml.match(new RegExp(`${name}="([^"]+)"`))?.[1] || '';
+  const keyDataSalt = Buffer.from(infoXml.match(/<keyData[^>]*saltValue="([^"]+)"/)[1], 'base64');
+  const pwdSalt = Buffer.from(infoXml.match(/<p:encryptedKey[^>]*saltValue="([^"]+)"/)[1], 'base64');
+  const encVerInput = Buffer.from(attr('encryptedVerifierHashInput'), 'base64');
+  const encVerValue = Buffer.from(attr('encryptedVerifierHashValue'), 'base64');
+  const encKeyValue = Buffer.from(attr('encryptedKeyValue'), 'base64');
+  const encHmacKey = Buffer.from(attr('encryptedHmacKey'), 'base64');
+  const encHmacVal = Buffer.from(attr('encryptedHmacValue'), 'base64');
+
+  const deriveMsOffcryptoH = (pass) => {
+    let h = nodeCrypto.createHash('sha512').update(Buffer.concat([pwdSalt, Buffer.from(pass, 'utf16le')])).digest();
+    for (let i = 0; i < 100000; i++) {
+      const ib = Buffer.alloc(4); ib.writeUInt32LE(i, 0);
+      h = nodeCrypto.createHash('sha512').update(Buffer.concat([ib, h])).digest();
+    }
+    return h;
+  };
+  const decCbcNoPad = (key, iv, buf) => {
+    const d = nodeCrypto.createDecipheriv('aes-256-cbc', key, iv);
+    d.setAutoPadding(false);
+    return Buffer.concat([d.update(buf), d.final()]);
+  };
+
+  // Wrong password must fail verifier check
+  const wrongH = deriveMsOffcryptoH('WrongPassword');
+  const wInKey = nodeCrypto.createHash('sha512').update(Buffer.concat([wrongH, Buffer.from([0xfe, 0xa7, 0xd2, 0x76, 0x3b, 0x4b, 0x9e, 0x79])])).digest().subarray(0, 32);
+  const wValKey = nodeCrypto.createHash('sha512').update(Buffer.concat([wrongH, Buffer.from([0xd7, 0xaa, 0x0f, 0x6d, 0x30, 0x61, 0x34, 0x4e])])).digest().subarray(0, 32);
+  const wVerIn = decCbcNoPad(wInKey, pwdSalt, encVerInput);
+  const wVerVal = decCbcNoPad(wValKey, pwdSalt, encVerValue);
+  assert.notEqual(nodeCrypto.createHash('sha512').update(wVerIn).digest('hex'), wVerVal.toString('hex'));
+
+  // Right password passes verifier, HMAC integrity check, and decrypts valid ZIP
+  const goodH = deriveMsOffcryptoH('ExportPass#2026');
+  const gInKey = nodeCrypto.createHash('sha512').update(Buffer.concat([goodH, Buffer.from([0xfe, 0xa7, 0xd2, 0x76, 0x3b, 0x4b, 0x9e, 0x79])])).digest().subarray(0, 32);
+  const gValKey = nodeCrypto.createHash('sha512').update(Buffer.concat([goodH, Buffer.from([0xd7, 0xaa, 0x0f, 0x6d, 0x30, 0x61, 0x34, 0x4e])])).digest().subarray(0, 32);
+  const gKeyKey = nodeCrypto.createHash('sha512').update(Buffer.concat([goodH, Buffer.from([0x14, 0x6e, 0x0b, 0xe7, 0xab, 0xac, 0xd0, 0xd6])])).digest().subarray(0, 32);
+  assert.equal(
+    nodeCrypto.createHash('sha512').update(decCbcNoPad(gInKey, pwdSalt, encVerInput)).digest('hex'),
+    decCbcNoPad(gValKey, pwdSalt, encVerValue).toString('hex')
+  );
+  const pkgKey = decCbcNoPad(gKeyKey, pwdSalt, encKeyValue);
+  const hKeyIv = nodeCrypto.createHash('sha512').update(Buffer.concat([keyDataSalt, Buffer.from([0x5f, 0xb2, 0xad, 0x01, 0x0c, 0xb9, 0xe1, 0xf6])])).digest().subarray(0, 16);
+  const hValIv = nodeCrypto.createHash('sha512').update(Buffer.concat([keyDataSalt, Buffer.from([0xa0, 0x67, 0x7f, 0x02, 0xb2, 0x2c, 0x84, 0x33])])).digest().subarray(0, 16);
+  const decryptedHmacKey = decCbcNoPad(pkgKey, hKeyIv, encHmacKey);
+  const decryptedHmacVal = decCbcNoPad(pkgKey, hValIv, encHmacVal);
+  const computedHmac = nodeCrypto.createHmac('sha512', decryptedHmacKey).update(encPackageStream).digest();
+  assert.equal(computedHmac.toString('hex'), decryptedHmacVal.toString('hex'), 'DataIntegrity HMAC-SHA512 must match');
+
+  const uncompSize = encPackageStream.readUInt32LE(0);
+  const plainChunks = [];
+  for (let segIdx = 0, off = 8; off < encPackageStream.length; segIdx++, off += 4096) {
+    const segIv = nodeCrypto.createHash('sha512').update(Buffer.concat([keyDataSalt, Buffer.from([segIdx & 0xff, (segIdx >>> 8) & 0xff, (segIdx >>> 16) & 0xff, (segIdx >>> 24) & 0xff])])).digest().subarray(0, 16);
+    plainChunks.push(decCbcNoPad(pkgKey, segIv, encPackageStream.subarray(off, off + 4096)));
+  }
+  const zipBuf = Buffer.concat(plainChunks).subarray(0, uncompSize);
+  assert.equal(zipBuf.readUInt32LE(0), 0x04034b50, 'decrypted package must be a valid ZIP archive');
+
+  // Extract ZIP entries and verify CRC-32 + 4 sheets content
+  const files = new Map();
+  let zOff = 0;
+  while (zOff + 4 <= zipBuf.length && zipBuf.readUInt32LE(zOff) === 0x04034b50) {
+    const crc = zipBuf.readUInt32LE(zOff + 14);
+    const sz = zipBuf.readUInt32LE(zOff + 18);
+    const nLen = zipBuf.readUInt16LE(zOff + 26);
+    const xLen = zipBuf.readUInt16LE(zOff + 28);
+    const name = zipBuf.subarray(zOff + 30, zOff + 30 + nLen).toString('utf8');
+    const data = zipBuf.subarray(zOff + 30 + nLen + xLen, zOff + 30 + nLen + xLen + sz);
+    assert.equal(context.crc32Uint8(data), crc, `ZIP CRC mismatch for ${name}`);
+    files.set(name, data.toString('utf8'));
+    zOff += 30 + nLen + xLen + sz;
+  }
+  assert.ok(files.has('xl/styles.xml'));
+  assert.match(files.get('xl/workbook.xml'), /Summary.*Day-by-Day.*Receipts.*Customers/);
+  assert.match(files.get('xl/worksheets/sheet3.xml'), /&apos;=SUM\(A1:A9\)/, 'formula injection must remain neutralized inside .xlsx');
+  assert.match(files.get('xl/worksheets/sheet3.xml'), /Promo Flyer/);
+  assert.match(files.get('xl/worksheets/sheet4.xml'), /9876543210/);
+  assert.match(files.get('xl/worksheets/sheet4.xml'), /Aarav Patel/);
+
+  // 4. Standalone POS HTML export scrubs exportPassword from embedded config seed
+  context.downloadStandaloneApp();
+  assert.equal(downloadedBlobHtml.includes('SecretExportPassword99'), false, 'downloadStandaloneApp must scrub exportPassword');
+  assert.equal(getEl('seed-cfg').textContent.includes('SecretExportPassword99'), false);
+});
+
+test('separate persistent customer DB survives deletion and drives 7d/30d return discounts on admissions only rounded to ₹1 (Phase 6)', async () => {
+  for (const id of [
+    'returnCustomerBanner', 'returnCustomerStatusTitle', 'returnCustomerStatusMeta',
+    'applyReturnDiscountBtn', 'removeReturnDiscountBtn', 'receiptReturnPromoLine',
+    'configReturnTier1Days', 'configReturnTier1Percent', 'configReturnTier2Days', 'configReturnTier2Percent'
+  ]) {
+    assert.match(html, new RegExp(`id=["']${id}["']`), `missing Phase 6 DOM id ${id}`);
+  }
+  assert.match(runtime, /CUSTOMERS_STORAGE_KEY = 'funzuno_customers_v1'/);
+
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('async function backupVaultJson');
+  const store = new Map();
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, disabled: false, dataset: {}, open: false,
+        classList: {
+          hidden: true,
+          add(c) { if (c === 'hidden') this.hidden = true; },
+          remove(c) { if (c === 'hidden') this.hidden = false; },
+          toggle(c, force) { if (c === 'hidden') this.hidden = force !== undefined ? !force : !this.hidden; }
+        },
+        setAttribute: () => {}, removeAttribute: () => {},
+        replaceChildren: () => {}, appendChild: () => {}, append: () => {}, focus: () => {}, select: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CUSTOMERS_STORAGE_KEY: 'funzuno_customers_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8,
+    MIN_CASHIER_PASSWORD_LENGTH: 6,
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: {
+      shop: 'FUNZUNO', addr: '', phone: '', cashier: 'Dinesh',
+      trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99,
+      returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10,
+      qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' }
+    },
+    memoryVault: {},
+    archiveVault: {},
+    liveSessions: [],
+    memoryCustomers: {},
+    startupComplete: true,
+    storageReady: true,
+    vaultReady: true,
+    vaultReadOnly: false,
+    printInProgress: false,
+    vaultPassphrase: '',
+    activeOwnerPassphrase: '',
+    previousPassphrases: [],
+    activeEncryptionSession: null,
+    derivedKeyCache: new Map(),
+    failedAuthAttempts: 0,
+    authLockoutUntil: 0,
+    state: {
+      quantities: { trampoline: 1, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 499, softplay: 400, carRacing: 149, massageChair: 149, airHockey: 149, hammerGame: 99, ext15: 100, ext30: 200 },
+      names: {
+        trampoline: 'Trampoline Park (1 Hr)', softplay: 'Soft Play (1 Hr)',
+        carRacing: 'Car Racing Game', massageChair: 'Massage Chair (15 Min)',
+        airHockey: 'Air Hockey (300s)', hammerGame: 'Hammer Game',
+        ext15: 'Extra Time (+15 Mins)', ext30: 'Extra Time (+30 Mins)'
+      },
+      customItems: [], discountPercent: 0, discountSource: 'NONE', discountReason: '', complimentaryReason: '',
+      counterOverrideAuthorizedFingerprint: '',
+      paymentMode: 'CASH', printQrOnReceipt: false,
+      cashTendered: 0, splitCash: undefined, splitUpi: undefined, splitLastEdited: 'cash', splitCashTendered: 0,
+      paymentReference: '', receiptSequence: 1001, receiptOverride: '', currentBillId: '',
+      committedReceiptNo: '', committedBillFingerprint: '', committedRevision: 1, replacesReceiptNo: '', voidReason: '',
+      isDuplicateReprint: false, lastPrintedBill: null,
+      qrConfig: { sourceType: 'upi', upiId: 'funzuno@ybl', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: { shop: 'FUNZUNO', taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10 },
+      reportFilter: { mode: 'today' },
+      authTarget: 'dashboard',
+      expiredAlertDismissed: false
+    },
+    $: (id) => getEl(id),
+    text: (id, val) => { getEl(id).textContent = String(val ?? ''); },
+    showToast: () => {},
+    showStorageNotice: () => {},
+    openDialog: (id) => { getEl(id).open = true; },
+    closeDialog: (id) => { getEl(id).open = false; },
+    refreshTimestamp: () => {},
+    playAlertChime: async () => {},
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    window: {
+      crypto: globalThis.crypto, print: () => {}, confirm: () => true,
+      addEventListener: () => {}, removeEventListener: () => {},
+      setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; }, clearTimeout: () => {}
+    },
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    document: {
+      getElementById: (id) => getEl(id),
+      createElement: () => getEl('tmp'),
+      createElementNS: () => getEl('svg'),
+      querySelector: () => null, querySelectorAll: () => [],
+      documentElement: { getAttribute: () => null, setAttribute: () => {}, removeAttribute: () => {}, classList: { add: () => {}, remove: () => {} } }
+    }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\nthis.generateRandomDek = generateRandomDek;\nthis.setVaultPass = (v) => { vaultPassphrase = v; };\nthis.getCustomers = () => memoryCustomers;\nthis.setCustomers = (v) => { memoryCustomers = v; };\nthis.upsertCustomerVisitFromRecord = upsertCustomerVisitFromRecord;\nthis.loadCustomersFromStorage = loadCustomersFromStorage;\nthis.persistStateBundle = persistStateBundle;\nthis.deleteReceiptById = deleteReceiptById;\nthis.deleteSelectedPeriodHistory = deleteSelectedPeriodHistory;\nthis.evaluateReturnDiscount = evaluateReturnDiscount;\nthis.applyReturnDiscount = applyReturnDiscount;\nthis.updateReturnCustomerUI = updateReturnCustomerUI;\nthis.computeTotals = computeTotals;\nthis.buildPersistentSnapshot = buildPersistentSnapshot;\nthis.compactCustomersForStorage = compactCustomersForStorage;\nthis.normalizeCustomers = normalizeCustomers;\nthis.mergeCustomers = mergeCustomers;\nthis.buildCustomerExportRows = buildCustomerExportRows;\nthis.resetAll = resetAll;`,
+    context
+  );
+
+  context.setVaultPass(context.generateRandomDek());
+
+  // 1. Recording a customer visit persists to encrypted funzuno_customers_v1 and survives receipt & period deletion
+  const visitDate = '2026-11-25';
+  const saleRec = {
+    dateKey: visitDate,
+    receiptNo: 'FZ-2001',
+    recordId: `${visitDate}:FZ-2001:1`,
+    eventType: 'SALE',
+    customerName: 'Riya Shah',
+    customerPhone: '9876543210',
+    trampolineQty: 1,
+    softplayQty: 0,
+    grandTotal: 499,
+    timestamp: Date.parse('2026-11-25T10:00:00Z')
+  };
+  context.memoryVault[visitDate] = [saleRec];
+  context.upsertCustomerVisitFromRecord(saleRec);
+  assert.equal(await context.persistStateBundle(), true);
+  assert.ok(store.get('funzuno_customers_v1')?.startsWith('ENC_V1:'), 'Customer DB must be encrypted separately');
+
+  await context.deleteReceiptById(visitDate, saleRec.recordId, saleRec.receiptNo, true);
+  assert.equal(context.memoryVault[visitDate], undefined, 'receipt must be deleted from sales vault');
+  assert.equal(context.getCustomers()['9876543210']?.lastVisitDate, visitDate, 'Customer DB must survive single receipt delete');
+
+  context.memoryVault[visitDate] = [saleRec];
+  getEl('reportSingleDate').value = visitDate;
+  context.state.reportFilter.mode = 'single';
+  await context.deleteSelectedPeriodHistory();
+  assert.equal(context.memoryVault[visitDate], undefined, 'period sales must be cleared');
+
+  // Reload fresh from encrypted CUSTOMERS_STORAGE_KEY to confirm durable survival on disk
+  context.setCustomers({});
+  assert.equal(await context.loadCustomersFromStorage(), true);
+  const loadedCust = context.getCustomers()['9876543210'];
+  assert.equal(loadedCust.name, 'Riya Shah');
+  assert.equal(loadedCust.lastVisitDate, visitDate);
+  assert.equal(loadedCust.visitCount, 1);
+
+  // 2. Verify calendar-day boundaries: Day 0 (0%), Days 1-7 (15%), Days 8-30 (10%), Day 31+ (0%)
+  const d0 = context.evaluateReturnDiscount('9876543210', '2026-11-25');
+  assert.equal(d0.eligible, false); assert.equal(d0.tier, 'SAME_DAY'); assert.equal(d0.percent, 0);
+
+  const d1 = context.evaluateReturnDiscount('+91 9876543210', '2026-11-26');
+  assert.equal(d1.eligible, true); assert.equal(d1.tier, 'RETURN_7D'); assert.equal(d1.percent, 15);
+
+  const d7 = context.evaluateReturnDiscount('9876543210', '2026-12-02');
+  assert.equal(d7.eligible, true); assert.equal(d7.tier, 'RETURN_7D'); assert.equal(d7.percent, 15);
+
+  const d8 = context.evaluateReturnDiscount('9876543210', '2026-12-03');
+  assert.equal(d8.eligible, true); assert.equal(d8.tier, 'RETURN_30D'); assert.equal(d8.percent, 10);
+
+  const d30 = context.evaluateReturnDiscount('9876543210', '2026-12-25');
+  assert.equal(d30.eligible, true); assert.equal(d30.tier, 'RETURN_30D'); assert.equal(d30.percent, 10);
+
+  const d31 = context.evaluateReturnDiscount('9876543210', '2026-12-26');
+  assert.equal(d31.eligible, false); assert.equal(d31.tier, 'EXPIRED'); assert.equal(d31.percent, 0);
+
+  // 3. Verify return discount applies ONLY to Trampoline & Soft Play admissions, rounded to nearest ₹1
+  context.state.quantities = { trampoline: 1, softplay: 0, carRacing: 1, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 1, ext30: 0 };
+  context.state.discountPercent = 15;
+  context.state.discountSource = 'RETURN_7D';
+  const mixedTotals = context.computeTotals();
+  // Admissions = ₹499 -> 15% = ₹74.85 -> nearest ₹1 = ₹75.00; Total = 499 + 149 + 100 - 75 = 673
+  assert.equal(mixedTotals.admissionsSubtotalPaise, 49900);
+  assert.equal(mixedTotals.discountPaise, 7500);
+  assert.equal(mixedTotals.grandTotal, 673);
+
+  // Game-only bill gets ₹0 return discount
+  context.state.quantities = { trampoline: 0, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 1, ext15: 0, ext30: 0 };
+  const gameOnlyTotals = context.computeTotals();
+  assert.equal(gameOnlyTotals.discountPaise, 0);
+  assert.equal(gameOnlyTotals.grandTotal, 99);
+
+  // 4. Auto-fill customer name on lookup & configurable thresholds in Settings
+  getEl('customerNameInput').value = '';
+  getEl('customerPhoneInput').value = '9876543210';
+  context.updateReturnCustomerUI(true);
+  assert.equal(getEl('customerNameInput').value, 'Riya Shah', 'known phone must auto-fill blank customer name');
+
+  const customCfgEval = context.evaluateReturnDiscount('9876543210', '2026-12-05', {
+    returnTier1Days: 12, returnTier1Percent: 20, returnTier2Days: 40, returnTier2Percent: 12
+  });
+  assert.equal(customCfgEval.eligible, true);
+  assert.equal(customCfgEval.percent, 20);
+
+  // 5. Compact/merge round-trip & Sheet 4 inclusion even after sales receipts are deleted
+  const compacted = context.compactCustomersForStorage(context.getCustomers());
+  assert.equal(compacted['9876543210'].fv, visitDate);
+  const restored = context.normalizeCustomers(compacted);
+  assert.equal(restored['9876543210'].name, 'Riya Shah');
+  const merged = context.mergeCustomers(restored, {
+    '9876543210': { phone: '9876543210', name: 'Riya Shah', firstVisitDate: '2026-11-20', lastVisitDate: '2026-12-02', visitCount: 3, totalSpend: 1200, totalAdmissions: 3 }
+  });
+  assert.equal(merged['9876543210'].firstVisitDate, '2026-11-20');
+  assert.equal(merged['9876543210'].lastVisitDate, '2026-12-02');
+  assert.equal(merged['9876543210'].visitCount, 3);
+
+  const snap = context.buildPersistentSnapshot();
+  assert.equal(snap.counts.customers, 1);
+  const sheet4Rows = context.buildCustomerExportRows([]);
+  assert.equal(sheet4Rows.length, 1);
+  assert.equal(sheet4Rows[0].phone, '9876543210');
 });

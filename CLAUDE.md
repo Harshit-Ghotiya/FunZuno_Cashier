@@ -8,11 +8,11 @@ The production application is intentionally zero-backend. `FunZuno_POS.html` run
 
 ## Domain boundaries and architecture
 
-- **Counter domain:** ticket quantities, custom items, discounts, three-mode payment selector (`Cash`, `UPI on Desk` for physical counter QR/speaker machines, and `Print UPI QR` for printing dynamic UPI QR on thermal receipts with optional UTR), cash change, and receipt preview.
-- **Receipt domain:** thermal layout, QR payment payloads, Code 39 barcode, print lifecycle, and extension slips.
-- **Session domain:** 62-minute play timers, extensions, expiry alerts, audio chime, and exited sessions.
-- **Vault/reporting domain:** AES-256-GCM/PBKDF2 storage, salted verifier, daily records, monthly archives, filters, exports, backup, and restore.
-- **Configuration domain:** park identity, prices, UPI/image QR settings, and seeded standalone downloads.
+- **Counter domain:** admission ticket quantities, 4 compact timer-free Games & Arcade steppers (Car Racing, Massage Chair, Air Hockey, Hammer Game), custom items, manual discounts with mandatory reason tags + optional Owner override gate, Return Customer lookup & discount engine, four-mode payment selector (`Cash`, `UPI on Desk`, `Print UPI QR`, and `Split Cash+UPI` with two-way entry and cash change calculator), and live receipt preview.
+- **Receipt domain:** thermal layout, QR payment payloads, Code 39 barcode, return-visit discount footer promo line, print lifecycle, and extension slips.
+- **Session domain:** 62-minute play timers (admissions only), extensions, expiry alerts, audio chime, and exited sessions.
+- **Vault/reporting domain:** dual-password envelope encryption (`funzuno_auth_envelope_v1`, schema v3: Cashier launch vs. Owner authorization) around AES-256-GCM/PBKDF2 storage, separate persistent Customer DB (`funzuno_customers_v1`), salted verifier, daily records, monthly archives, single-receipt Owner delete (`#deleteReceiptModal`), Counter Override Audit Trail, native offline AES-256 password-protected `.xlsx` exporter (MS-OFFCRYPTO §2.3.4 in OLE2 CFB v3, 4 sheets), and `ENC_BACKUP_V2` backup/restore (plaintext CSV/A4 HTML/PDF exports removed).
+- **Configuration domain:** park identity, admission & arcade prices, return discount tier thresholds, optional separate Export Password, Counter Override Owner gate toggle, UPI/image QR settings, independent Owner/Cashier password rotation, and scrubbed standalone downloads.
 - **Tooling domain:** Node-only static checks, deterministic release packaging, and a dependency-free local development server.
 
 The browser runtime remains one file. `tests/` and `tools/` support development and release work; they are never loaded by the production HTML.
@@ -20,11 +20,11 @@ The browser runtime remains one file. `tests/` and `tools/` support development 
 ## Critical invariants — non-negotiable rules
 
 1. **Offline single-file production:** no CDN, remote font, remote stylesheet, remote icon, API, server, or runtime npm dependency may be introduced into `FunZuno_POS.html`.
-2. **Storage compatibility:** preserve these exact keys and formats: `funzuno_encrypted_vault_v1`, `funzuno_live_sessions_v1`, `funzuno_park_config_v2`, `funzuno_receipt_seq_v1`, `funzuno_auth_verifier_v1`, `funzuno_pending_commit_v1`, `funzuno_archive_v1_<YYYY-MM>`, `funzuno_quarantine_v1_<key>_<ts>`, `ENC_V1:<saltB64>:<ivB64>:<cipherB64>`, and read legacy `OBF_V1:` values only for migration. New writes require Web Crypto and AES-GCM.
+2. **Storage compatibility:** preserve these exact keys and formats (schema v3): `funzuno_auth_envelope_v1`, `funzuno_encrypted_vault_v1`, `funzuno_live_sessions_v1`, `funzuno_customers_v1`, `funzuno_park_config_v2`, `funzuno_receipt_seq_v1`, `funzuno_auth_verifier_v1`, `funzuno_pending_commit_v1`, `funzuno_archive_v1_<YYYY-MM>`, `funzuno_quarantine_v1_<key>_<ts>`, `ENC_V1:<saltB64>:<ivB64>:<cipherB64>`, and read legacy `OBF_V1:` values only for migration. New writes require Web Crypto and AES-GCM.
 3. **Vault cryptography:** retain PBKDF2 SHA-256 with 50,000 iterations and AES-GCM-256. The owner password is supplied at runtime, never committed, and never exported. Do not log, export, or commit plaintext vault data or credentials.
 4. **Privacy:** customer names, phone numbers, receipts, backups, browser storage, and attached exports are sensitive. Never commit real business data, screenshots, PDFs, CSVs, or JSON backups.
 5. **Thermal printing:** preserve `@page { size: 80mm auto; margin: 0mm; }`, the 72mm printable receipt, high-contrast black print styling, and print-mode UI suppression.
-6. **Pricing and timing:** default prices remain ₹500/₹400/₹100/₹200; ticket printing starts 62 minutes; extensions affect the active session and are logged.
+6. **Pricing and timing:** default admission prices remain ₹500/₹400 (extensions ₹100/₹200) and default Games & Arcade prices are ₹149/₹149/₹149/₹99; ticket printing starts 62-minute timers for Trampoline & Soft Play admissions only (games stay timer-free); extensions affect the active session and are logged (defaulting to `CASH` when counter is in `SPLIT` mode).
 7. **QR correctness:** generated UPI QR codes remain ISO/IEC 18004 Byte Mode, ECC Level L, with valid format/version information and quiet zone. Do not replace the generator with a network dependency.
 8. **XSS safety:** user-controlled values must use `textContent`, DOM construction, or `escapeHtml` before HTML insertion/export.
 9. **Atomic changes:** one focused behavior or infrastructure change per commit. Update tests and documentation whenever a symbol, DOM ID, storage key, filename, or public workflow changes.

@@ -219,6 +219,9 @@ FILE: FunZuno_POS.html
     ::-webkit-scrollbar-thumb:hover { background: var(--text-2); border: 2px solid transparent; background-clip: content-box; }
     :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .hidden { display: none !important; }
+    .desktop-only { display: none !important; }
+    html.is-tauri-desktop .desktop-only { display: block !important; }
+    html.is-tauri-desktop .browser-only { display: none !important; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
     .mono { font-family: var(--font-mono); }
     .muted { color: var(--text-2); }
@@ -389,26 +392,24 @@ FILE: FunZuno_POS.html
        ===================================================================== */
     .topbar {
       position: sticky; top: 0; z-index: 30;
-      padding: .6rem 1rem .25rem;
-      background: transparent;
-      border-bottom: 0;
+      padding: .55rem 1rem;
+      background-color: var(--bg-app);
+      border-bottom: 1px solid var(--border);
     }
     .topbar.glass {
-      background-color: transparent;
+      background-color: var(--bg-app);
       -webkit-backdrop-filter: none;
       backdrop-filter: none;
-      border-bottom: 0;
+      border-bottom: 1px solid var(--border);
     }
     .topbar-inner, .alert-inner, .notice-inner { max-width: 1440px; margin: 0 auto; }
     .topbar-inner {
       padding: .5rem .9rem;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem;
-      background-color: var(--bg-glass);
-      -webkit-backdrop-filter: blur(28px) saturate(180%);
-      backdrop-filter: blur(28px) saturate(180%);
+      background-color: var(--bg-surface);
       border: 1px solid var(--border);
       border-radius: 1.35rem;
-      box-shadow: var(--shadow-glass);
+      box-shadow: var(--shadow-sm);
     }
     @media (min-width: 1380px) {
       .topbar-inner { border-radius: 999px; padding: .48rem 1rem; }
@@ -775,6 +776,15 @@ FILE: FunZuno_POS.html
     .dlg-foot { margin-top: 1.25rem; padding-top: .75rem; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: .5rem; }
     .dlg-close { color: var(--text-2); padding: .25rem; border-radius: .5rem; font-size: 18px; display: inline-flex; }
     .dlg-close:hover { color: var(--text); background: var(--bg-subtle); }
+    .dlg-close-prominent {
+      min-width: 2.35rem; min-height: 2.35rem; padding: .45rem .75rem; gap: .35rem;
+      border-radius: .75rem; border: 1px solid var(--border); background: var(--bg-subtle);
+      color: var(--text); font-size: 13px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; flex: none;
+      cursor: pointer; transition: background .15s ease, border-color .15s ease;
+    }
+    .dlg-close-prominent:hover { background: var(--rose); border-color: var(--rose); color: #fff; }
+    .tracker-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
     .panel { padding: .9rem; border-radius: 1rem; }
     .panel-emerald { background: rgba(48, 209, 88, .12); border: 1px solid rgba(48, 209, 88, .24); color: var(--t-emerald); line-height: 1.5; font-weight: 500; }
     .panel-rose { background: rgba(255, 69, 58, .12); border: 1px solid rgba(255, 69, 58, .26); color: var(--t-rose); line-height: 1.5; font-weight: 500; }
@@ -1618,6 +1628,21 @@ FILE: FunZuno_POS.html
     </div>
     <form id="vaultAccessForm" class="dlg-body stack" autocomplete="off">
       <p id="vaultAccessMessage" class="muted" style="line-height:1.55">Create a private Owner password (Reports &amp; Settings) and a separate Cashier password (counter launch).</p>
+      <div id="vaultFirstRunImportWrap" class="panel subtle stack-sm hidden">
+        <div class="row-between wrap" style="gap:.5rem">
+          <div class="grow">
+            <div class="fw-800 fs-sm">Migrating from Browser FunZuno POS?</div>
+            <p class="fs-xs muted" style="margin-top:.15rem">Import an existing <code>ENC_BACKUP_V2</code> <code>.json</code> backup to transfer all sales, customers, prices, and receipt numbers.</p>
+          </div>
+          <button type="button" class="btn btn-indigo btn-sm" data-action="import-first-run-backup"><svg class="ic"><use href="#i-upload"/></svg> Import Backup (.json)</button>
+        </div>
+        <input type="file" id="firstRunBackupInput" accept=".json,application/json" class="hidden">
+      </div>
+      <div id="vaultImportSummaryWrap" class="panel subtle hidden">
+        <div class="kv"><b>Backup Format:</b><span id="vaultImportFormat" class="mono fw-800">--</span></div>
+        <div class="kv"><b>Dates / Receipts:</b><span id="vaultImportCounts" class="mono t-emerald fw-800">--</span></div>
+        <div class="kv"><b>Sessions / Next Seq:</b><span id="vaultImportSessions" class="mono">--</span></div>
+      </div>
       <div id="vaultAccessOwnerSection" class="stack-sm">
         <div>
           <label for="vaultAccessPasswordInput" id="vaultAccessPrimaryLabel" class="field-label">Owner / Admin Password (Reports, Settings &amp; Exports)</label>
@@ -1640,6 +1665,7 @@ FILE: FunZuno_POS.html
       </div>
       <p id="vaultAccessError" class="field-error hidden" role="alert"></p>
       <div class="row" style="justify-content:flex-end">
+        <button type="button" id="vaultAccessBackToSetupBtn" class="btn btn-subtle hidden" data-action="cancel-first-run-import">Back</button>
         <button type="button" id="vaultAccessCancelBtn" class="btn btn-subtle hidden" data-action="close-dialog" data-target="vaultAccessModal">Cancel</button>
         <button type="submit" id="vaultAccessSubmit" class="btn btn-emerald">Create Secure Vault</button>
       </div>
@@ -1648,7 +1674,7 @@ FILE: FunZuno_POS.html
 
   <!-- ================= DIALOG: Reports & tracker ================= -->
   <dialog id="trackerModal" class="dlg-wide" closedby="any" aria-labelledby="trackerModalTitle">
-    <div class="dlg-head wrap" style="align-items:flex-start">
+    <div class="dlg-head" style="align-items:flex-start;flex-wrap:nowrap">
       <div>
         <div class="row wrap">
           <h2 id="trackerModalTitle" style="font-size:18px;font-weight:900"><svg class="ic ic-lg t-indigo"><use href="#i-chart"/></svg> FunZuno Private Sales &amp; Customer Vault</h2>
@@ -1657,14 +1683,15 @@ FILE: FunZuno_POS.html
         </div>
         <p class="fs-sm muted" style="margin-top:.15rem">Filter by Today, Single Date, Weekly, Monthly, or a Custom Range and export AES-256 password-protected Excel (.xlsx) reports</p>
       </div>
-      <div class="row wrap">
-        <button type="button" class="btn btn-amber" data-action="backup" title="Save a backup file to USB / Google Drive"><svg class="ic"><use href="#i-save"/></svg> Backup Vault (.json)</button>
-        <button type="button" class="btn btn-subtle" data-action="restore" title="Restore history from a backup file"><svg class="ic t-amber"><use href="#i-upload"/></svg> Restore</button>
-        <button type="button" class="btn btn-subtle" data-action="archive-months" title="Move past months into encrypted archive keys to free primary vault capacity"><svg class="ic t-indigo"><use href="#i-calendar"/></svg> Archive Past Months</button>
-        <input type="file" id="restoreVaultInput" accept=".json,application/json" class="hidden">
-        <button type="button" class="btn btn-emerald" data-action="export-excel"><svg class="ic"><use href="#i-lock"/></svg> Export Protected Excel (.xlsx)</button>
-        <button type="button" class="btn btn-subtle btn-icon" data-action="close-dialog" data-target="trackerModal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
-      </div>
+      <button type="button" id="trackerCloseBtn" class="dlg-close-prominent" data-action="close-dialog" data-target="trackerModal" aria-label="Close Reports &amp; Tracker"><svg class="ic"><use href="#i-x"/></svg> Close</button>
+    </div>
+
+    <div class="tracker-actions">
+      <button type="button" class="btn btn-amber" data-action="backup" title="Save a backup file to USB / Google Drive"><svg class="ic"><use href="#i-save"/></svg> Backup Vault (.json)</button>
+      <button type="button" class="btn btn-subtle" data-action="restore" title="Restore history from a backup file"><svg class="ic t-amber"><use href="#i-upload"/></svg> Restore</button>
+      <button type="button" class="btn btn-subtle" data-action="archive-months" title="Move past months into encrypted archive keys to free primary vault capacity"><svg class="ic t-indigo"><use href="#i-calendar"/></svg> Archive Past Months</button>
+      <input type="file" id="restoreVaultInput" accept=".json,application/json" class="hidden">
+      <button type="button" class="btn btn-emerald" data-action="export-excel"><svg class="ic"><use href="#i-lock"/></svg> Export Protected Excel (.xlsx)</button>
     </div>
 
     <div class="filterbar subtle">
@@ -1752,11 +1779,20 @@ FILE: FunZuno_POS.html
           <div class="kv"><b>Dates / Receipts:</b><span id="restorePreviewCounts" class="mono t-emerald fw-800">--</span></div>
           <div class="kv"><b>Sessions / Next Seq:</b><span id="restorePreviewSessions" class="mono">--</span></div>
         </div>
+        <div id="restoreBackupPasswordWrap" class="panel subtle stack-sm hidden">
+          <label for="restoreBackupPasswordInput" class="field-label" style="margin:0">Enter Original Backup Owner Password</label>
+          <p class="fs-xs muted" style="margin:0">This encrypted backup was created with a different Owner password. Enter it to verify and preview the records.</p>
+          <div class="row">
+            <input type="password" id="restoreBackupPasswordInput" class="input grow" autocomplete="off" placeholder="Backup Owner password">
+            <button type="button" id="restoreBackupUnlockBtn" class="btn btn-indigo" data-action="unlock-restore-backup">Unlock Backup</button>
+          </div>
+          <p id="restoreBackupPasswordError" class="field-error hidden" role="alert"></p>
+        </div>
       </div>
       <div class="dlg-foot wrap">
         <button type="button" class="btn btn-subtle" data-action="close-dialog" data-target="restoreModal">Cancel</button>
-        <button type="button" class="btn btn-rose" data-action="confirm-restore" data-mode="replace">Replace All Current History</button>
-        <button type="button" class="btn btn-emerald" data-action="confirm-restore" data-mode="merge" autofocus>Merge Records (Recommended)</button>
+        <button type="button" id="restoreReplaceBtn" class="btn btn-rose" data-action="confirm-restore" data-mode="replace">Replace All Current History</button>
+        <button type="button" id="restoreMergeBtn" class="btn btn-emerald" data-action="confirm-restore" data-mode="merge" autofocus>Merge Records (Recommended)</button>
       </div>
     </dialog>
 
@@ -1919,6 +1955,68 @@ FILE: FunZuno_POS.html
           </div>
         </div>
       </div>
+
+      <div id="desktopPrinterSettingsBox" class="panel subtle stack-sm desktop-only">
+        <div class="row-between wrap">
+          <span class="row fw-800" style="font-size:14px"><svg class="ic t-emerald"><use href="#i-printer"/></svg> Silent Thermal Printer (Desktop)</span>
+          <span id="printerStatusBadge" class="badge badge-subtle mono" style="font-size:11px">Not Checked</span>
+        </div>
+        <div class="grid-2" style="gap:.65rem">
+          <div>
+            <label for="configPrintEngine" class="field-label">Print Engine</label>
+            <select id="configPrintEngine" class="input">
+              <option value="escpos">Silent ESC/POS Thermal (Recommended)</option>
+              <option value="system">System Print Dialog Fallback</option>
+            </select>
+          </div>
+          <div>
+            <label for="configQrPrintMode" class="field-label">ESC/POS QR Mode</label>
+            <select id="configQrPrintMode" class="input">
+              <option value="raster">Universal Bitmap (GS v 0 — Recommended)</option>
+              <option value="native">Native Printer QR (GS ( k)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="configPrinterName" class="field-label">Thermal Printer Destination</label>
+          <div class="row wrap">
+            <select id="configPrinterName" class="input mono grow">
+              <option value="">System Default Printer</option>
+            </select>
+            <button type="button" class="btn btn-subtle btn-sm" data-action="refresh-printers">Refresh</button>
+            <button type="button" class="btn btn-indigo btn-sm" data-action="test-printer">Test Print</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="desktopExportSettingsBox" class="panel subtle stack-sm desktop-only">
+        <div class="row-between wrap">
+          <span class="row fw-800" style="font-size:14px"><svg class="ic t-indigo"><use href="#i-save"/></svg> Controlled Exports &amp; Backups Folder</span>
+          <span class="badge badge-emerald" style="font-size:11px">Private Local Storage</span>
+        </div>
+        <div>
+          <label for="configExportDirInput" class="field-label">Default Save Folder for Protected Excel (.xlsx) &amp; Vault Backups</label>
+          <div class="row wrap">
+            <input type="text" id="configExportDirInput" class="input mono grow" readonly placeholder="Not set — Ask with native Save dialog each time">
+            <button type="button" class="btn btn-subtle btn-sm" data-action="pick-export-dir">Choose Folder…</button>
+            <button type="button" class="btn btn-subtle btn-sm" data-action="clear-export-dir">Ask Each Time</button>
+          </div>
+        </div>
+        <p class="fs-xs muted" style="margin:0">Encrypted Vault Directory: <span id="desktopVaultDirLabel" class="mono">--</span></p>
+      </div>
+
+      <div id="desktopUpdaterSettingsBox" class="panel subtle stack-sm desktop-only">
+        <div class="row-between wrap">
+          <span class="row fw-800" style="font-size:14px"><svg class="ic t-indigo"><use href="#i-download"/></svg> App Updates (GitHub Releases)</span>
+          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.3.0 • Offline Ready</span>
+        </div>
+        <p id="updaterStatusText" class="fs-xs muted" style="margin:0">Connect to Wi-Fi/internet only when checking for signed releases. Your encrypted vault and printer setup stay untouched.</p>
+        <p id="updaterReleaseNotes" class="fs-xs muted hidden" style="margin:0;white-space:pre-wrap"></p>
+        <div class="row wrap">
+          <button type="button" id="checkUpdatesBtn" class="btn btn-subtle btn-sm" data-action="check-updates">Check for Updates</button>
+          <button type="button" id="installUpdateBtn" class="btn btn-emerald btn-sm hidden" data-action="install-update">Download &amp; Install Update</button>
+        </div>
+      </div>
     </div>
     <div class="dlg-foot wrap" style="justify-content:space-between">
       <div class="row wrap">
@@ -1992,6 +2090,7 @@ FILE: FunZuno_POS.html
       <button type="button" class="dlg-close" data-action="close-dialog" data-target="setupGuideModal" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
     </div>
     <div class="dlg-body stack muted">
+      <p class="desktop-only" style="color:var(--text);font-weight:500">In <b>FunZuno POS Desktop</b>, receipts print silently via raw <b>ESC/POS</b> (80mm / 72mm, Code 39 barcode, UPI QR, and auto-cut) without Edge kiosk flags. Pick your <b>TVS RP 3200 Lite</b> once in <b>Park &amp; QR Setup</b> and click <b>Test Print</b>.</p>
       <p style="color:var(--text);font-weight:500">When the Windows Print window opens for the first time, check these settings once (Windows and the printer driver remember them):</p>
       <div class="panel subtle">
         <div class="kv"><b>1. Printer Destination:</b><span class="mono t-emerald fw-800">TVS RP 3200 Lite (or POS-80)</span></div>
@@ -2068,6 +2167,7 @@ FILE: FunZuno_POS.html
     const MIN_OWNER_PASSWORD_LENGTH = 8;
     const MIN_CASHIER_PASSWORD_LENGTH = 6;
     const MAX_STORAGE_BYTES = 4500000;
+    const DESKTOP_MAX_STORAGE_BYTES = 262144000;
     const STORAGE_WARN_RATIO = 0.80;
 
     const DEFAULT_CONFIG = {
@@ -2087,6 +2187,10 @@ FILE: FunZuno_POS.html
       businessDayCutoffHour: 4,
       requireOwnerForCounterOverrides: false,
       exportPassword: '',
+      printEngine: 'escpos',
+      printerName: '',
+      qrPrintMode: 'raster',
+      exportDir: '',
       returnTier1Days: 7,
       returnTier1Percent: 15,
       returnTier2Days: 30,
@@ -2181,6 +2285,258 @@ FILE: FunZuno_POS.html
       }[ch]));
     }
 
+    const DESKTOP_BRIDGE = {
+      vaultCache: null,
+      vaultBytes: 0,
+      vaultDir: '',
+      runtimeInfo: null,
+      printers: [],
+      pendingFirstRunImport: null,
+      pendingRestoreParsed: null,
+      pendingUpdateInfo: null,
+      updateInProgress: false,
+      updaterListenerAttached: false
+    };
+
+    function isTauriDesktop() {
+      return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__ && typeof window.__TAURI_INTERNALS__.invoke === 'function');
+    }
+
+    async function tauriInvoke(command, args = {}) {
+      if (!isTauriDesktop()) throw new Error('Tauri desktop runtime is unavailable');
+      if (window.__TAURI__?.core?.invoke) return window.__TAURI__.core.invoke(command, args);
+      return window.__TAURI_INTERNALS__.invoke(command, args);
+    }
+
+    function ensureDesktopVaultMap() {
+      if (!DESKTOP_BRIDGE.vaultCache) DESKTOP_BRIDGE.vaultCache = new Map();
+      return DESKTOP_BRIDGE.vaultCache;
+    }
+
+    async function hydrateDesktopVault() {
+      if (!isTauriDesktop()) return false;
+      const result = await tauriInvoke('vault_load_all');
+      const map = new Map();
+      if (result?.entries && typeof result.entries === 'object') {
+        Object.entries(result.entries).forEach(([k, v]) => map.set(String(k), String(v)));
+      }
+      DESKTOP_BRIDGE.vaultCache = map;
+      DESKTOP_BRIDGE.vaultBytes = Number(result?.totalBytes) || 0;
+      DESKTOP_BRIDGE.vaultDir = String(result?.vaultDir || '');
+      if (map.has('color-scheme')) {
+        const scheme = map.get('color-scheme');
+        if (scheme === 'light' || scheme === 'dark') {
+          try { localStorage.setItem('color-scheme', scheme); } catch (e) { /* ignore */ }
+          document.documentElement?.setAttribute('data-theme', scheme);
+        }
+      }
+      if ($('desktopVaultDirLabel') && DESKTOP_BRIDGE.vaultDir) text('desktopVaultDirLabel', DESKTOP_BRIDGE.vaultDir);
+      return true;
+    }
+
+    function listStorageKeys() {
+      if (isTauriDesktop()) return Array.from(ensureDesktopVaultMap().keys());
+      const keys = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (key) keys.push(key);
+        }
+      } catch (e) { /* ignore */ }
+      return keys;
+    }
+
+    async function saveExportFile(content, filename, mimeType, options = {}) {
+      if (!isTauriDesktop()) {
+        downloadBlob(content, filename, mimeType);
+        return { saved: true, cancelled: false, path: filename };
+      }
+      const bytes = content instanceof Uint8Array
+        ? content
+        : new TextEncoder().encode(String(content ?? ''));
+      const dataBase64 = bytesToBase64(bytes);
+      const configuredDir = options.configuredDir !== undefined
+        ? String(options.configuredDir || '')
+        : String(state.park?.exportDir || '');
+      return tauriInvoke('export_save_file', {
+        req: {
+          filename,
+          dataBase64,
+          configuredDir: configuredDir || null,
+          promptSaveAs: Boolean(options.promptSaveAs)
+        }
+      });
+    }
+
+    async function saveSafetyBackupBeforeRestore(filename, content) {
+      if (!isTauriDesktop()) {
+        downloadBlob(content, filename, 'application/json;charset=utf-8');
+        return filename;
+      }
+      const configuredDir = String(state.park?.exportDir || '').trim();
+      if (configuredDir) {
+        const res = await saveExportFile(content, filename, 'application/json;charset=utf-8', { configuredDir });
+        if (res?.saved && res.path) return res.path;
+      }
+      return tauriInvoke('vault_save_safety_backup', { filename, content });
+    }
+
+    async function rasterizeQrDataUrl(dataUrl) {
+      if (!dataUrl || typeof document === 'undefined' || typeof Image === 'undefined') return null;
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const target = 280;
+            const canvas = document.createElement('canvas');
+            canvas.width = target; canvas.height = target;
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, target, target);
+            const scale = Math.min(target / img.width, target / img.height);
+            ctx.drawImage(img, (target - img.width * scale) / 2, (target - img.height * scale) / 2, img.width * scale, img.height * scale);
+            const px = ctx.getImageData(0, 0, target, target).data;
+            const widthBytes = Math.ceil(target / 8);
+            const out = new Uint8Array(widthBytes * target);
+            for (let y = 0; y < target; y++) {
+              const rowOffset = y * widthBytes;
+              for (let x = 0; x < target; x++) {
+                const idx = (y * target + x) * 4;
+                const lum = 0.299 * px[idx] + 0.587 * px[idx + 1] + 0.114 * px[idx + 2];
+                if (lum < 155) out[rowOffset + (x >> 3)] |= (0x80 >> (x & 7));
+              }
+            }
+            resolve({ width: target, height: target, bitsBase64: bytesToBase64(out) });
+          } catch (e) { resolve(null); }
+        };
+        img.onerror = () => resolve(null);
+        img.src = dataUrl;
+      });
+    }
+
+    async function buildThermalReceiptPayload() {
+      const totals = computeTotals();
+      const customerName = String($('customerNameInput')?.value || '').trim();
+      const customerPhone = String($('customerPhoneInput')?.value || '').trim();
+      const compReason = String(state.complimentaryReason || $('complimentaryReasonInput')?.value || '').trim();
+      const receiptNo = state.receiptOverride || `FZ-${state.receiptSequence}`;
+      const now = new Date();
+      const fallbackDate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const dateText = ($('receiptDate')?.textContent && $('receiptDate').textContent !== '--') ? $('receiptDate').textContent : fallbackDate;
+
+      const items = [];
+      Object.entries(state.quantities).forEach(([key, quantity]) => {
+        const qty = Math.max(0, Math.floor(Number(quantity) || 0));
+        if (qty > 0) {
+          const unitPricePaise = toPaise(state.prices[key]);
+          items.push({ name: state.names[key] || key, qty, unitPricePaise, lineTotalPaise: unitPricePaise * qty });
+        }
+      });
+      state.customItems.forEach((item) => {
+        const qty = Math.max(1, Math.floor(Number(item.qty) || 1));
+        const unitPricePaise = item.pricePaise ?? toPaise(item.price);
+        items.push({ name: String(item.name || 'Custom Item'), qty, unitPricePaise, lineTotalPaise: unitPricePaise * qty });
+      });
+
+      const isSplit = state.paymentMode === 'SPLIT';
+      const splitInfo = isSplit ? getSplitAmountsPaise(totals.grandTotalPaise) : null;
+      const splitCashPaise = isSplit ? splitInfo.cashPaise : 0;
+      const splitUpiPaise = isSplit ? splitInfo.upiPaise : 0;
+      let cashTenderedPaise = 0;
+      let changeDuePaise = 0;
+      let isShortCash = false;
+      if (state.paymentMode === 'CASH' && toPaise(state.cashTendered) > 0) {
+        cashTenderedPaise = toPaise(state.cashTendered);
+        changeDuePaise = cashTenderedPaise - totals.grandTotalPaise;
+        isShortCash = changeDuePaise < 0;
+      } else if (isSplit && splitInfo && splitInfo.hasSplit && splitInfo.cashPaise > 0 && splitInfo.tenderedPaise > 0) {
+        cashTenderedPaise = splitInfo.tenderedPaise;
+        changeDuePaise = splitInfo.changePaise;
+        isShortCash = changeDuePaise < 0;
+      }
+
+      const titleText = state.isDuplicateReprint
+        ? 'DUPLICATE COPY'
+        : (state.discountPercent === 100 && totals.subtotalPaise > 0)
+          ? 'COMPLIMENTARY RECEIPT'
+          : (isSplit ? 'SPLIT PAYMENT RECEIPT' : (isUpiPaymentMode(state.paymentMode) ? 'UPI RECEIPT' : 'CASH RECEIPT'));
+
+      let qrPayload = null;
+      if (state.printQrOnReceipt) {
+        const qrAmount = isSplit ? fromPaise(splitUpiPaise) : totals.grandTotal;
+        const qrInfo = buildQrMarkup(qrAmount, 128);
+        if (qrInfo) {
+          const qrMode = state.park?.qrPrintMode === 'native' ? 'native' : 'raster';
+          if (state.qrConfig?.sourceType === 'image' && /^data:image\//.test(state.qrConfig?.uploadedImageDataUrl || '')) {
+            const raster = await rasterizeQrDataUrl(state.qrConfig.uploadedImageDataUrl);
+            if (raster) {
+              qrPayload = {
+                mode: 'raster',
+                upiUri: null,
+                matrix: null,
+                rasterWidth: raster.width,
+                rasterHeight: raster.height,
+                rasterBitsB64: raster.bitsBase64,
+                caption: qrInfo.caption
+              };
+            }
+          } else if (qrInfo.uri) {
+            qrPayload = {
+              mode: qrMode,
+              upiUri: qrInfo.uri,
+              matrix: qrMode === 'raster' ? generateQRMatrix(qrInfo.uri) : null,
+              rasterWidth: null,
+              rasterHeight: null,
+              rasterBitsB64: null,
+              caption: qrInfo.caption
+            };
+          }
+        }
+      }
+
+      const t1Days = clampNumber(state.park?.returnTier1Days ?? 7, 1, 365, 7);
+      const t1Pct = clampNumber(state.park?.returnTier1Percent ?? 15, 0, 100, 15);
+      const t2Days = clampNumber(state.park?.returnTier2Days ?? 30, 1, 365, 30);
+      const t2Pct = clampNumber(state.park?.returnTier2Percent ?? 10, 0, 100, 10);
+      const promoLine = (t1Pct > 0 || t2Pct > 0)
+        ? `* Return in 1-${t1Days}d: ${t1Pct}% OFF | ${t1Days + 1}-${t2Days}d: ${t2Pct}% OFF (Trampoline & Soft Play)`
+        : null;
+
+      return {
+        title: titleText,
+        shopName: String(state.park?.shop || 'FUNZUNO'),
+        address: String(state.park?.addr || ''),
+        phone: String(state.park?.phone || '').trim() || null,
+        gstin: String(state.park?.gstin || '').trim() || null,
+        dateText,
+        receiptNo,
+        cashier: String(state.park?.cashier || 'Dinesh'),
+        customerName: customerName || null,
+        customerPhone: customerPhone || null,
+        items,
+        subtotalPaise: totals.subtotalPaise,
+        discountLabel: totals.isReturnDiscount ? `Return Discount (${state.discountPercent}% Adm):` : `Special Discount (${state.discountPercent}%):`,
+        discountPaise: totals.discountPaise,
+        taxLabel: (totals.taxMode !== 'none' && totals.taxPaise > 0) ? `GST (${totals.taxPercent}% ${totals.taxMode === 'inclusive' ? 'Incl.' : 'Excl.'}):` : null,
+        taxPaise: totals.taxMode !== 'none' ? totals.taxPaise : 0,
+        grandTotalPaise: totals.grandTotalPaise,
+        paymentMode: (state.discountPercent === 100 && totals.subtotalPaise > 0) ? 'COMPLIMENTARY' : (isSplit ? 'SPLIT (CASH + UPI)' : state.paymentMode),
+        splitCashPaise: isSplit ? splitCashPaise : null,
+        splitUpiPaise: isSplit ? splitUpiPaise : null,
+        paymentReference: (isUpiPaymentMode(state.paymentMode) && state.paymentReference) ? state.paymentReference : null,
+        compReason: (state.discountPercent === 100 && compReason) ? compReason : null,
+        cashTenderedPaise: cashTenderedPaise > 0 ? cashTenderedPaise : null,
+        changeDuePaise: cashTenderedPaise > 0 ? changeDuePaise : null,
+        isShortCash,
+        qr: qrPayload,
+        returnPromoLine: promoLine,
+        barcodeValue: receiptNo,
+        paperColumns: 48,
+        feedLinesBeforeCut: 5,
+        autoCut: true
+      };
+    }
+
     function clampNumber(value, min, max, fallback = min) {
       const n = Number(value);
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -2266,6 +2622,15 @@ FILE: FunZuno_POS.html
           document.documentElement.setAttribute('data-theme', value);
         }
       } catch (e) { /* private browsing can deny storage */ }
+      if (isTauriDesktop()) {
+        if (value === 'system') {
+          void tauriInvoke('vault_remove_key', { key: 'color-scheme' }).catch(() => {});
+          ensureDesktopVaultMap().delete('color-scheme');
+        } else {
+          void tauriInvoke('vault_write_key', { key: 'color-scheme', value }).catch(() => {});
+          ensureDesktopVaultMap().set('color-scheme', value);
+        }
+      }
       const meta = document.querySelector('meta[name="color-scheme"]');
       if (meta) meta.content = value === 'system' ? 'light dark' : value;
       updateSchemeUI();
@@ -2383,24 +2748,42 @@ FILE: FunZuno_POS.html
     }
 
     function readStorageValue(key) {
+      if (isTauriDesktop()) {
+        const map = ensureDesktopVaultMap();
+        return map.has(key) ? map.get(key) : null;
+      }
       try { return localStorage.getItem(key); } catch (error) { showStorageNotice('Browser storage is unavailable. Printing is disabled until storage permissions are restored.'); return null; }
     }
 
     function storageBytes() {
+      if (isTauriDesktop()) return Number(DESKTOP_BRIDGE.vaultBytes) || 0;
       let total = 0;
       try { for (let i = 0; i < localStorage.length; i++) { const key = localStorage.key(i); total += 2 * (String(key || '').length + String(localStorage.getItem(key) || '').length); } } catch (error) { return MAX_STORAGE_BYTES; }
       return total;
     }
 
-    function writeStorageVerified(key, value) {
+    async function writeStorageVerified(key, value) {
+      const strValue = String(value);
+      if (isTauriDesktop()) {
+        const bytes = await tauriInvoke('vault_write_key', { key, value: strValue });
+        ensureDesktopVaultMap().set(key, strValue);
+        DESKTOP_BRIDGE.vaultBytes = Number(bytes) || DESKTOP_BRIDGE.vaultBytes;
+        return;
+      }
       const oldValue = readStorageValue(key);
-      const projected = storageBytes() - 2 * (String(key).length + String(oldValue || '').length) + 2 * (String(key).length + String(value).length);
+      const projected = storageBytes() - 2 * (String(key).length + String(oldValue || '').length) + 2 * (String(key).length + strValue.length);
       if (projected > MAX_STORAGE_BYTES) throw new Error('Browser storage is nearly full; export an encrypted backup before continuing');
-      localStorage.setItem(key, value);
-      if (localStorage.getItem(key) !== value) throw new Error(`Storage verification failed for ${key}`);
+      localStorage.setItem(key, strValue);
+      if (localStorage.getItem(key) !== strValue) throw new Error(`Storage verification failed for ${key}`);
     }
 
-    function removeStorageValue(key) {
+    async function removeStorageValue(key) {
+      if (isTauriDesktop()) {
+        const bytes = await tauriInvoke('vault_remove_key', { key });
+        ensureDesktopVaultMap().delete(key);
+        DESKTOP_BRIDGE.vaultBytes = Number(bytes) || 0;
+        return;
+      }
       localStorage.removeItem(key);
     }
 
@@ -2560,24 +2943,41 @@ FILE: FunZuno_POS.html
       return compact;
     }
 
-    function quarantineRawStorage(key, rawValue) {
+    async function quarantineRawStorage(key, rawValue) {
       if (!rawValue) return;
       try {
         const suffix = key.replace(/^funzuno_/, '');
-        localStorage.setItem(`${QUARANTINE_KEY_PREFIX}${suffix}_${Date.now()}`, String(rawValue));
+        const qKey = `${QUARANTINE_KEY_PREFIX}${suffix}_${Date.now()}`;
+        if (isTauriDesktop()) {
+          const bytes = await tauriInvoke('vault_write_key', { key: qKey, value: String(rawValue) });
+          ensureDesktopVaultMap().set(qKey, String(rawValue));
+          DESKTOP_BRIDGE.vaultBytes = Number(bytes) || DESKTOP_BRIDGE.vaultBytes;
+        } else {
+          localStorage.setItem(qKey, String(rawValue));
+        }
       } catch (e) { /* best-effort quarantine */ }
     }
 
     function updateStorageUsageUI() {
       const used = storageBytes();
-      const ratio = Math.min(1, used / MAX_STORAGE_BYTES);
+      const isDesktop = isTauriDesktop();
+      const maxCap = isDesktop
+        ? (typeof DESKTOP_MAX_STORAGE_BYTES !== 'undefined' ? DESKTOP_MAX_STORAGE_BYTES : 262144000)
+        : MAX_STORAGE_BYTES;
+      const ratio = Math.min(1, used / maxCap);
       const percent = Math.round(ratio * 100);
       const meter = $('storageUsageMeter');
       if (meter) {
-        meter.textContent = `Storage: ${percent}% (${Math.round(used / 1024)} KB)`;
-        meter.className = `badge mono ${ratio >= STORAGE_WARN_RATIO ? 'badge-rose' : ratio >= 0.6 ? 'badge-amber' : 'badge-subtle'}`;
+        if (isDesktop) {
+          const kb = Math.round(used / 1024);
+          meter.textContent = kb >= 1024 ? `Disk Vault: ${(kb / 1024).toFixed(1)} MB` : `Disk Vault: ${kb} KB`;
+          meter.className = 'badge mono badge-emerald';
+        } else {
+          meter.textContent = `Storage: ${percent}% (${Math.round(used / 1024)} KB)`;
+          meter.className = `badge mono ${ratio >= STORAGE_WARN_RATIO ? 'badge-rose' : ratio >= 0.6 ? 'badge-amber' : 'badge-subtle'}`;
+        }
       }
-      if (ratio >= STORAGE_WARN_RATIO) {
+      if (!isDesktop && ratio >= STORAGE_WARN_RATIO) {
         showStorageNotice(`Browser storage is at ${percent}% capacity (>= 80% threshold). Export an encrypted backup and click "Archive Past Months" in Reports.`);
       }
       return { used, ratio, percent };
@@ -2637,6 +3037,10 @@ FILE: FunZuno_POS.html
         businessDayCutoffHour: clampNumber(legacy.businessDayCutoffHour ?? DEFAULT_CONFIG.businessDayCutoffHour, 0, 12, DEFAULT_CONFIG.businessDayCutoffHour),
         requireOwnerForCounterOverrides: Boolean(legacy.requireOwnerForCounterOverrides),
         exportPassword: String(legacy.exportPassword || ''),
+        printEngine: legacy.printEngine === 'system' ? 'system' : 'escpos',
+        printerName: String(legacy.printerName || ''),
+        qrPrintMode: legacy.qrPrintMode === 'native' ? 'native' : 'raster',
+        exportDir: String(legacy.exportDir || ''),
         returnTier1Days: clampNumber(legacy.returnTier1Days ?? DEFAULT_CONFIG.returnTier1Days, 1, 365, DEFAULT_CONFIG.returnTier1Days),
         returnTier1Percent: clampNumber(legacy.returnTier1Percent ?? DEFAULT_CONFIG.returnTier1Percent, 0, 100, DEFAULT_CONFIG.returnTier1Percent),
         returnTier2Days: Math.max(
@@ -2800,7 +3204,7 @@ FILE: FunZuno_POS.html
         return true;
       } catch (error) {
         console.error('Customer DB load error:', error);
-        quarantineRawStorage(custKey, raw);
+        await quarantineRawStorage(custKey, raw);
         vaultReadOnly = true;
         storageReady = false;
         showStorageNotice('Customer database could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
@@ -2865,20 +3269,47 @@ FILE: FunZuno_POS.html
           sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt),
           verifier: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, kind: 'auth-verifier', verified: true }, encryption.key, encryption.salt)
         };
-        if (options.journal !== false) {
-          const compactSnapshot = { ...snapshot, vault: compactVaultForStorage(snapshot.vault), archives: compactVaultForStorage(snapshot.archives), customers: compactCustomersForStorage(snapshot.customers) };
-          const journalPayload = await encryptJsonWithKey(compactSnapshot, encryption.key, encryption.salt);
-          const oldVaultLen = (readStorageValue(VAULT_STORAGE_KEY) || '').length;
-          const projectedWithJournal = storageBytes() - 2 * oldVaultLen + 2 * (payloads.vault.length + PENDING_COMMIT_STORAGE_KEY.length + journalPayload.length);
-          if (projectedWithJournal <= MAX_STORAGE_BYTES) writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, journalPayload);
+        if (isTauriDesktop()) {
+          const batch = [];
+          if (options.journal !== false) {
+            const compactSnapshot = { ...snapshot, vault: compactVaultForStorage(snapshot.vault), archives: compactVaultForStorage(snapshot.archives), customers: compactCustomersForStorage(snapshot.customers) };
+            const journalPayload = await encryptJsonWithKey(compactSnapshot, encryption.key, encryption.salt);
+            batch.push({ key: PENDING_COMMIT_STORAGE_KEY, value: journalPayload });
+          }
+          batch.push({ key: VAULT_STORAGE_KEY, value: payloads.vault });
+          batch.push({ key: SESSIONS_STORAGE_KEY, value: payloads.sessions });
+          batch.push({ key: custKey, value: payloads.customers });
+          batch.push({ key: CONFIG_STORAGE_KEY, value: payloads.config });
+          batch.push({ key: SEQ_STORAGE_KEY, value: payloads.sequence });
+          if (typeof AUTH_VERIFIER_STORAGE_KEY !== 'undefined') {
+            batch.push({ key: AUTH_VERIFIER_STORAGE_KEY, value: payloads.verifier });
+          }
+          const bytes = await tauriInvoke('vault_write_batch', {
+            entries: batch,
+            removeKeys: [PENDING_COMMIT_STORAGE_KEY]
+          });
+          const map = ensureDesktopVaultMap();
+          batch.forEach((item) => {
+            if (item.key !== PENDING_COMMIT_STORAGE_KEY) map.set(item.key, item.value);
+          });
+          map.delete(PENDING_COMMIT_STORAGE_KEY);
+          DESKTOP_BRIDGE.vaultBytes = Number(bytes) || DESKTOP_BRIDGE.vaultBytes;
+        } else {
+          if (options.journal !== false) {
+            const compactSnapshot = { ...snapshot, vault: compactVaultForStorage(snapshot.vault), archives: compactVaultForStorage(snapshot.archives), customers: compactCustomersForStorage(snapshot.customers) };
+            const journalPayload = await encryptJsonWithKey(compactSnapshot, encryption.key, encryption.salt);
+            const oldVaultLen = (readStorageValue(VAULT_STORAGE_KEY) || '').length;
+            const projectedWithJournal = storageBytes() - 2 * oldVaultLen + 2 * (payloads.vault.length + PENDING_COMMIT_STORAGE_KEY.length + journalPayload.length);
+            if (projectedWithJournal <= MAX_STORAGE_BYTES) await writeStorageVerified(PENDING_COMMIT_STORAGE_KEY, journalPayload);
+          }
+          await writeStorageVerified(VAULT_STORAGE_KEY, payloads.vault);
+          await writeStorageVerified(SESSIONS_STORAGE_KEY, payloads.sessions);
+          await writeStorageVerified(custKey, payloads.customers);
+          await writeStorageVerified(CONFIG_STORAGE_KEY, payloads.config);
+          await writeStorageVerified(SEQ_STORAGE_KEY, payloads.sequence);
+          if (typeof AUTH_VERIFIER_STORAGE_KEY !== 'undefined') await writeStorageVerified(AUTH_VERIFIER_STORAGE_KEY, payloads.verifier);
+          await removeStorageValue(PENDING_COMMIT_STORAGE_KEY);
         }
-        writeStorageVerified(VAULT_STORAGE_KEY, payloads.vault);
-        writeStorageVerified(SESSIONS_STORAGE_KEY, payloads.sessions);
-        writeStorageVerified(custKey, payloads.customers);
-        writeStorageVerified(CONFIG_STORAGE_KEY, payloads.config);
-        writeStorageVerified(SEQ_STORAGE_KEY, payloads.sequence);
-        if (typeof AUTH_VERIFIER_STORAGE_KEY !== 'undefined') writeStorageVerified(AUTH_VERIFIER_STORAGE_KEY, payloads.verifier);
-        removeStorageValue(PENDING_COMMIT_STORAGE_KEY);
         storageReady = true;
         updateStorageUsageUI();
         return true;
@@ -2896,11 +3327,7 @@ FILE: FunZuno_POS.html
       let currentKey = '';
       let currentRaw = '';
       try {
-        const keys = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const key = localStorage.key(i);
-          if (key && key.startsWith(ARCHIVE_KEY_PREFIX)) keys.push(key);
-        }
+        const keys = listStorageKeys().filter((key) => key && key.startsWith(ARCHIVE_KEY_PREFIX));
         for (const key of keys.sort()) {
           currentKey = key;
           currentRaw = readStorageValue(key);
@@ -2912,7 +3339,7 @@ FILE: FunZuno_POS.html
         return true;
       } catch (error) {
         console.error('Archive load error:', error);
-        if (currentKey && currentRaw) quarantineRawStorage(currentKey, currentRaw);
+        if (currentKey && currentRaw) await quarantineRawStorage(currentKey, currentRaw);
         showStorageNotice('An archived month key could not be opened. Raw value was quarantined and vault entered read-only protection mode.');
         vaultReadOnly = true;
         storageReady = false;
@@ -2942,7 +3369,7 @@ FILE: FunZuno_POS.html
           Object.entries(archiveVault).forEach(([dKey, recs]) => { if (dKey.startsWith(month)) existingMonth[dKey] = recs; });
           const mergedMonth = mergeVaultRecords(existingMonth, monthRecords).merged;
           const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: compactVaultForStorage(mergedMonth) }, encryption.key, encryption.salt);
-          writeStorageVerified(archiveKey, payload);
+          await writeStorageVerified(archiveKey, payload);
           Object.entries(mergedMonth).forEach(([dKey, recs]) => { archiveVault[dKey] = recs; });
           Object.keys(monthRecords).forEach((dKey) => { archivedCount += (memoryVault[dKey]?.length || 0); delete memoryVault[dKey]; });
         }
@@ -2970,7 +3397,7 @@ FILE: FunZuno_POS.html
         return await persistStateBundle(snapshot, { journal: false });
       } catch (error) {
         console.error('Pending commit recovery error:', error);
-        quarantineRawStorage(PENDING_COMMIT_STORAGE_KEY, raw);
+        await quarantineRawStorage(PENDING_COMMIT_STORAGE_KEY, raw);
         showStorageNotice('An interrupted save was found but could not be recovered. Raw journal was quarantined and existing files were left untouched.');
         return false;
       }
@@ -2997,7 +3424,7 @@ FILE: FunZuno_POS.html
         return true;
       } catch (error) {
         console.error('Vault load error:', error);
-        quarantineRawStorage(VAULT_STORAGE_KEY, raw);
+        await quarantineRawStorage(VAULT_STORAGE_KEY, raw);
         vaultReadOnly = true;
         storageReady = false;
         showStorageNotice('The saved vault could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
@@ -3118,7 +3545,7 @@ FILE: FunZuno_POS.html
           encryption.key,
           encryption.salt
         );
-        writeStorageVerified(`${ARCHIVE_KEY_PREFIX}${month}`, payload);
+        await writeStorageVerified(`${ARCHIVE_KEY_PREFIX}${month}`, payload);
       }
       return true;
     }
@@ -3153,7 +3580,7 @@ FILE: FunZuno_POS.html
           ownerWrap: await encryptJson({ role: 'owner', dek: ownerPayload.dek }, newPassword),
           ownerVerifier: await encryptJson({ role: 'owner-check', verified: true }, newPassword)
         };
-        writeStorageVerified(envKey, JSON.stringify(nextEnv));
+        await writeStorageVerified(envKey, JSON.stringify(nextEnv));
         if (typeof previousPassphrases !== 'undefined' && !previousPassphrases.includes(activeOwnerPassphrase)) {
           previousPassphrases.push(activeOwnerPassphrase);
         }
@@ -3169,7 +3596,7 @@ FILE: FunZuno_POS.html
           version: STORAGE_SCHEMA_VERSION,
           cashierWrap: await encryptJson({ role: 'cashier', dek: ownerPayload.dek }, newPassword)
         };
-        writeStorageVerified(envKey, JSON.stringify(nextEnv));
+        await writeStorageVerified(envKey, JSON.stringify(nextEnv));
         return true;
       }
       throw new Error('Unknown password role.');
@@ -3213,43 +3640,53 @@ FILE: FunZuno_POS.html
 
     function setVaultAccessForm(mode, message) {
       vaultAccessMode = mode;
-      const needOwner = ['setup', 'legacy', 'rotate-owner'].includes(mode) || (mode === 'migrate-dual' && !pendingMigrationOwnerPassword) || mode === 'unlock';
+      const needOwner = ['setup', 'legacy', 'rotate-owner', 'import-backup'].includes(mode) || (mode === 'migrate-dual' && !pendingMigrationOwnerPassword) || mode === 'unlock';
       const needOwnerConfirm = ['setup', 'legacy', 'rotate-owner'].includes(mode) || (mode === 'migrate-dual' && !pendingMigrationOwnerPassword);
-      const needCashier = ['setup', 'legacy', 'migrate-dual', 'rotate-cashier'].includes(mode);
+      const needCashier = ['setup', 'legacy', 'migrate-dual', 'rotate-cashier', 'import-backup'].includes(mode);
       const isRotate = ['rotate-owner', 'rotate-cashier'].includes(mode);
+      const isImport = mode === 'import-backup';
       const title = mode === 'setup'
         ? 'Secure Dual-Password Setup'
-        : mode === 'legacy'
-          ? 'Migrate Legacy Vault'
-          : mode === 'migrate-dual'
-            ? 'Upgrade to Two-Password Security'
-            : mode === 'rotate-owner'
-              ? 'Change Owner Password'
-              : mode === 'rotate-cashier'
-                ? 'Change Cashier Password'
-                : 'Unlock FunZuno POS';
+        : mode === 'import-backup'
+          ? 'Import Existing Backup'
+          : mode === 'legacy'
+            ? 'Migrate Legacy Vault'
+            : mode === 'migrate-dual'
+              ? 'Upgrade to Two-Password Security'
+              : mode === 'rotate-owner'
+                ? 'Change Owner Password'
+                : mode === 'rotate-cashier'
+                  ? 'Change Cashier Password'
+                  : 'Unlock FunZuno POS';
       const submit = mode === 'setup'
         ? 'Create Secure Vault'
-        : mode === 'legacy'
-          ? 'Migrate to Secure Vault'
-          : mode === 'migrate-dual'
-            ? 'Complete Security Upgrade'
-            : mode === 'rotate-owner'
-              ? 'Update Owner Password'
-              : mode === 'rotate-cashier'
-                ? 'Update Cashier Password'
-                : 'Unlock POS';
+        : mode === 'import-backup'
+          ? 'Import & Launch POS'
+          : mode === 'legacy'
+            ? 'Migrate to Secure Vault'
+            : mode === 'migrate-dual'
+              ? 'Complete Security Upgrade'
+              : mode === 'rotate-owner'
+                ? 'Update Owner Password'
+                : mode === 'rotate-cashier'
+                  ? 'Update Cashier Password'
+                  : 'Unlock POS';
       text('vaultAccessTitle', title);
       text('vaultAccessMessage', message);
       text('vaultAccessSubmit', submit);
       text('vaultAccessPrimaryLabel', mode === 'unlock'
         ? 'Cashier or Owner Password'
-        : mode === 'rotate-owner'
-          ? 'New Owner Password'
-          : 'Owner / Admin Password (Reports, Settings & Exports)');
+        : mode === 'import-backup'
+          ? 'Original Backup Owner Password'
+          : mode === 'rotate-owner'
+            ? 'New Owner Password'
+            : 'Owner / Admin Password (Reports, Settings & Exports)');
       text('vaultAccessCashierLabel', mode === 'rotate-cashier'
         ? 'New Cashier Password (Counter Only)'
         : 'Cashier / App-Launch Password (Counter Only)');
+      $('vaultFirstRunImportWrap')?.classList.toggle('hidden', mode !== 'setup');
+      $('vaultImportSummaryWrap')?.classList.toggle('hidden', !isImport);
+      $('vaultAccessBackToSetupBtn')?.classList.toggle('hidden', !isImport);
       $('vaultAccessOwnerSection')?.classList.toggle('hidden', !needOwner);
       $('vaultAccessConfirmWrap')?.classList.toggle('hidden', !needOwnerConfirm);
       $('vaultAccessCashierSection')?.classList.toggle('hidden', !needCashier);
@@ -3262,8 +3699,12 @@ FILE: FunZuno_POS.html
         password.value = '';
         password.toggleAttribute('required', needOwner);
         password.minLength = mode === 'unlock' ? MIN_CASHIER_PASSWORD_LENGTH : MIN_OWNER_PASSWORD_LENGTH;
-        password.autocomplete = mode === 'unlock' ? 'current-password' : 'new-password';
-        password.placeholder = mode === 'unlock' ? 'Enter Cashier or Owner password' : `At least ${MIN_OWNER_PASSWORD_LENGTH} characters`;
+        password.autocomplete = (mode === 'unlock' || isImport) ? 'current-password' : 'new-password';
+        password.placeholder = mode === 'unlock'
+          ? 'Enter Cashier or Owner password'
+          : isImport
+            ? 'Enter Owner password used to encrypt backup'
+            : `At least ${MIN_OWNER_PASSWORD_LENGTH} characters`;
       }
       if (confirm) { confirm.value = ''; confirm.toggleAttribute('required', needOwnerConfirm); }
       if (cashierInput) { cashierInput.value = ''; cashierInput.toggleAttribute('required', needCashier); }
@@ -3336,14 +3777,51 @@ FILE: FunZuno_POS.html
           if (password === cashierPassword) return showVaultAccessError('Cashier password must be different from the Owner password.');
           const dek = generateRandomDek();
           const envJson = await createAuthEnvelope(dek, password, cashierPassword);
-          writeStorageVerified(envKey, envJson);
+          await writeStorageVerified(envKey, envJson);
           setVaultPassphrase(dek); vaultReady = true; activeLoginRole = 'owner'; memoryVault = {}; liveSessions = []; memoryCustomers = {}; state.receiptSequence = 1001;
           resetFailedAuthAttempts();
           if (!await finishInitialization({ skipVaultLoad: true })) {
-            removeStorageValue(envKey);
-            return showVaultAccessError('Secure storage could not be initialized. Check browser storage permissions and reload.');
+            await removeStorageValue(envKey);
+            return showVaultAccessError('Secure storage could not be initialized. Check storage permissions and reload.');
           }
           showToast(`Secure dual-password vault created (${activeLoginRole}). Keep the Owner password private.`);
+          return;
+        }
+
+        if (vaultAccessMode === 'import-backup') {
+          const pending = DESKTOP_BRIDGE.pendingFirstRunImport;
+          if (!pending?.parsed) return showVaultAccessError('Select a valid FunZuno backup file first.');
+          if (password.length < MIN_OWNER_PASSWORD_LENGTH) return showVaultAccessError(`Enter the Owner password (at least ${MIN_OWNER_PASSWORD_LENGTH} characters).`);
+          if (cashierPassword.length < MIN_CASHIER_PASSWORD_LENGTH) return showVaultAccessError(`Use at least ${MIN_CASHIER_PASSWORD_LENGTH} characters for the Cashier password.`);
+          if (cashierPassword !== cashierConfirmation) return showVaultAccessError('The two Cashier password entries do not match.');
+          if (password === cashierPassword) return showVaultAccessError('Cashier password must be different from the Owner password.');
+          const incoming = await decodeBackupPayload(pending.parsed, password);
+          const dek = generateRandomDek();
+          const envJson = await createAuthEnvelope(dek, password, cashierPassword);
+          await writeStorageVerified(envKey, envJson);
+          if (typeof previousPassphrases !== 'undefined' && !previousPassphrases.includes(password)) previousPassphrases.push(password);
+          setVaultPassphrase(dek); vaultReady = true; activeLoginRole = 'owner';
+          memoryVault = normalizeVault(incoming.vault || {});
+          archiveVault = normalizeVault(incoming.archives || {});
+          liveSessions = normalizeSessions(incoming.sessions || []);
+          memoryCustomers = incoming.customers ? normalizeCustomers(incoming.customers) : seedCustomersFromVaults(memoryVault);
+          if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig(incoming.config));
+          state.receiptSequence = Math.max(1001, Number(incoming.sequence?.seq ?? incoming.sequence) || 1001);
+          ensureNextReceiptSequence();
+          resetFailedAuthAttempts();
+          if (!await finishInitialization({ skipVaultLoad: true, skipAuxLoad: true })) {
+            await removeStorageValue(envKey);
+            memoryVault = {}; archiveVault = {}; liveSessions = []; memoryCustomers = {};
+            vaultReady = false;
+            return showVaultAccessError('Imported backup could not be written to secure disk storage.');
+          }
+          try {
+            await reEncryptAllArchivedMonths();
+          } catch (archiveErr) {
+            showStorageNotice(`Imported active receipts, but archived months could not be saved cleanly: ${archiveErr?.message || archiveErr}`);
+          }
+          DESKTOP_BRIDGE.pendingFirstRunImport = null;
+          showToast('Backup imported cleanly into encrypted offline storage!');
           return;
         }
 
@@ -3387,10 +3865,10 @@ FILE: FunZuno_POS.html
           ensureNextReceiptSequence();
           const snapshot = buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, customers: memoryCustomers, config: state.park, sequence: state.receiptSequence });
           const backupPayload = await encryptJson(snapshot, password);
-          downloadBlob(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+          await saveExportFile(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
           const dek = generateRandomDek();
           const envJson = await createAuthEnvelope(dek, password, cashierPassword);
-          writeStorageVerified(envKey, envJson);
+          await writeStorageVerified(envKey, envJson);
           if (typeof previousPassphrases !== 'undefined' && !previousPassphrases.includes(password)) previousPassphrases.push(password);
           setVaultPassphrase(dek); activeLoginRole = 'owner';
           await reEncryptAllArchivedMonths();
@@ -3453,7 +3931,7 @@ FILE: FunZuno_POS.html
           ensureNextReceiptSequence();
           const snapshot = buildPersistentSnapshot({ vault: memoryVault, sessions: liveSessions, customers: memoryCustomers, config: state.park, sequence: state.receiptSequence });
           const backupPayload = await encryptJson(snapshot, password);
-          downloadBlob(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
+          await saveExportFile(JSON.stringify({ app: 'FunZuno POS', appVersion: APP_VERSION, format: 'ENC_BACKUP_V2', version: STORAGE_SCHEMA_VERSION, exportedAt: snapshot.timestamp, counts: snapshot.counts, payload: backupPayload }, null, 2), `FunZuno_PreMigration_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
           const currentFormat = decoded && Number(decoded.schemaVersion) >= 2 && Number(decoded.schemaVersion) <= STORAGE_SCHEMA_VERSION && decoded.kind === 'sales-vault';
           if (currentFormat) {
             pendingMigrationOwnerPassword = password;
@@ -3477,7 +3955,7 @@ FILE: FunZuno_POS.html
           if (cashierPassword === ownerPw) return showVaultAccessError('Cashier password must be different from the Owner password.');
           const dek = generateRandomDek();
           const envJson = await createAuthEnvelope(dek, ownerPw, cashierPassword);
-          writeStorageVerified(envKey, envJson);
+          await writeStorageVerified(envKey, envJson);
           if (typeof previousPassphrases !== 'undefined' && !previousPassphrases.includes(ownerPw)) previousPassphrases.push(ownerPw);
           setVaultPassphrase(dek); vaultReady = true; activeLoginRole = 'owner'; legacyVaultLoaded = false; pendingMigrationOwnerPassword = '';
           resetFailedAuthAttempts();
@@ -3495,6 +3973,58 @@ FILE: FunZuno_POS.html
         }
         if (!['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) vaultReady = false;
       }
+    }
+
+    function prepareFirstRunBackupImport(rawText, filename = 'backup.json') {
+      if (!rawText || String(rawText).length > 10 * 1024 * 1024) {
+        return showVaultAccessError('Backup file exceeds the 10 MB safety limit.');
+      }
+      try {
+        const parsed = JSON.parse(rawText);
+        const isEnc = parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string';
+        const isLegacy = Boolean(parsed?.vault && typeof parsed.vault === 'object');
+        if (!isEnc && !isLegacy) {
+          return showVaultAccessError('Selected file is not a valid FunZuno backup (ENC_BACKUP_V2).');
+        }
+        DESKTOP_BRIDGE.pendingFirstRunImport = { parsed, filename };
+        const counts = parsed?.counts || {};
+        text('vaultImportFormat', `${parsed?.format || 'LEGACY_JSON_V1'} (${filename})`);
+        text('vaultImportCounts', counts.dates !== undefined ? `${counts.dates} date(s) • ${counts.receipts ?? '?'} receipt(s)` : 'Verified after password unlock');
+        text('vaultImportSessions', counts.sessions !== undefined ? `${counts.sessions} session(s) • #FZ-${counts.sequence || 1001}` : '--');
+        openVaultAccessDialog('import-backup', 'Enter the Owner password from your browser backup and choose a Cashier startup password.');
+      } catch (error) {
+        showVaultAccessError('Could not read backup JSON file. Ensure it is an uncorrupted .json backup.');
+      }
+    }
+
+    async function openFirstRunBackupPicker() {
+      if (isTauriDesktop()) {
+        try {
+          const picked = await tauriInvoke('vault_pick_backup_file');
+          if (!picked) return;
+          prepareFirstRunBackupImport(picked.content, picked.filename);
+        } catch (error) {
+          showVaultAccessError(error?.message || 'Could not open backup file.');
+        }
+        return;
+      }
+      $('firstRunBackupInput')?.click();
+    }
+
+    function handleFirstRunBackupFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (Number(file.size) > 10 * 1024 * 1024) {
+        showVaultAccessError('Backup file exceeds the 10 MB safety limit.');
+        event.target.value = '';
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        prepareFirstRunBackupImport(String(reader.result || ''), file.name);
+        event.target.value = '';
+      };
+      reader.readAsText(file);
     }
 
     // ---------------------------------------------------------------------
@@ -4536,7 +5066,7 @@ FILE: FunZuno_POS.html
         if (Number.isSafeInteger(Number(sequence?.seq)) && Number(sequence.seq) > 0) state.receiptSequence = Number(sequence.seq);
         return true;
       } catch (error) {
-        quarantineRawStorage(SEQ_STORAGE_KEY, raw);
+        await quarantineRawStorage(SEQ_STORAGE_KEY, raw);
         vaultReadOnly = true;
         storageReady = false;
         showStorageNotice('The receipt sequence could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
@@ -4581,7 +5111,7 @@ FILE: FunZuno_POS.html
         liveSessions = sessions.filter((session) => session.dateKey === today || session.status === 'active');
         return true;
       } catch (error) {
-        quarantineRawStorage(SESSIONS_STORAGE_KEY, raw);
+        await quarantineRawStorage(SESSIONS_STORAGE_KEY, raw);
         vaultReadOnly = true;
         storageReady = false;
         showStorageNotice('Active sessions could not be opened. Raw value was quarantined, existing files were left untouched, and printing is disabled.');
@@ -5070,9 +5600,32 @@ FILE: FunZuno_POS.html
       updateLastReceiptUI();
     }
 
-    function printWithCleanup(cleanup, fallbackMs = 30000) {
-      if (printInProgress) return Promise.resolve('busy');
+    async function printWithCleanup(cleanup, fallbackMs = 30000) {
+      if (printInProgress) return 'busy';
       setPrintLockUI(true);
+      if (isTauriDesktop() && (state.park?.printEngine || 'escpos') === 'escpos') {
+        try {
+          const payload = await buildThermalReceiptPayload();
+          const res = await tauriInvoke('printer_print_receipt', {
+            printerName: String(state.park?.printerName || '').trim() || null,
+            payload
+          });
+          setPrintLockUI(false);
+          try { cleanup('afterprint', res); } catch (error) { console.error('Print cleanup error:', error); }
+          return 'afterprint';
+        } catch (error) {
+          setPrintLockUI(false);
+          try { cleanup('printer-error'); } catch (cleanupErr) { console.error('Print cleanup error:', cleanupErr); }
+          const errMsg = typeof error === 'string' ? error : (error?.message || 'Thermal printer unavailable');
+          showToast(
+            `Receipt saved offline, but printer failed: ${errMsg}. Fix printer & click Reprint.`,
+            'warning',
+            'Reprint Duplicate',
+            () => reprintLastReceipt()
+          );
+          return 'printer-error';
+        }
+      }
       return new Promise((resolve) => {
         let finished = false;
         let timer = null;
@@ -5462,6 +6015,10 @@ FILE: FunZuno_POS.html
       closeDialog('authModal');
       if (target === 'settings') {
         openDialog('settingsModal');
+        if (isTauriDesktop()) {
+          void refreshAvailablePrinters(false);
+          syncUpdaterSettingsUI();
+        }
       } else if (target === 'counter-override') {
         try {
           if (callback) await callback();
@@ -5709,9 +6266,9 @@ FILE: FunZuno_POS.html
           if (Object.keys(remainingMonth).length) {
             const encryption = await createEncryptionContext();
             const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: compactVaultForStorage(remainingMonth) }, encryption.key, encryption.salt);
-            writeStorageVerified(archiveKey, payload);
+            await writeStorageVerified(archiveKey, payload);
           } else {
-            removeStorageValue(archiveKey);
+            await removeStorageValue(archiveKey);
           }
         }
         if (!await persistStateBundle()) throw new Error('Failed to save after deleting receipt');
@@ -5721,8 +6278,8 @@ FILE: FunZuno_POS.html
         liveSessions = previousSessions;
         if (archiveChanged && archiveKey) {
           try {
-            if (previousArchiveRaw) writeStorageVerified(archiveKey, previousArchiveRaw);
-            else removeStorageValue(archiveKey);
+            if (previousArchiveRaw) await writeStorageVerified(archiveKey, previousArchiveRaw);
+            else await removeStorageValue(archiveKey);
           } catch (e) { /* best-effort rollback */ }
         }
         renderLiveSessions();
@@ -5782,9 +6339,9 @@ FILE: FunZuno_POS.html
             Object.entries(archiveVault).forEach(([dKey, recs]) => { if (dKey.startsWith(month) && Array.isArray(recs) && recs.length) remainingMonth[dKey] = recs; });
             if (Object.keys(remainingMonth).length) {
               const payload = await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'monthly-archive', month, vault: compactVaultForStorage(remainingMonth) }, encryption.key, encryption.salt);
-              writeStorageVerified(archiveKey, payload);
+              await writeStorageVerified(archiveKey, payload);
             } else {
-              removeStorageValue(archiveKey);
+              await removeStorageValue(archiveKey);
             }
           }
         }
@@ -6563,14 +7120,19 @@ FILE: FunZuno_POS.html
       const aggregate = computeReportAggregates(reportData.records);
       try {
         const cfbBytes = await createProtectedXlsxBytes(reportData, aggregate, exportPassword);
-        downloadBlob(
+        const filename = `FunZuno_Sales_Customer_Report_${reportData.startKey}_to_${reportData.endKey}.xlsx`;
+        const saveRes = await saveExportFile(
           cfbBytes,
-          `FunZuno_Sales_Customer_Report_${reportData.startKey}_to_${reportData.endKey}.xlsx`,
+          filename,
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         );
+        if (saveRes?.cancelled) {
+          showToast('Excel export cancelled.', 'warning');
+          return false;
+        }
         showToast(configuredPass
-          ? 'Exported AES-256 Protected Excel (.xlsx — Export Password locked)!'
-          : 'Exported AES-256 Protected Excel (.xlsx — Owner Password locked)!');
+          ? `Exported AES-256 Protected Excel (.xlsx — Export Password locked)${isTauriDesktop() && saveRes?.path ? `: ${saveRes.path}` : '!'}`
+          : `Exported AES-256 Protected Excel (.xlsx — Owner Password locked)${isTauriDesktop() && saveRes?.path ? `: ${saveRes.path}` : '!'}`);
         return true;
       } catch (error) {
         showToast(`Failed to create encrypted .xlsx export: ${error?.message || 'unknown error'}`, 'warning');
@@ -6597,8 +7159,15 @@ FILE: FunZuno_POS.html
           counts: { dates: dateCount, receipts: receiptCount, sessions: sessionCount, customers: Object.keys(snapshot.customers || {}).length, sequence: snapshot.sequence },
           payload
         };
-        downloadBlob(JSON.stringify(backup, null, 2), `FunZuno_Encrypted_Vault_Backup_${getLocalDateKey()}.json`, 'application/json;charset=utf-8');
-        showToast('Encrypted vault backup downloaded. Store it privately.');
+        const filename = `FunZuno_Encrypted_Vault_Backup_${getLocalDateKey()}.json`;
+        const saveRes = await saveExportFile(JSON.stringify(backup, null, 2), filename, 'application/json;charset=utf-8');
+        if (saveRes?.cancelled) {
+          showToast('Encrypted backup cancelled.', 'warning');
+          return false;
+        }
+        showToast(isTauriDesktop() && saveRes?.path
+          ? `Encrypted backup saved to ${saveRes.path}`
+          : 'Encrypted vault backup downloaded. Store it privately.');
         return true;
       } catch (error) { showToast('Encrypted backup could not be created.', 'warning'); return false; }
     }
@@ -6628,10 +7197,11 @@ FILE: FunZuno_POS.html
       return { merged, added };
     }
 
-    async function decodeBackupPayload(parsed) {
+    async function decodeBackupPayload(parsed, explicitPassword = '') {
       if (parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string') {
         let decoded = null;
         const candidates = [
+          String(explicitPassword || ''),
           typeof activeOwnerPassphrase === 'string' ? activeOwnerPassphrase : '',
           vaultPassphrase,
           ...(typeof previousPassphrases !== 'undefined' ? previousPassphrases : [])
@@ -6645,7 +7215,7 @@ FILE: FunZuno_POS.html
             lastErr = err;
           }
         }
-        if (!decoded && typeof window !== 'undefined' && typeof window.prompt === 'function') {
+        if (!decoded && !explicitPassword && !isTauriDesktop() && typeof window !== 'undefined' && typeof window.prompt === 'function') {
           const prompted = String(window.prompt('Enter the owner password that was active when this encrypted backup was created:') || '');
           if (prompted) decoded = await decryptJson(parsed.payload, prompted);
         }
@@ -6671,6 +7241,96 @@ FILE: FunZuno_POS.html
       throw new Error('invalid backup format');
     }
 
+    function setRestorePreviewUnlocked(parsed, incoming) {
+      const normalizedIncomingVault = mergeVaultRecords(incoming.archives || {}, incoming.vault || {}).merged;
+      const normalizedIncomingSessions = normalizeSessions(incoming.sessions);
+      const dateKeys = Object.keys(normalizedIncomingVault).sort();
+      const receiptCount = dateKeys.reduce((sum, key) => sum + (normalizedIncomingVault[key]?.length || 0), 0);
+      const importedSequence = Number(incoming.sequence?.seq ?? incoming.sequence) || 1001;
+      const previewMerge = mergeVaultRecords(getCombinedVault(), normalizedIncomingVault);
+      pendingRestorePayload = {
+        incoming: { ...incoming, vault: normalizedIncomingVault },
+        format: parsed?.format || 'LEGACY_JSON_V1',
+        exportedAt: parsed?.exportedAt || incoming?.timestamp || '--',
+        dateCount: dateKeys.length,
+        receiptCount,
+        sessionCount: normalizedIncomingSessions.length,
+        sequence: importedSequence,
+        mergeAdded: previewMerge.added,
+        mergeConflicts: previewMerge.conflicts
+      };
+      DESKTOP_BRIDGE.pendingRestoreParsed = null;
+      $('restoreBackupPasswordWrap')?.classList.add('hidden');
+      $('restoreBackupPasswordError')?.classList.add('hidden');
+      if ($('restoreReplaceBtn')) $('restoreReplaceBtn').disabled = false;
+      if ($('restoreMergeBtn')) $('restoreMergeBtn').disabled = false;
+      text('restorePreviewFormat', pendingRestorePayload.format);
+      text('restorePreviewDate', pendingRestorePayload.exportedAt);
+      text('restorePreviewCounts', `${pendingRestorePayload.dateCount} date(s) • ${pendingRestorePayload.receiptCount} receipt(s) (+${previewMerge.added} new, ${previewMerge.conflicts} collision(s))`);
+      text('restorePreviewSessions', `${pendingRestorePayload.sessionCount} session(s) • #FZ-${pendingRestorePayload.sequence}`);
+      openDialog('restoreModal');
+    }
+
+    async function processRestoreBackupText(rawText) {
+      if (!vaultReady || !startupComplete) throw new Error('vault locked');
+      if (String(rawText || '').length > 10 * 1024 * 1024) throw new Error('backup too large');
+      const parsed = JSON.parse(rawText);
+      try {
+        const incoming = await decodeBackupPayload(parsed);
+        setRestorePreviewUnlocked(parsed, incoming);
+      } catch (err) {
+        if (parsed?.format === 'ENC_BACKUP_V2' && typeof parsed.payload === 'string') {
+          pendingRestorePayload = null;
+          DESKTOP_BRIDGE.pendingRestoreParsed = parsed;
+          text('restorePreviewFormat', parsed.format);
+          text('restorePreviewDate', parsed.exportedAt || '--');
+          text('restorePreviewCounts', 'Locked — enter Backup Owner Password below');
+          text('restorePreviewSessions', parsed.counts ? `${parsed.counts.sessions ?? '--'} session(s) • #FZ-${parsed.counts.sequence || 1001}` : '--');
+          if ($('restoreBackupPasswordInput')) $('restoreBackupPasswordInput').value = '';
+          $('restoreBackupPasswordWrap')?.classList.remove('hidden');
+          $('restoreBackupPasswordError')?.classList.add('hidden');
+          if ($('restoreReplaceBtn')) $('restoreReplaceBtn').disabled = true;
+          if ($('restoreMergeBtn')) $('restoreMergeBtn').disabled = true;
+          openDialog('restoreModal');
+          window.setTimeout(() => $('restoreBackupPasswordInput')?.focus(), 60);
+          return;
+        }
+        throw err;
+      }
+    }
+
+    async function unlockPendingRestoreBackup() {
+      const parsed = DESKTOP_BRIDGE.pendingRestoreParsed;
+      if (!parsed) return;
+      const pw = String($('restoreBackupPasswordInput')?.value || '');
+      if (!pw) {
+        text('restoreBackupPasswordError', 'Enter the Owner password for this backup.');
+        $('restoreBackupPasswordError')?.classList.remove('hidden');
+        return;
+      }
+      try {
+        const incoming = await decodeBackupPayload(parsed, pw);
+        setRestorePreviewUnlocked(parsed, incoming);
+      } catch (error) {
+        text('restoreBackupPasswordError', 'Incorrect Backup Owner password or corrupted backup integrity.');
+        $('restoreBackupPasswordError')?.classList.remove('hidden');
+      }
+    }
+
+    async function openRestorePicker() {
+      if (isTauriDesktop()) {
+        try {
+          const picked = await tauriInvoke('vault_pick_backup_file');
+          if (!picked) return;
+          await processRestoreBackupText(picked.content);
+        } catch (error) {
+          showToast(error?.message || 'Failed to open or validate backup.', 'warning');
+        }
+        return;
+      }
+      $('restoreVaultInput')?.click();
+    }
+
     function restoreVaultJson(event) {
       const file = event.target.files?.[0]; if (!file) return;
       if (Number(file.size) > 10 * 1024 * 1024) {
@@ -6681,32 +7341,7 @@ FILE: FunZuno_POS.html
       const reader = new FileReader();
       reader.onload = async () => {
         try {
-          if (!vaultReady || !startupComplete) throw new Error('vault locked');
-          if (String(reader.result || '').length > 10 * 1024 * 1024) throw new Error('backup too large');
-          const parsed = JSON.parse(reader.result);
-          const incoming = await decodeBackupPayload(parsed);
-          const normalizedIncomingVault = mergeVaultRecords(incoming.archives || {}, incoming.vault || {}).merged;
-          const normalizedIncomingSessions = normalizeSessions(incoming.sessions);
-          const dateKeys = Object.keys(normalizedIncomingVault).sort();
-          const receiptCount = dateKeys.reduce((sum, key) => sum + (normalizedIncomingVault[key]?.length || 0), 0);
-          const importedSequence = Number(incoming.sequence?.seq ?? incoming.sequence) || 1001;
-          const previewMerge = mergeVaultRecords(getCombinedVault(), normalizedIncomingVault);
-          pendingRestorePayload = {
-            incoming: { ...incoming, vault: normalizedIncomingVault },
-            format: parsed?.format || 'LEGACY_JSON_V1',
-            exportedAt: parsed?.exportedAt || incoming?.timestamp || '--',
-            dateCount: dateKeys.length,
-            receiptCount,
-            sessionCount: normalizedIncomingSessions.length,
-            sequence: importedSequence,
-            mergeAdded: previewMerge.added,
-            mergeConflicts: previewMerge.conflicts
-          };
-          text('restorePreviewFormat', pendingRestorePayload.format);
-          text('restorePreviewDate', pendingRestorePayload.exportedAt);
-          text('restorePreviewCounts', `${pendingRestorePayload.dateCount} date(s) • ${pendingRestorePayload.receiptCount} receipt(s) (+${previewMerge.added} new, ${previewMerge.conflicts} collision(s))`);
-          text('restorePreviewSessions', `${pendingRestorePayload.sessionCount} session(s) • #FZ-${pendingRestorePayload.sequence}`);
-          openDialog('restoreModal');
+          await processRestoreBackupText(reader.result);
         } catch (error) {
           pendingRestorePayload = null;
           showToast(error.message === 'legacy backup cancelled' ? 'Restore cancelled.' : 'Failed to validate or restore backup.', 'warning');
@@ -6723,11 +7358,36 @@ FILE: FunZuno_POS.html
       closeDialog('restoreModal');
       try {
         if (!vaultReady || !startupComplete) throw new Error('vault locked');
-        if (!await backupVaultJson()) throw new Error('current backup failed');
-        const previous = { vault: normalizeVault(memoryVault), sessions: normalizeSessions(liveSessions), customers: typeof memoryCustomers !== 'undefined' ? normalizeCustomers(memoryCustomers) : {}, config: normalizeConfig(state.park), sequence: state.receiptSequence };
+        if (isTauriDesktop()) {
+          const snapshot = buildPersistentSnapshot({ config: getParkConfigSnapshot() });
+          const backupKey = (typeof activeOwnerPassphrase === 'string' && activeOwnerPassphrase) ? activeOwnerPassphrase : vaultPassphrase;
+          const payload = await encryptJson(snapshot, backupKey);
+          const safetyJson = JSON.stringify({
+            app: 'FunZuno POS',
+            appVersion: APP_VERSION,
+            format: 'ENC_BACKUP_V2',
+            version: STORAGE_SCHEMA_VERSION,
+            exportedAt: new Date().toISOString(),
+            counts: snapshot.counts,
+            payload
+          }, null, 2);
+          await saveSafetyBackupBeforeRestore(`FunZuno_PreRestore_Safety_${getLocalDateKey()}.json`, safetyJson);
+        } else {
+          if (!await backupVaultJson()) throw new Error('current backup failed');
+        }
+        const previous = {
+          vault: normalizeVault(memoryVault),
+          archives: typeof archiveVault !== 'undefined' ? normalizeVault(archiveVault) : {},
+          sessions: normalizeSessions(liveSessions),
+          customers: typeof memoryCustomers !== 'undefined' ? normalizeCustomers(memoryCustomers) : {},
+          config: normalizeConfig(state.park),
+          sequence: state.receiptSequence
+        };
+        const existingArchiveKeys = listStorageKeys().filter((key) => key && key.startsWith(ARCHIVE_KEY_PREFIX));
         let summaryText = '';
         if (mode === 'replace') {
           memoryVault = normalizeVault(incoming.vault);
+          archiveVault = {};
           liveSessions = normalizeSessions(incoming.sessions);
           if (typeof memoryCustomers !== 'undefined') {
             const incCust = incoming.customers ? normalizeCustomers(incoming.customers) : {};
@@ -6749,10 +7409,13 @@ FILE: FunZuno_POS.html
         state.receiptSequence = mode === 'replace' ? Math.max(1001, importedSequence) : Math.max(state.receiptSequence, importedSequence);
         ensureNextReceiptSequence();
         if (!await persistStateBundle()) {
-          memoryVault = previous.vault; liveSessions = previous.sessions;
+          memoryVault = previous.vault; archiveVault = previous.archives; liveSessions = previous.sessions;
           if (typeof memoryCustomers !== 'undefined') memoryCustomers = previous.customers;
           applyParkConfig(previous.config); state.receiptSequence = previous.sequence;
           throw new Error('restore could not be durably saved');
+        }
+        if (mode === 'replace' && existingArchiveKeys.length) {
+          for (const archiveKey of existingArchiveKeys) await removeStorageValue(archiveKey);
         }
         renderTrackerDashboard(); renderLiveSessions(); refreshTimestamp();
         showToast(summaryText);
@@ -6789,6 +7452,10 @@ FILE: FunZuno_POS.html
         businessDayCutoffHour: clampNumber($('configCutoffHour')?.value ?? state.park.businessDayCutoffHour ?? 4, 0, 12, 4),
         requireOwnerForCounterOverrides: $('configRequireOwnerOverrides') ? Boolean($('configRequireOwnerOverrides').checked) : Boolean(state.park.requireOwnerForCounterOverrides),
         exportPassword: $('configExportPassword') ? String($('configExportPassword').value || '') : String(state.park.exportPassword || ''),
+        printEngine: $('configPrintEngine')?.value === 'system' ? 'system' : (state.park.printEngine === 'system' ? 'system' : 'escpos'),
+        printerName: $('configPrinterName') ? String($('configPrinterName').value || '') : String(state.park.printerName || ''),
+        qrPrintMode: $('configQrPrintMode')?.value === 'native' ? 'native' : (state.park.qrPrintMode === 'native' ? 'native' : 'raster'),
+        exportDir: $('configExportDirInput') ? String($('configExportDirInput').value || '').trim() : String(state.park.exportDir || ''),
         returnTier1Days: clampNumber($('configReturnTier1Days')?.value ?? state.park.returnTier1Days ?? 7, 1, 365, 7),
         returnTier1Percent: clampNumber($('configReturnTier1Percent')?.value ?? state.park.returnTier1Percent ?? 15, 0, 100, 15),
         returnTier2Days: clampNumber($('configReturnTier2Days')?.value ?? state.park.returnTier2Days ?? 30, 1, 365, 30),
@@ -6833,6 +7500,20 @@ FILE: FunZuno_POS.html
       if ($('configUpiIncludeAmount')) $('configUpiIncludeAmount').checked = cfg.qrConfig.includeAmount !== false;
       if ($('configRequireOwnerOverrides')) $('configRequireOwnerOverrides').checked = Boolean(cfg.requireOwnerForCounterOverrides);
       if ($('configExportPassword')) $('configExportPassword').value = cfg.exportPassword || '';
+      if ($('configPrintEngine')) $('configPrintEngine').value = cfg.printEngine === 'system' ? 'system' : 'escpos';
+      if ($('configQrPrintMode')) $('configQrPrintMode').value = cfg.qrPrintMode === 'native' ? 'native' : 'raster';
+      if ($('configExportDirInput')) $('configExportDirInput').value = cfg.exportDir || '';
+      if ($('configPrinterName')) {
+        const select = $('configPrinterName');
+        const wanted = String(cfg.printerName || '');
+        if (wanted && !Array.from(select.options || []).some((o) => o.value === wanted)) {
+          const opt = document.createElement('option');
+          opt.value = wanted;
+          opt.textContent = `${wanted} (Saved)`;
+          select.appendChild(opt);
+        }
+        select.value = wanted;
+      }
       const promoLineEl = $('receiptReturnPromoLine');
       if (promoLineEl) {
         const hasPromo = cfg.returnTier1Percent > 0 || cfg.returnTier2Percent > 0;
@@ -6861,7 +7542,7 @@ FILE: FunZuno_POS.html
           config = await decryptJson(raw);
           if (config?.kind === 'config') config = config.config;
         } catch (error) {
-          quarantineRawStorage(CONFIG_STORAGE_KEY, raw);
+          await quarantineRawStorage(CONFIG_STORAGE_KEY, raw);
           vaultReadOnly = true;
           storageReady = false;
           showStorageNotice('Park settings could not be opened. Raw value was quarantined, default settings remain active, and printing is disabled.');
@@ -6904,6 +7585,187 @@ FILE: FunZuno_POS.html
       closeDialog('settingsModal'); showToast('Saved Park & QR settings!');
     }
 
+    async function refreshAvailablePrinters(notify = false) {
+      if (!isTauriDesktop()) return;
+      const badge = $('printerStatusBadge');
+      const select = $('configPrinterName');
+      const selected = String(select?.value || state.park?.printerName || '').trim();
+      try {
+        const list = await tauriInvoke('printer_list');
+        DESKTOP_BRIDGE.printers = Array.isArray(list) ? list : [];
+        if (select) {
+          select.replaceChildren();
+          const defOpt = document.createElement('option');
+          defOpt.value = '';
+          defOpt.textContent = 'System Default Printer';
+          select.appendChild(defOpt);
+          DESKTOP_BRIDGE.printers.forEach((p) => {
+            const opt = document.createElement('option');
+            opt.value = p.name;
+            opt.textContent = `${p.name}${p.isDefault ? ' (Default)' : ''}${p.isReady ? '' : ` [${p.status}]`}`;
+            select.appendChild(opt);
+          });
+          if (selected && !DESKTOP_BRIDGE.printers.some((p) => p.name === selected)) {
+            const missingOpt = document.createElement('option');
+            missingOpt.value = selected;
+            missingOpt.textContent = `${selected} (Not Connected)`;
+            select.appendChild(missingOpt);
+          }
+          select.value = selected;
+        }
+        const activeInfo = selected
+          ? DESKTOP_BRIDGE.printers.find((p) => p.name === selected)
+          : DESKTOP_BRIDGE.printers.find((p) => p.isDefault) || DESKTOP_BRIDGE.printers[0];
+        if (badge) {
+          if (!DESKTOP_BRIDGE.printers.length) {
+            badge.textContent = 'No OS Printers Found';
+            badge.className = 'badge badge-amber mono';
+          } else if (activeInfo && !activeInfo.isReady) {
+            badge.textContent = `${activeInfo.status}: Check Printer`;
+            badge.className = 'badge badge-rose mono';
+          } else {
+            badge.textContent = activeInfo ? `Ready (${activeInfo.name})` : `${DESKTOP_BRIDGE.printers.length} Printer(s) Found`;
+            badge.className = 'badge badge-emerald mono';
+          }
+        }
+        if (notify) showToast(`Found ${DESKTOP_BRIDGE.printers.length} printer(s).`);
+      } catch (error) {
+        if (badge) { badge.textContent = 'Check Failed'; badge.className = 'badge badge-rose mono'; }
+        if (notify) showToast(typeof error === 'string' ? error : 'Failed listing OS printers.', 'warning');
+      }
+    }
+
+    async function runThermalTestPrint() {
+      if (!isTauriDesktop()) return;
+      const printerName = String($('configPrinterName')?.value || state.park?.printerName || '').trim() || null;
+      const shopName = String($('configShopName')?.value || state.park?.shop || 'FUNZUNO').trim();
+      try {
+        const res = await tauriInvoke('printer_test_print', { printerName, shopName });
+        showToast(res?.message || 'Test slip printed!');
+      } catch (error) {
+        showToast(typeof error === 'string' ? error : (error?.message || 'Test print failed.'), 'warning');
+      }
+    }
+
+    async function pickConfiguredExportDir() {
+      if (!isTauriDesktop()) return;
+      try {
+        const currentDir = String($('configExportDirInput')?.value || state.park?.exportDir || '').trim() || null;
+        const picked = await tauriInvoke('export_pick_folder', { currentDir });
+        if (picked && $('configExportDirInput')) {
+          $('configExportDirInput').value = picked;
+          showToast('Export folder selected. Click Save Settings to apply.');
+        }
+      } catch (error) {
+        showToast(typeof error === 'string' ? error : (error?.message || 'Could not select folder.'), 'warning');
+      }
+    }
+
+    function clearConfiguredExportDir() {
+      if ($('configExportDirInput')) $('configExportDirInput').value = '';
+      showToast('Export folder cleared — Save dialog will prompt each time.');
+    }
+
+    function syncUpdaterSettingsUI() {
+      const badge = $('updaterStatusBadge');
+      const statusText = $('updaterStatusText');
+      const notesEl = $('updaterReleaseNotes');
+      const installBtn = $('installUpdateBtn');
+      const checkBtn = $('checkUpdatesBtn');
+      const ver = DESKTOP_BRIDGE.runtimeInfo?.version ? `v${DESKTOP_BRIDGE.runtimeInfo.version}` : APP_VERSION;
+      const pending = DESKTOP_BRIDGE.pendingUpdateInfo;
+      if (checkBtn) checkBtn.disabled = DESKTOP_BRIDGE.updateInProgress;
+      if (pending?.available && pending.version) {
+        if (badge) { badge.textContent = `Update v${pending.version} Ready`; badge.className = 'badge badge-emerald mono'; }
+        if (statusText) statusText.textContent = `Signed update v${pending.version} found (installed: ${ver}). Click Download & Install Update when billing is idle.`;
+        if (notesEl) {
+          notesEl.textContent = pending.body ? `Release notes: ${pending.body}` : '';
+          notesEl.classList.toggle('hidden', !pending.body);
+        }
+        installBtn?.classList.remove('hidden');
+        if (installBtn) installBtn.disabled = DESKTOP_BRIDGE.updateInProgress;
+      } else {
+        if (badge) { badge.textContent = `${ver} • Offline Ready`; badge.className = 'badge badge-subtle mono'; }
+        if (statusText) statusText.textContent = 'Connect to Wi-Fi/internet only when checking for signed releases. Your encrypted vault and printer setup stay untouched.';
+        notesEl?.classList.add('hidden');
+        installBtn?.classList.add('hidden');
+      }
+    }
+
+    async function checkForAppUpdates() {
+      if (!isTauriDesktop() || DESKTOP_BRIDGE.updateInProgress) return;
+      const badge = $('updaterStatusBadge');
+      const statusText = $('updaterStatusText');
+      const checkBtn = $('checkUpdatesBtn');
+      if (checkBtn) checkBtn.disabled = true;
+      if (badge) { badge.textContent = 'Checking...'; badge.className = 'badge badge-indigo mono'; }
+      if (statusText) statusText.textContent = 'Checking GitHub Releases for a signed update...';
+      try {
+        const res = await tauriInvoke('app_check_update');
+        DESKTOP_BRIDGE.pendingUpdateInfo = res?.available ? res : null;
+        if (res?.available && res.version) {
+          syncUpdaterSettingsUI();
+          showToast(`Update v${res.version} is available! Click Download & Install Update to apply.`);
+        } else {
+          syncUpdaterSettingsUI();
+          if (badge) { badge.textContent = `v${res?.currentVersion || '0.3.0'} • Up to Date`; badge.className = 'badge badge-emerald mono'; }
+          if (statusText) statusText.textContent = `FunZuno POS is already on the latest release (v${res?.currentVersion || '0.3.0'}).`;
+          showToast('FunZuno POS is already on the latest version.');
+        }
+      } catch (error) {
+        DESKTOP_BRIDGE.pendingUpdateInfo = null;
+        if (badge) { badge.textContent = 'Offline / Check Failed'; badge.className = 'badge badge-amber mono'; }
+        const msg = typeof error === 'string' ? error : (error?.message || 'Could not check for updates.');
+        if (statusText) statusText.textContent = msg;
+        showToast(msg, 'warning');
+      } finally {
+        if (checkBtn) checkBtn.disabled = false;
+      }
+    }
+
+    async function installPendingAppUpdate() {
+      if (!isTauriDesktop() || DESKTOP_BRIDGE.updateInProgress) return;
+      if (!DESKTOP_BRIDGE.pendingUpdateInfo?.available) {
+        showToast('Click Check for Updates first.', 'warning');
+        return;
+      }
+      const badge = $('updaterStatusBadge');
+      const statusText = $('updaterStatusText');
+      const checkBtn = $('checkUpdatesBtn');
+      const installBtn = $('installUpdateBtn');
+      DESKTOP_BRIDGE.updateInProgress = true;
+      if (checkBtn) checkBtn.disabled = true;
+      if (installBtn) installBtn.disabled = true;
+      if (badge) { badge.textContent = 'Downloading 0%'; badge.className = 'badge badge-indigo mono'; }
+      if (statusText) statusText.textContent = 'Downloading and verifying signed installer from GitHub...';
+      try {
+        if (!DESKTOP_BRIDGE.updaterListenerAttached && window.__TAURI__?.event?.listen) {
+          DESKTOP_BRIDGE.updaterListenerAttached = true;
+          await window.__TAURI__.event.listen('funzuno://update-progress', (ev) => {
+            const p = ev?.payload || {};
+            if (p.stage === 'downloading') {
+              const pctText = Number.isFinite(p.percent) ? `${p.percent}%` : `${Math.round((Number(p.downloaded) || 0) / 1024)} KB`;
+              if (badge) badge.textContent = `Downloading ${pctText}`;
+            } else if (p.stage === 'installing') {
+              if (badge) badge.textContent = 'Installing...';
+              if (statusText) statusText.textContent = 'Signature verified! Launching installer and preserving encrypted vault...';
+            } else if (p.stage === 'restarting') {
+              if (badge) badge.textContent = 'Restarting...';
+            }
+          });
+        }
+        await tauriInvoke('app_install_update');
+      } catch (error) {
+        DESKTOP_BRIDGE.updateInProgress = false;
+        if (checkBtn) checkBtn.disabled = false;
+        if (installBtn) installBtn.disabled = false;
+        if (badge) { badge.textContent = 'Update Failed'; badge.className = 'badge badge-rose mono'; }
+        const msg = typeof error === 'string' ? error : (error?.message || 'Update installation failed.');
+        if (statusText) statusText.textContent = msg;
+        showToast(msg, 'warning');
+      }
+    }
+
     function downloadStandaloneApp() {
       const config = getParkConfigSnapshot(); closeDialog('pcAppModal');
       let clone = null;
@@ -6913,12 +7775,13 @@ FILE: FunZuno_POS.html
         } catch (e) { clone = null; }
       }
       if (!clone) clone = document.documentElement.cloneNode(true);
+      clone.classList?.remove('is-tauri-desktop');
       const seed = clone.querySelector('#fz-seed-config');
-      const safeConfig = { ...config, exportPassword: '' };
+      const safeConfig = { ...config, exportPassword: '', printerName: '', exportDir: '' };
       const safeSeed = JSON.stringify(safeConfig).replace(/[<>&]/g, (character) => ({ '<': '\\u003c', '>': '\\u003e', '&': '\\u0026' }[character]));
       if (seed) seed.textContent = safeSeed;
       clone.querySelectorAll('dialog[open]').forEach((dialog) => dialog.removeAttribute('open'));
-      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #splitCashInput, #splitUpiInput, #splitCashTenderedInput, #voidReasonInput, #paymentReferenceInput, #discountReasonInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput, #configExportPassword, #vaultAccessPasswordInput, #vaultAccessConfirmInput, #vaultAccessCashierInput, #vaultAccessCashierConfirmInput, #trackerPasswordInput, #exitPasswordInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
+      clone.querySelectorAll('#customerNameInput, #customerPhoneInput, #cashTenderedInput, #splitCashInput, #splitUpiInput, #splitCashTenderedInput, #voidReasonInput, #paymentReferenceInput, #discountReasonInput, #complimentaryReasonInput, #customItemName, #customItemPrice, #customDiscountInput, #configExportPassword, #configExportDirInput, #restoreBackupPasswordInput, #vaultAccessPasswordInput, #vaultAccessConfirmInput, #vaultAccessCashierInput, #vaultAccessCashierConfirmInput, #trackerPasswordInput, #exitPasswordInput').forEach((input) => { input.value = ''; input.removeAttribute('value'); });
       ['qty-trampoline', 'qty-softplay', 'qty-carRacing', 'qty-massageChair', 'qty-airHockey', 'qty-hammerGame', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
       clone.querySelectorAll('.game-card.is-active').forEach((el) => el.classList.remove('is-active'));
       ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue', 'voidModalDetails', 'returnCustomerStatusTitle', 'returnCustomerStatusMeta'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
@@ -6959,12 +7822,25 @@ FILE: FunZuno_POS.html
       const overrideEl = clone.querySelector('#configRequireOwnerOverrides');
       if (overrideEl) { overrideEl.checked = Boolean(config.requireOwnerForCounterOverrides); if (overrideEl.checked) overrideEl.setAttribute('checked', ''); else overrideEl.removeAttribute('checked'); }
       const seedHtml = `<!DOCTYPE html>\n${clone.outerHTML}`;
+      if (isTauriDesktop()) {
+        void saveExportFile(seedHtml, 'FunZuno_POS.html', 'text/html;charset=utf-8').then((res) => {
+          if (res?.saved) showToast(`Saved FunZuno_POS.html to ${res.path}`);
+        }).catch(() => showToast('Could not save FunZuno_POS.html.', 'warning'));
+        return;
+      }
       downloadBlob(seedHtml, 'FunZuno_POS.html', 'text/html;charset=utf-8'); showToast('Downloaded FunZuno_POS.html! Ready to send on WhatsApp.');
     }
 
     function downloadWindowsLauncher() {
       const lines = ['@echo off', 'setlocal', 'title FunZuno POS Launcher', 'echo Starting FunZuno Thermal Receipt POS in Native Windows App Mode...', 'set "APP_FILE=%~dp0FunZuno_POS.html"', 'if not exist "%APP_FILE%" (', '  echo FunZuno_POS.html not found in this folder! Please keep both files in the same folder.', '  pause', '  exit /b 1', ')', 'set "EDGE_EXE="', 'for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"', 'if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE if exist "%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe" set "EDGE_EXE=%ProgramFiles%\\Microsoft\\Edge\\Application\\msedge.exe"', 'if not defined EDGE_EXE (', '  echo Microsoft Edge was not found. Install or repair Microsoft Edge, then retry.', '  pause', '  exit /b 1', ')', 'tasklist /FI "IMAGENAME eq msedge.exe" 2>NUL | find /I "msedge.exe" >NUL', 'if not errorlevel 1 (', '  echo Notice: Microsoft Edge is already running. If silent kiosk printing does not trigger, close all Edge windows and re-run this launcher.', ')', 'set "APP_URL=file:///%APP_FILE:\\=/%"', 'setlocal EnableDelayedExpansion', 'set "APP_URL=!APP_URL:#=%%23!"', 'set "APP_URL=!APP_URL: =%%20!"', 'start "" "!EDGE_EXE!" --app="!APP_URL!" --kiosk-printing --disable-session-crashed-bubble', 'endlocal', 'exit /b 0'];
-      downloadBlob(lines.join('\r\n'), 'Start_FunZuno_POS.bat', 'application/octet-stream'); showToast('Downloaded Start_FunZuno_POS.bat launcher!');
+      const content = lines.join('\r\n');
+      if (isTauriDesktop()) {
+        void saveExportFile(content, 'Start_FunZuno_POS.bat', 'application/octet-stream').then((res) => {
+          if (res?.saved) showToast(`Saved Start_FunZuno_POS.bat to ${res.path}`);
+        }).catch(() => showToast('Could not save Start_FunZuno_POS.bat.', 'warning'));
+        return;
+      }
+      downloadBlob(content, 'Start_FunZuno_POS.bat', 'application/octet-stream'); showToast('Downloaded Start_FunZuno_POS.bat launcher!');
     }
 
     function showToast(message, type = 'success', actionLabel = null, actionFn = null) {
@@ -7003,6 +7879,12 @@ FILE: FunZuno_POS.html
 
     function forceCloseWindow() {
       closeDialog('exitModal');
+      if (isTauriDesktop()) {
+        void tauriInvoke('app_confirm_exit').catch(() => {
+          showToast('Please wait for storage save to finish, then click Close again.', 'warning');
+        });
+        return;
+      }
       try { window.close(); } catch (e) { /* kiosk/browser may disallow scripted close */ }
       showToast('All data is safely encrypted offline. You can now close this window.');
     }
@@ -7051,7 +7933,13 @@ FILE: FunZuno_POS.html
         case 'session-exit': markSessionExited(target.dataset.sessionId); break;
         case 'toast-action': { const fn = pendingToastAction; $('toast')?.classList.remove('show'); pendingToastAction = null; if (fn) fn(); break; }
         case 'backup': backupVaultJson(); break;
-        case 'restore': $('restoreVaultInput')?.click(); break;
+        case 'restore': void openRestorePicker(); break;
+        case 'unlock-restore-backup': void unlockPendingRestoreBackup(); break;
+        case 'import-first-run-backup': void openFirstRunBackupPicker(); break;
+        case 'cancel-first-run-import':
+          DESKTOP_BRIDGE.pendingFirstRunImport = null;
+          openVaultAccessDialog('setup', 'Create a private Owner password (Reports & Settings) and a separate Cashier password (counter launch).');
+          break;
         case 'confirm-restore': applyConfirmedRestore(target.dataset.mode); break;
         case 'archive-months': archivePastMonths(); break;
         case 'export-excel': void exportReportExcel(); break;
@@ -7079,6 +7967,12 @@ FILE: FunZuno_POS.html
           openVaultAccessDialog('rotate-cashier', 'Enter a new Cashier app-launch password twice. Owner access will not change.');
           break;
         case 'save-settings': saveParkSettings(); break;
+        case 'refresh-printers': void refreshAvailablePrinters(true); break;
+        case 'test-printer': void runThermalTestPrint(); break;
+        case 'pick-export-dir': void pickConfiguredExportDir(); break;
+        case 'clear-export-dir': clearConfiguredExportDir(); break;
+        case 'check-updates': void checkForAppUpdates(); break;
+        case 'install-update': void installPendingAppUpdate(); break;
         case 'download-app': downloadStandaloneApp(); break;
         case 'download-launcher': downloadWindowsLauncher(); break;
         default: break;
@@ -7101,6 +7995,7 @@ FILE: FunZuno_POS.html
     document.addEventListener('change', (event) => {
       if (event.target.id === 'configQrImageInput') handleQrImageUpload(event);
       else if (event.target.id === 'restoreVaultInput') restoreVaultJson(event);
+      else if (event.target.id === 'firstRunBackupInput') handleFirstRunBackupFile(event);
       else if (event.target.classList.contains('report-filter')) renderTrackerDashboard();
     });
 
@@ -7111,6 +8006,18 @@ FILE: FunZuno_POS.html
     });
 
     document.addEventListener('keydown', (event) => {
+      if (isTauriDesktop() && DESKTOP_BRIDGE.runtimeInfo && !DESKTOP_BRIDGE.runtimeInfo.isDebug) {
+        const keyLower = String(event.key || '').toLowerCase();
+        const mod = event.ctrlKey || event.metaKey;
+        if (
+          event.key === 'F12'
+          || (mod && event.shiftKey && ['i', 'j', 'c'].includes(keyLower))
+          || (mod && ['u', 'p'].includes(keyLower))
+        ) {
+          event.preventDefault();
+          return;
+        }
+      }
       if (event.repeat) return;
       const dialogOpen = isAnyDialogOpen(); const active = document.activeElement; const tag = active?.tagName || '';
       const interactiveFocused = ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A', 'DIALOG'].includes(tag) || Boolean(active?.closest?.('button, a, dialog'));
@@ -7157,6 +8064,32 @@ FILE: FunZuno_POS.html
       });
 
       updateSchemeUI(); applyParkConfig(DEFAULT_CONFIG); setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); initDefaultReportDates();
+      if (isTauriDesktop()) {
+        document.documentElement?.classList?.add('is-tauri-desktop');
+        try {
+          DESKTOP_BRIDGE.runtimeInfo = await tauriInvoke('app_runtime_info');
+          await hydrateDesktopVault();
+          if (DESKTOP_BRIDGE.runtimeInfo?.vaultDir && $('desktopVaultDirLabel')) {
+            text('desktopVaultDirLabel', DESKTOP_BRIDGE.runtimeInfo.vaultDir);
+          }
+          if (window.__TAURI__?.event?.listen) {
+            await window.__TAURI__.event.listen('funzuno://close-requested', () => {
+              if (startupComplete) openExitModal();
+              else void tauriInvoke('app_confirm_exit');
+            });
+          }
+          if (DESKTOP_BRIDGE.runtimeInfo && !DESKTOP_BRIDGE.runtimeInfo.isDebug) {
+            document.addEventListener('contextmenu', (e) => {
+              const tag = e.target?.tagName || '';
+              if (!['INPUT', 'TEXTAREA'].includes(tag)) e.preventDefault();
+            });
+          }
+        } catch (desktopInitErr) {
+          console.error('Tauri desktop initialization failed:', desktopInitErr);
+          showStorageNotice(`Desktop encrypted disk vault could not be opened: ${desktopInitErr?.message || desktopInitErr}. Printing is disabled.`);
+          return;
+        }
+      }
       if (!hasWebCrypto()) {
         showStorageNotice('This browser context does not provide Web Crypto. Use current Microsoft Edge or Chrome; printing is disabled until secure storage is available.');
         return;
@@ -7164,7 +8097,7 @@ FILE: FunZuno_POS.html
       const env = readAuthEnvelope();
       if (env?.corrupt) {
         const envKey = AUTH_ENVELOPE_STORAGE_KEY;
-        quarantineRawStorage(envKey, env.raw);
+        await quarantineRawStorage(envKey, env.raw);
         vaultReadOnly = true;
         storageReady = false;
         showStorageNotice('Authentication envelope is corrupted and was quarantined. Running in read-only recovery mode.');
@@ -7205,8 +8138,8 @@ FILE: RELEASE_MANIFEST.json
   "targetPrinter": "TVS RP 3200 Lite (80mm Thermal Receipt Printer)",
   "files": {
     "FunZuno_POS.html": {
-      "sha256": "c3e3275409e7b5c5f21543296fc536ef9392276d823bc25d5fe69e39a39caecb",
-      "bytes": 429220
+      "sha256": "11ab5910116686e82ba09aecd8ad8841c9888246f784632eb298c211dbb0895c",
+      "bytes": 478455
     },
     "Start_FunZuno_POS.bat": {
       "sha256": "a1f1e5a9372030b1d135e2ca6e65369b68cce7c06f1debaa9ea575783d3e80de",
@@ -7221,9 +8154,9 @@ FILE: CLAUDE.md
 
 ## Project overview
 
-FunZuno POS is a single-file, offline point-of-sale application for a trampoline park and soft-play venue. It sells admission tickets and extensions, prints 80mm thermal receipts, tracks live play sessions, records date-keyed sales, and produces owner-authenticated reports.
+FunZuno POS is an offline point-of-sale application for a trampoline park and soft-play venue. It sells admission tickets and extensions, prints 80mm thermal receipts, tracks live play sessions, records date-keyed sales, and produces owner-authenticated reports. It runs both as a **Tauri v2 Desktop App** (Windows 10/11 counter PCs + macOS local dev, with atomic encrypted file storage in `app_data_dir()/vault/` and silent ESC/POS printing) and as a zero-backend single-file **`FunZuno_POS.html`** fallback directly from `file://` in a modern browser.
 
-The production application is intentionally zero-backend. `FunZuno_POS.html` runs directly from `file://` in a modern browser. Browser `localStorage` holds the encrypted sales vault, encrypted live sessions, encrypted receipt sequence, and encrypted park configuration. A first-run owner password is entered by the operator and is never embedded in the HTML file. The Windows kiosk launcher is a convenience wrapper around Microsoft Edge app mode; it is not a service or a database.
+The production frontend remains zero-CDN and single-file (`FunZuno_POS.html`). Browser `localStorage` (in browser/test mode) or Rust atomic disk files under `app_data_dir()/vault/` (in Tauri desktop mode) hold the encrypted sales vault, encrypted live sessions, encrypted receipt sequence, and encrypted park configuration. A first-run owner password is entered by the operator and is never embedded in the HTML or Rust binary. The Windows kiosk `.bat` launcher remains available for browser fallback deployments.
 
 ## Domain boundaries and architecture
 
@@ -7232,7 +8165,7 @@ The production application is intentionally zero-backend. `FunZuno_POS.html` run
 - **Session domain:** 62-minute play timers (admissions only), extensions, expiry alerts, audio chime, and exited sessions.
 - **Vault/reporting domain:** dual-password envelope encryption (`funzuno_auth_envelope_v1`, schema v3: Cashier launch vs. Owner authorization) around AES-256-GCM/PBKDF2 storage, separate persistent Customer DB (`funzuno_customers_v1`), salted verifier, daily records, monthly archives, single-receipt Owner delete (`#deleteReceiptModal`), Counter Override Audit Trail, native offline AES-256 password-protected `.xlsx` exporter (MS-OFFCRYPTO §2.3.4 in OLE2 CFB v3, 4 sheets), and `ENC_BACKUP_V2` backup/restore (plaintext CSV/A4 HTML/PDF exports removed).
 - **Configuration domain:** park identity, admission & arcade prices, return discount tier thresholds, optional separate Export Password, Counter Override Owner gate toggle, UPI/image QR settings, independent Owner/Cashier password rotation, and scrubbed standalone downloads.
-- **Tooling domain:** Node-only static checks, deterministic release packaging, and a dependency-free local development server.
+- **Desktop & Tooling domain:** Tauri v2 Rust backend (`src-tauri/`) providing atomic file-based vault storage (`vault.rs`), 80mm/72mm silent ESC/POS printing (`escpos.rs`, `printer.rs`), controlled export/backup folders (`export.rs`), Owner-triggered Ed25519-signed GitHub Releases updates (`updater.rs` + `tauri-plugin-updater`), least-privilege v2 capabilities (`capabilities/default.json`), window-state/close interception, and single-instance enforcement; plus Node-only static checks, deterministic release packaging, and a dependency-free local development server.
 
 The browser runtime remains one file. `tests/` and `tools/` support development and release work; they are never loaded by the production HTML.
 
@@ -7261,10 +8194,16 @@ npm ci
 npm test                 # Node built-in test runner
 npm run lint             # static HTML/runtime/hook checks
 npm run check            # lint + tests
+npm run test:rust        # Rust backend unit tests (vault, escpos, export)
 
 # Local development preview (development tool only)
 npm run dev              # http://localhost:4173/FunZuno_POS.html
 npm run dev -- --port 8080
+
+# Tauri v2 Desktop development & packaging (macOS local dev / Windows 10/11 target)
+npm run tauri:prepare-dist
+npm run tauri:dev
+npm run tauri:build
 
 # Deterministic release bundle and descriptive distribution ZIP
 npm run build:release
@@ -7281,22 +8220,28 @@ Start_FunZuno_POS.bat                         # Windows Edge kiosk mode
 
 ```text
 .
-├── FunZuno_POS.html                  # Complete production application/runtime
-├── Start_FunZuno_POS.bat             # Windows Edge kiosk-printing launcher
+├── FunZuno_POS.html                  # Complete production frontend/browser runtime
+├── src-tauri/                        # Tauri v2 Rust backend, capabilities, icons, and config
+│   ├── capabilities/default.json     # Least-privilege Tauri v2 permissions
+│   ├── src/                          # main.rs, lib.rs, vault.rs, escpos.rs, printer.rs, export.rs
+│   ├── Cargo.toml                    # Rust dependencies (no devtools in release)
+│   └── tauri.conf.json               # Tauri v2 config, strict offline CSP, NSIS/WiX bundle
+├── Start_FunZuno_POS.bat             # Windows Edge kiosk-printing fallback launcher
 ├── ALL_CODE_BUNDLE.txt               # Deterministic audit bundle
-├── FunZuno_POS_Offline_Release.zip   # App + launcher distribution archive
+├── FunZuno_POS_Offline_Release.zip   # Browser HTML + launcher distribution archive
 ├── CLAUDE.md                         # This engineering contract
 ├── HANDOFF.md                        # Reverse-chronological change log
 ├── ROADMAP.md                        # Milestones and prioritized backlog
 ├── VERSION.txt                       # Release version, including leading v
 ├── README.md                         # Onboarding and release overview
-├── package.json                      # Node-only development scripts
+├── package.json                      # Node + Tauri CLI dev scripts
 ├── package-lock.json                 # Reproducible npm metadata, no runtime deps
 ├── tests/                            # Standard-runtime automated quality gates
-├── tools/                            # Local server, lint, and release tooling
+├── tools/                            # Local server, lint, dist prep, and release tooling
 ├── .github/workflows/ci.yml          # Push/PR quality gate
+├── .github/workflows/build-tauri-windows.yml # Windows NSIS/MSI Tauri v2 CI build
 ├── launcher/dist/                    # Reserved for future compiled launchers
-└── .gitignore                        # Excludes private/local artifacts
+└── .gitignore                        # Excludes private/local artifacts & build targets
 ```
 
 ## Testing rule
@@ -7310,6 +8255,34 @@ FILE: HANDOFF.md
 # FunZuno POS Handoff Log
 
 Newest entries are always added above older entries.
+
+## Tauri v2 Audit Fixes, UI Polish & Signed GitHub Auto-Updater — 2026-12-07
+
+- **Security & Correctness Audit Fixes:**
+  - `FunZuno_POS.html` (`applyConfirmedRestore(mode === 'replace')`): now resets `archiveVault = {}` and deletes pre-existing `funzuno_archive_v1_*` keys on disk/`localStorage` after durable state commit so old archived months never bleed back into reports; `submitVaultAccess` (`import-backup`) now initializes vault state cleanly before `reEncryptAllArchivedMonths()`.
+  - `src-tauri/src/printer.rs`: added byte-count bounds checks before `PRINTER_INFO_2W` casts in `EnumPrintersW` and `GetPrinterW`, and removed unused `mut` warning.
+  - `src-tauri/src/escpos.rs`: wrapped `shop_name` at `(cols / 2).max(16)` under `GS ! 0x11` double-width+height mode, capped `GS v 0` raster dimensions at `576x2048`, and added unit test `double_width_shop_name_wraps_and_oversize_raster_is_rejected`.
+  - `src-tauri/src/lib.rs`: converted `app_confirm_exit` to `async fn` and dropped the `VaultState` lock before calling `window.close()`.
+  - `src-tauri/src/export.rs`: added 50 MB export payload safety cap and offloaded `save_bytes_to_dir` to `spawn_blocking`.
+- **UI Fixes:**
+  - `.topbar` & `.topbar-inner` now use solid `var(--bg-app)` / `var(--bg-surface)` surfaces so scrolled workspace cards never bleed through behind or above the sticky header bar.
+  - `#trackerModal` header splits cleanly so `#trackerCloseBtn` (`.dlg-close-prominent`) sits anchored at the top-right corner while `.tracker-actions` sits on its own row below.
+- **Owner-Triggered Signed GitHub Auto-Updater (`src-tauri/src/updater.rs`, `tauri-plugin-updater` v2):**
+  - Added Rust-side `app_check_update` and `app_install_update` commands (keeping WebView CSP 100% offline `default-src 'none'`, zero startup network requests) pointing to `https://github.com/Harshit-Ghotiya/FunZuno_Cashier/releases/latest/download/latest.json`, verified via Ed25519 `pubkey`, with `#desktopUpdaterSettingsBox` (`check-updates` / `install-update`) in Owner Settings and `latest.json` signing wired in `.github/workflows/build-tauri-windows.yml`.
+- **Verification:** `npm run check` (**PASS**, **26/26** tests), `cargo test` (**9/9** Rust tests), `cargo check --release`, signed macOS `npm run tauri:build`, and `npm run build:release` (**Passed automated test suite; real hardware validation pending.**).
+
+## Tauri v2 Offline Desktop Conversion (Windows 10/11 + macOS Dev) — 2026-12-07
+
+- **Architecture Preserved:** Reuses the exact single-file `FunZuno_POS.html` zero-CDN UI (`feat/apple-reminders-ui` design kept intact), schema v3 two-password envelope encryption (`funzuno_auth_envelope_v1`, Cashier launch vs. Owner access), separate persistent Customer DB (`funzuno_customers_v1`), MS-OFFCRYPTO AES-256 `.xlsx` exporter, and `ENC_BACKUP_V2` portability — detecting `window.__TAURI_INTERNALS__` so browser `file://` mode and Node VM unit tests continue working alongside Tauri Desktop mode.
+- **Phased Checklist:**
+  - [x] **Phase 1 — Tauri v2 Scaffold, Icons, Hardening & Window Lifecycle:** Added `tools/prepare-tauri-dist.mjs`, `src-tauri/tauri.conf.json` (Tauri v2 schema, `withGlobalTauri: true`, strict offline CSP/devCsp, NSIS/WiX Windows config), `src-tauri/capabilities/default.json` (least-privilege core permissions only; zero `shell`/`http`/`fs`/v1 `allowlist`), `src-tauri/Cargo.toml` (`devtools` feature omitted in release builds), `src-tauri/src/main.rs` & `lib.rs` (`tauri-plugin-single-instance`, `tauri-plugin-window-state`, `CloseRequested` → `funzuno://close-requested` Exit Modal interception, `app_confirm_exit`), `src-tauri/icons/*`, and npm scripts (`tauri:prepare-dist`, `tauri:dev`, `tauri:build`, `test:rust`).
+  - [x] **Phase 2 — Durable File-Based Encrypted Storage (`src-tauri/src/vault.rs` + Dual-Mode JS Bridge):** Replaced `localStorage` primary storage in Tauri mode with atomic disk files (`temp -> sync_all -> atomic rename` with Windows Defender retry backoff) under `app_data_dir()/vault/`, `VaultState` mutex serialization, strict ASCII key + Windows reserved name validation, orphan `.tmp` cleanup, batch atomic commits (`vault_write_batch`), and disk-backed quarantine (`funzuno_quarantine_v1_*`).
+  - [x] **Phase 3 — Seamless `ENC_BACKUP_V2` Data Migration:** Added 1-click **Import Backup (.json)** directly inside first-run `#vaultAccessModal` (`import-backup` mode using native `vault_pick_backup_file` with 10 MB guard + count integrity verification + archive re-encryption) and replaced `window.prompt()` inside `#restoreModal` with an in-dialog `#restoreBackupPasswordWrap` input plus `vault/safety-backups/` pre-restore snapshots.
+  - [x] **Phase 4 — True Silent Thermal Printing (`src-tauri/src/escpos.rs` & `src-tauri/src/printer.rs`):** Built 80mm / 72mm (48-col, 576-dot) ESC/POS encoder (`Rs.` ASCII formatting, Indian grouping, `GS v 0` raster QR + `GS ( k` native QR, `GS k 69` Code 39 barcode, partial auto-cut, alignment test slip), Win32 `winspool.drv` spooler (`EnumPrintersW`, `GetPrinterW` offline/paper-out/door-open checks, `WritePrinter` RAW) on Windows, CUPS `lpstat`/`lp -o raw` on macOS/Linux, Owner printer selector + **Test Print** in `#settingsModal`, and commit-before-print failure recovery with 1-click **Reprint Duplicate**.
+  - [x] **Phase 5 — Controlled Export & Backup Directory (`src-tauri/src/export.rs`):** Added Owner-configurable `exportDir` folder picker (`export_pick_folder`), collision-safe atomic file saving (`export_save_file` with `.xlsx`/`.json`/`.html`/`.bat` extension allowlist & native Save dialog fallback), and `downloadStandaloneApp()` scrubbing of machine-local `printerName` & `exportDir`.
+  - [x] **Phase 6 — Cross-Platform Windows CI Pipeline (`.github/workflows/build-tauri-windows.yml`):** Added automated `windows-latest` GitHub Actions workflow running `npm run check`, `cargo test`, and `tauri-apps/tauri-action@v1` to build and upload Windows NSIS (`.exe`) and WiX (`.msi`) installers.
+  - [x] **Phase 7 — Verification, Tests & Documentation:** Extended `tests/pos-static.test.mjs` with Test 25 (Tauri v2 desktop bridge, atomic batch & quarantine, silent ESC/POS routing & error recovery, controlled exports, and static capability/CSP/Cargo security checks), updated `CLAUDE.md`, `README.md`, and `HANDOFF.md`, verified local macOS `tauri dev` launch + `cargo check --release`, and rebuilt deterministic release artifacts.
+- **Verification Status:** `npm run check` (`lint passed`, **25/25** tests), `cargo check` / `cargo check --release` (0 errors, 0 warnings), `cargo test` (**8/8** Rust unit tests), local macOS `npm run tauri:dev` launch check, and `npm run build:release` (**Passed automated test suite; real hardware validation pending.**).
 
 ## Apple Reminders UI Redesign (`feat/apple-reminders-ui`) — 2026-12-07
 
@@ -7638,6 +8611,20 @@ Offline Trampoline Park & Soft Play point-of-sale application for the TVS RP 320
 
 ## Use the production app
 
+### Option A: Native Desktop App (Recommended — Windows 10/11 Counter PCs & macOS)
+
+- **Windows 10/11 Installation:** Download the latest Windows `.exe` (NSIS) or `.msi` installer from GitHub Actions / Releases and run it. No browser kiosk flags or internet connection are required after install.
+- **Migrating Data from Browser `FunZuno_POS.html` (60-Second Transfer):**
+  1. In your existing browser FunZuno POS, open **Reports & Tracker -> Backup Vault (.json)** and save your `ENC_BACKUP_V2` `.json` file.
+  2. Launch the **FunZuno POS Desktop** app for the first time. On the setup screen, click **Import Backup (.json)**, choose your backup file, enter your **existing Owner Password**, and set a **Cashier Password**.
+  3. All sales history, monthly archives, persistent customer database (`funzuno_customers_v1`), prices, UPI QR settings, and receipt sequence `#FZ-XXXX` transfer atomically into `%APPDATA%\com.funzuno.pos\vault\` (or `~/Library/Application Support/com.funzuno.pos/vault/` on macOS).
+- **TVS RP 3200 Lite Silent Thermal Printing:** Open **Park & QR Setup** (Owner password), scroll to **Silent Thermal Printer (Desktop)**, select **TVS RP 3200 Lite** (or System Default), choose **Universal Bitmap (GS v 0)** QR mode, and click **Test Print**. Receipts print silently over raw ESC/POS (80mm / 72mm, Code 39 barcode, UPI QR, and auto-cut) with commit-before-print safety and clear offline/paper-out alerts.
+- **Controlled Exports & Backups Folder:** In **Park & QR Setup -> Controlled Exports & Backups Folder**, choose a dedicated Owner folder (e.g., `D:\FunZuno_Exports` or a USB backup drive) so protected `.xlsx` reports and `.json` backups never land in shared counter `Downloads/`.
+- **Signed In-App Updates (GitHub Releases):** Day-to-day billing remains 100% offline with zero startup network traffic. Whenever connected to the internet, the Owner can open **Park & QR Setup -> App Updates (GitHub Releases)** and click **Check for Updates** to download, Ed25519 signature-verify, and install newer Windows releases in-place while preserving `%APPDATA%\com.funzuno.pos\vault\` and printer configuration. One-time maintainer setup: store the Ed25519 private key in GitHub repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, then push a tag like `git tag v0.3.1 && git push origin v0.3.1` to publish a signed Windows release with `latest.json`.
+- **Local macOS Development:** Run `npm ci`, then `npm run tauri:dev` (or `npm run tauri:build`).
+
+### Option B: Browser Standalone Fallback (`FunZuno_POS.html`)
+
 - **Windows:** extract the release ZIP completely, set the TVS printer as the Windows default printer, then double-click `Start_FunZuno_POS.bat`.
 - **Windows Printer Driver Setup (`TVS RP 3200 Lite` / `POS-80`):** in Windows *Printers & Scanners -> Printing Preferences*, set **Paper Size** to `80mm Roll` (`80 x 297mm`, 72mm printable width), **Margins** to `None (0mm)`, **Scale** to `100%`, **Headers and Footers** `Off`, and **Auto-Cutter** to `Cut After Print`. Because Chromium uses the Windows driver's default paper size during silent `--kiosk-printing`, configuring the driver roll size is required.
 - **macOS/Linux:** open `FunZuno_POS.html` in a modern browser. The application does not require a server or internet connection.
@@ -7678,6 +8665,8 @@ The production app is self-contained. Browser storage is local to the computer/b
 ```sh
 npm ci
 npm run check
+npm run test:rust
+npm run tauri:prepare-dist
 npm run build:release
 ```
 
@@ -7708,9 +8697,14 @@ FILE: package.json
     "test": "node --test",
     "lint": "node tools/lint.mjs",
     "check": "npm run lint && npm test",
-    "build:release": "node tools/build-release.mjs"
+    "build:release": "node tools/build-release.mjs",
+    "tauri:prepare-dist": "node tools/prepare-tauri-dist.mjs",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "jsqr": "^1.4.0"
   }
 }
@@ -7727,10 +8721,243 @@ FILE: package-lock.json
       "name": "funzuno-pos",
       "version": "0.3.0",
       "devDependencies": {
+        "@tauri-apps/cli": "^2.13.0",
         "jsqr": "^1.4.0"
       },
       "engines": {
         "node": ">=20"
+      }
+    },
+    "node_modules/@tauri-apps/cli": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.13.0.tgz",
+      "integrity": "sha512-NhPUU24BnPfofhfPlPCJFPHVG9sVq7B4V9zGCRXFEhXFeNnLtjwnHSDoiR3IXoJUumsKd/q6sNLsMr/rr88GBQ==",
+      "dev": true,
+      "license": "Apache-2.0 OR MIT",
+      "bin": {
+        "tauri": "tauri.js"
+      },
+      "engines": {
+        "node": ">= 10"
+      },
+      "funding": {
+        "type": "opencollective",
+        "url": "https://opencollective.com/tauri"
+      },
+      "optionalDependencies": {
+        "@tauri-apps/cli-darwin-arm64": "2.13.0",
+        "@tauri-apps/cli-darwin-x64": "2.13.0",
+        "@tauri-apps/cli-linux-arm-gnueabihf": "2.13.0",
+        "@tauri-apps/cli-linux-arm64-gnu": "2.13.0",
+        "@tauri-apps/cli-linux-arm64-musl": "2.13.0",
+        "@tauri-apps/cli-linux-riscv64-gnu": "2.13.0",
+        "@tauri-apps/cli-linux-x64-gnu": "2.13.0",
+        "@tauri-apps/cli-linux-x64-musl": "2.13.0",
+        "@tauri-apps/cli-win32-arm64-msvc": "2.13.0",
+        "@tauri-apps/cli-win32-ia32-msvc": "2.13.0",
+        "@tauri-apps/cli-win32-x64-msvc": "2.13.0"
+      }
+    },
+    "node_modules/@tauri-apps/cli-darwin-arm64": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-darwin-arm64/-/cli-darwin-arm64-2.13.0.tgz",
+      "integrity": "sha512-xqWG7E1j6HEcU0ZMXIxNP5MqtR3LKfvb+6iH5bvG6e3QgpaEP1Syz/j1fnX7M55Raqi6Rs4FJGTHlsG8C65Mtg==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-darwin-x64": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-darwin-x64/-/cli-darwin-x64-2.13.0.tgz",
+      "integrity": "sha512-L4WEEqEc7WH3KFCnbpSUnlPud5Qs/CQ+i1USaOvhwTy3PO3JpeW1sTKB7WKUG9QeGke7tE1KL8liVd8/3lpqgg==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "darwin"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-linux-arm-gnueabihf": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm-gnueabihf/-/cli-linux-arm-gnueabihf-2.13.0.tgz",
+      "integrity": "sha512-SRjozN64oQgs1I8ErMsNqTKmlSSyAQ9yVM7X+0FUkZQ0isqx42qOzJ02HkKhoEG/+ucZ15HjsL+LEe0ooFjxVg==",
+      "cpu": [
+        "arm"
+      ],
+      "dev": true,
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-linux-arm64-gnu": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-2.13.0.tgz",
+      "integrity": "sha512-ZZWiHcyrtLCCoUdfOBVWazKwDtc/c09BXrxziXcL2lUSnUBOWpzd9ROo0EzNDGDJEFB8S4cQHx+wRG6GL2MyFA==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "libc": [
+        "glibc"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-linux-arm64-musl": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-linux-arm64-musl/-/cli-linux-arm64-musl-2.13.0.tgz",
+      "integrity": "sha512-0W9GgBF155WPbcVnYJHxDxVXDM/gYSywGKfGZIQrMMLv03AqeMcc+mxz4/NZBT5FO36jHPxhy8VNiy0yk+qfzQ==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "libc": [
+        "musl"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-linux-riscv64-gnu": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-linux-riscv64-gnu/-/cli-linux-riscv64-gnu-2.13.0.tgz",
+      "integrity": "sha512-1kKCOh768IIoqgE4o7g5zhi5SnbzqW8p82RmPcg8zFYLb17+LNwvMzpJexUWqIM2U2QkbT8rH0wfcjiaR6rTDA==",
+      "cpu": [
+        "riscv64"
+      ],
+      "dev": true,
+      "libc": [
+        "glibc"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-linux-x64-gnu": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.13.0.tgz",
+      "integrity": "sha512-Riq+64bPGAFoLjgnqcslFIb0Rijnm5oCjLCX6xZETWClNPMADmHflCyNwLO7XO3s97Uv6ZX2yTnpwULAyII08A==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "libc": [
+        "glibc"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-linux-x64-musl": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-linux-x64-musl/-/cli-linux-x64-musl-2.13.0.tgz",
+      "integrity": "sha512-xbkW27qp9+YrU1pLebEJy300jH9NtUWEAMpMsCYS3KiZ00jv9ui3p26YWINhTgo+Yj53CDTK9B7ROViCKAluqQ==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "libc": [
+        "musl"
+      ],
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "linux"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-win32-arm64-msvc": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-win32-arm64-msvc/-/cli-win32-arm64-msvc-2.13.0.tgz",
+      "integrity": "sha512-gjjU8TYHXPenmQvmdvJYwGX1KNHBG/3dXviJvBuX2S1hV4uOFMulTVWnPKPn3N/HgfCn0p5+7HzPKKobdNAfSg==",
+      "cpu": [
+        "arm64"
+      ],
+      "dev": true,
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-win32-ia32-msvc": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-win32-ia32-msvc/-/cli-win32-ia32-msvc-2.13.0.tgz",
+      "integrity": "sha512-9Ln67dSuuIaVJAhdvOnJOtD9gQxeHCvhQ6OcbkxaM0EZu1Ed1ZqxImpyVBov6c7AJfzpollO93i7ZXJGsnYMtQ==",
+      "cpu": [
+        "ia32"
+      ],
+      "dev": true,
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": ">= 10"
+      }
+    },
+    "node_modules/@tauri-apps/cli-win32-x64-msvc": {
+      "version": "2.13.0",
+      "resolved": "https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.0.tgz",
+      "integrity": "sha512-IPcIRMjzAXgYTH+rQxFQFwrHu4/3txIA2ONNmQpWUCHXQgukazrPYJrKaMJSjDh83ysbusjsQ16Z89qhtxFNJA==",
+      "cpu": [
+        "x64"
+      ],
+      "dev": true,
+      "license": "Apache-2.0 OR MIT",
+      "optional": true,
+      "os": [
+        "win32"
+      ],
+      "engines": {
+        "node": ">= 10"
       }
     },
     "node_modules/jsqr": {
@@ -7768,6 +8995,12 @@ FunZuno_*.json
 *Report*.xls
 *.pdf
 *.png
+!src-tauri/icons/*.png
+
+# Tauri desktop build artifacts
+dist-tauri/
+src-tauri/target/
+src-tauri/gen/schemas/
 
 # Temporary reports and scratch files
 coverage/
@@ -9760,6 +10993,372 @@ test('separate persistent customer DB survives deletion and drives 7d/30d return
   assert.equal(sheet4Rows[0].phone, '9876543210');
 });
 
+test('Tauri v2 desktop bridge: atomic disk vault, backup migration, silent ESC/POS print, controlled export, and strict capabilities', async () => {
+  // 1. Static Tauri v2 security invariants
+  const tauriConf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const capDefault = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'capabilities', 'default.json'), 'utf8'));
+  const cargoToml = fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8');
+
+  assert.equal(tauriConf.app?.withGlobalTauri, true);
+  assert.equal('allowlist' in (tauriConf.tauri || {}), false, 'deprecated Tauri v1 allowlist must not be used');
+  assert.match(String(tauriConf.app?.security?.csp?.['default-src'] || ''), /'none'/);
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('shell:'), 'must not grant arbitrary shell permission');
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('http:'), 'must not grant HTTP permission');
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('fs:'), 'must not expose raw JS fs permission');
+  assert.doesNotMatch(cargoToml, /"devtools"/, 'release builds must not enable devtools feature');
+
+  // 2. Mock Tauri v2 IPC runtime in VM
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function openTrackerAuth');
+  const dlStart = runtime.indexOf('function getParkConfigSnapshot');
+  const dlEnd = runtime.indexOf('function downloadWindowsLauncher');
+  assert.ok(start >= 0 && end > start && dlStart >= 0 && dlEnd > dlStart);
+
+  const diskStore = new Map([
+    ['funzuno_encrypted_vault_v1', 'ENC_V1:CORRUPT_HEADER:BAD_IV:BAD_DATA']
+  ]);
+  const ipcCalls = [];
+  let failBatchWrite = false;
+  let failPrinter = false;
+  let windowPrintCalled = false;
+
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id,
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        checked: false,
+        disabled: false,
+        open: false,
+        dataset: {},
+        style: {},
+        options: [],
+        children: [],
+        classList: { toggle: () => {}, add: () => {}, remove: () => {} },
+        setAttribute: () => {},
+        removeAttribute: () => {},
+        toggleAttribute: () => {},
+        appendChild: () => {},
+        replaceChildren: () => {},
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        focus: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+
+  const toasts = [];
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CUSTOMERS_STORAGE_KEY: 'funzuno_customers_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8,
+    MIN_CASHIER_PASSWORD_LENGTH: 6,
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    DESKTOP_MAX_STORAGE_BYTES: 262144000,
+    STORAGE_WARN_RATIO: 0.8,
+    PRISTINE_DOCUMENT_HTML: '',
+    DEFAULT_CONFIG: {
+      shop: 'FUNZUNO', addr: 'Trampoline Park', phone: '', cashier: 'Dinesh',
+      trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99,
+      taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, requireOwnerForCounterOverrides: false, exportPassword: '',
+      printEngine: 'escpos', printerName: 'TVS RP 3200 Lite', qrPrintMode: 'raster', exportDir: 'D:\\FunZunoExports',
+      returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10,
+      qrConfig: { sourceType: 'upi', upiId: '9876543210', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' }
+    },
+    state: {
+      quantities: { trampoline: 1, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 500, softplay: 400, carRacing: 149, massageChair: 149, airHockey: 149, hammerGame: 99, ext15: 100, ext30: 200 },
+      names: { trampoline: 'Trampoline Park (1 Hr)', softplay: 'Soft Play (1 Hr)' },
+      customItems: [], discountPercent: 0, discountSource: 'NONE', discountReason: '', complimentaryReason: '',
+      counterOverrideAuthorizedFingerprint: '', paymentMode: 'UPI / QR', printQrOnReceipt: true, cashTendered: 0,
+      splitCash: undefined, splitUpi: undefined, splitLastEdited: 'cash', splitCashTendered: 0, tenderAssumed: false,
+      paymentReference: '', receiptSequence: 1005, receiptOverride: 'FZ-1005', currentBillId: 'bill_1',
+      committedReceiptNo: 'FZ-1005', committedBillFingerprint: '', committedRevision: 1, replacesReceiptNo: '',
+      voidReason: '', isDuplicateReprint: false, lastPrintedBill: null, lastKnownTimestamp: 0,
+      qrConfig: { sourceType: 'upi', upiId: '9876543210', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: {
+        shop: 'FUNZUNO', addr: 'Trampoline Park', phone: '', cashier: 'Dinesh',
+        trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99,
+        taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, requireOwnerForCounterOverrides: false, exportPassword: '',
+        printEngine: 'escpos', printerName: 'TVS RP 3200 Lite', qrPrintMode: 'raster', exportDir: 'D:\\FunZunoExports',
+        returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10,
+        qrConfig: { sourceType: 'upi', upiId: '9876543210', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' }
+      },
+      reportFilter: { mode: 'today' }, authTarget: 'dashboard', expiredAlertDismissed: false
+    },
+    vaultReady: true, vaultReadOnly: false, startupComplete: true, storageReady: true, printInProgress: false,
+    vaultPassphrase: '', activeOwnerPassphrase: '', activeLoginRole: 'owner',
+    pendingMigrationOwnerPassword: '', preserveOwnerSessionForRotate: false, previousPassphrases: [],
+    failedAuthAttempts: 0, authLockoutUntil: 0, vaultAccessMode: 'setup', activeEncryptionSession: null,
+    legacyVaultLoaded: false, pendingRestorePayload: null,
+    derivedKeyCache: new Map(), memoryVault: {}, archiveVault: {}, liveSessions: [], memoryCustomers: {},
+    $: (id) => getEl(id),
+    text: (id, value) => { getEl(id).textContent = String(value ?? ''); },
+    showStorageNotice: () => {},
+    showToast: (msg, type = 'success') => { toasts.push({ msg, type }); },
+    openDialog: (id) => { getEl(id).open = true; },
+    closeDialog: (id) => { getEl(id).open = false; },
+    updateSchemeUI: () => {},
+    syncTileActiveStates: () => {},
+    playAlertChime: async () => {},
+    downloadBlob: () => { throw new Error('downloadBlob must not be called in Tauri mode'); },
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    localStorage: {
+      getItem: () => null,
+      setItem: () => { throw new Error('localStorage must not receive vault writes in Tauri mode'); },
+      removeItem: () => {},
+      get length() { return 0; },
+      key: () => null
+    },
+    window: {
+      crypto: globalThis.crypto,
+      print: () => { windowPrintCalled = true; },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+      clearTimeout: () => {},
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd, args = {}) => {
+          ipcCalls.push({ cmd, args });
+          if (cmd === 'vault_load_all') {
+            return { entries: Object.fromEntries(diskStore), totalBytes: 512, vaultDir: 'C:\\Users\\POS\\AppData\\Roaming\\com.funzuno.pos\\vault' };
+          }
+          if (cmd === 'vault_write_key') {
+            diskStore.set(args.key, args.value);
+            return Array.from(diskStore.values()).reduce((s, v) => s + v.length, 0);
+          }
+          if (cmd === 'vault_remove_key') {
+            diskStore.delete(args.key);
+            return Array.from(diskStore.values()).reduce((s, v) => s + v.length, 0);
+          }
+          if (cmd === 'vault_write_batch') {
+            if (failBatchWrite) throw new Error('Simulated disk I/O error');
+            for (const entry of args.entries || []) diskStore.set(entry.key, entry.value);
+            for (const rk of args.removeKeys || []) diskStore.delete(rk);
+            return Array.from(diskStore.values()).reduce((s, v) => s + v.length, 0);
+          }
+          if (cmd === 'printer_print_receipt') {
+            if (failPrinter) throw new Error('Printer paper is out (PAPER_OUT)');
+            return { ok: true, printerName: args.printerName || 'TVS RP 3200 Lite', bytesWritten: 640, message: 'Printed silently' };
+          }
+          if (cmd === 'export_save_file') {
+            return { saved: true, cancelled: false, path: `${args.req.configuredDir}\\${args.req.filename}` };
+          }
+          return null;
+        }
+      }
+    },
+    document: {
+      getElementById: (id) => getEl(id),
+      createElement: () => getEl('tmp'),
+      createElementNS: () => getEl('svg'),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      documentElement: {
+        classList: { add: () => {}, remove: () => {} },
+        getAttribute: () => null,
+        setAttribute: () => {},
+        removeAttribute: () => {},
+        cloneNode: () => {
+          const seedEl = { textContent: '{}' };
+          return {
+            classList: { remove: () => {} },
+            querySelector: (sel) => (sel === '#fz-seed-config' ? seedEl : null),
+            querySelectorAll: () => [],
+            get outerHTML() { return `<html><script id="fz-seed-config">${seedEl.textContent}</script></html>`; }
+          };
+        }
+      }
+    }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\n${runtime.slice(dlStart, dlEnd)}\nthis.hydrateDesktopVault = hydrateDesktopVault;\nthis.loadVaultFromStorage = loadVaultFromStorage;\nthis.persistStateBundle = persistStateBundle;\nthis.buildThermalReceiptPayload = buildThermalReceiptPayload;\nthis.printWithCleanup = printWithCleanup;\nthis.saveExportFile = saveExportFile;\nthis.downloadStandaloneApp = downloadStandaloneApp;\nthis.generateRandomDek = generateRandomDek;\nthis.setVaultPass = (v) => { vaultPassphrase = v; };\nthis.setReadOnly = (v) => { vaultReadOnly = v; };\nthis.getDiskStore = () => diskStore;\nthis.getIpcCalls = () => ipcCalls;\nthis.DESKTOP_BRIDGE = DESKTOP_BRIDGE;`,
+    context
+  );
+
+  // Hydrate disk vault & verify corrupt payload quarantines onto disk (not localStorage)
+  await context.hydrateDesktopVault();
+  context.setVaultPass(context.generateRandomDek());
+  assert.equal(await context.loadVaultFromStorage(), false);
+  assert.ok(Array.from(diskStore.keys()).some((k) => k.startsWith('funzuno_quarantine_v1_encrypted_vault_v1_')), 'corrupted vault must quarantine on disk in Tauri mode');
+
+  // Reset readOnly and verify atomic batch commit + rollback on IPC failure
+  context.setReadOnly(false);
+  context.memoryVault['2026-12-07'] = [{ receiptNo: 'FZ-1005', grandTotal: 500, grandTotalPaise: 50000, dateKey: '2026-12-07' }];
+  failBatchWrite = true;
+  assert.equal(await context.persistStateBundle(), false, 'failed batch write must fail persistStateBundle cleanly');
+  failBatchWrite = false;
+  assert.equal(await context.persistStateBundle(), true);
+  assert.ok(String(diskStore.get('funzuno_encrypted_vault_v1')).startsWith('ENC_V1:'));
+  assert.equal(diskStore.has('funzuno_pending_commit_v1'), false, 'pending commit journal must be removed after atomic commit');
+
+  // Verify silent ESC/POS payload & printWithCleanup routing (no window.print!)
+  const thermalPayload = await context.buildThermalReceiptPayload();
+  assert.equal(thermalPayload.receiptNo, 'FZ-1005');
+  assert.equal(thermalPayload.items[0].lineTotalPaise, 50000);
+  assert.equal(thermalPayload.qr?.mode, 'raster');
+  assert.ok(Array.isArray(thermalPayload.qr?.matrix), 'UPI QR must pass ISO/IEC 18004 matrix for raster printing');
+
+  let cleanupReason = '';
+  const okPrint = await context.printWithCleanup((reason) => { cleanupReason = reason; });
+  assert.equal(okPrint, 'afterprint');
+  assert.equal(cleanupReason, 'afterprint');
+  assert.equal(windowPrintCalled, false, 'silent ESC/POS print must not trigger browser window.print()');
+
+  // Printer offline / paper-out preserves bill and returns printer-error
+  failPrinter = true;
+  const errPrint = await context.printWithCleanup((reason) => { cleanupReason = reason; });
+  assert.equal(errPrint, 'printer-error');
+  assert.equal(cleanupReason, 'printer-error');
+  assert.ok(toasts.some((t) => t.type === 'warning' && t.msg.includes('PAPER_OUT')));
+
+  // Controlled export uses configured exportDir & downloadStandaloneApp scrubs printerName + exportDir
+  const expRes = await context.saveExportFile(new Uint8Array([1, 2, 3]), 'FunZuno_Sales_Customer_Report_2026-12-07_to_2026-12-07.xlsx', 'application/octet-stream');
+  assert.equal(expRes.saved, true);
+  assert.equal(expRes.path, 'D:\\FunZunoExports\\FunZuno_Sales_Customer_Report_2026-12-07_to_2026-12-07.xlsx');
+
+  context.downloadStandaloneApp();
+  await new Promise((r) => setTimeout(r, 20));
+  const standaloneCall = ipcCalls.findLast((c) => c.cmd === 'export_save_file' && c.args?.req?.filename === 'FunZuno_POS.html');
+  assert.ok(standaloneCall, 'downloadStandaloneApp in Tauri mode must route through export_save_file');
+  const htmlExportText = Buffer.from(standaloneCall.args.req.dataBase64, 'base64').toString('utf8');
+  assert.equal(htmlExportText.includes('FunZunoExports'), false, 'downloadStandaloneApp must scrub local exportDir');
+  assert.equal(htmlExportText.includes('TVS RP 3200 Lite'), false, 'downloadStandaloneApp must scrub local printerName');
+});
+
+test('UI chrome fixes, GitHub signed updater config, and replace-restore archive cleanup', async () => {
+  // 1. UI fixes: opaque sticky topbar + prominent top-right close button in #trackerModal
+  assert.match(html, /\.topbar\s*\{[^}]*background-color:\s*var\(--bg-app\)/);
+  assert.match(html, /\.topbar-inner\s*\{[^}]*background-color:\s*var\(--bg-surface\)/);
+  const trackerStart = html.indexOf('<dialog id="trackerModal"');
+  const trackerHeadEnd = html.indexOf('</div>', html.indexOf('<div class="dlg-head"', trackerStart));
+  const trackerActionsStart = html.indexOf('<div class="tracker-actions"', trackerStart);
+  assert.ok(trackerStart >= 0 && trackerHeadEnd > trackerStart && trackerActionsStart > trackerHeadEnd);
+  assert.match(html.slice(trackerStart, trackerHeadEnd + 300), /id=["']trackerCloseBtn["'][^>]*class=["']dlg-close-prominent["']/);
+  assert.doesNotMatch(html.slice(trackerActionsStart, html.indexOf('</div>', trackerActionsStart)), /trackerCloseBtn/);
+
+  // 2. Signed GitHub Releases updater config & Owner UI hooks
+  const tauriConf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const cargoToml = fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8');
+  const capDefault = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'capabilities', 'default.json'), 'utf8'));
+  assert.equal(tauriConf.bundle?.createUpdaterArtifacts, true);
+  assert.ok(String(tauriConf.plugins?.updater?.pubkey || '').trim().length > 20, 'updater pubkey must be configured');
+  assert.deepEqual(tauriConf.plugins?.updater?.endpoints, [
+    'https://github.com/Harshit-Ghotiya/FunZuno_Cashier/releases/latest/download/latest.json'
+  ]);
+  assert.match(cargoToml, /tauri-plugin-updater\s*=/);
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('http:'), 'WebView capability must remain network-isolated');
+  for (const id of ['desktopUpdaterSettingsBox', 'updaterStatusBadge', 'updaterStatusText', 'updaterReleaseNotes', 'checkUpdatesBtn', 'installUpdateBtn']) {
+    assert.match(html, new RegExp(`id=["']${id}["']`), `missing updater DOM id ${id}`);
+  }
+  assert.match(runtime, /tauriInvoke\('app_check_update'\)/);
+  assert.match(runtime, /tauriInvoke\('app_install_update'\)/);
+
+  // 3. Replace-mode restore clears archiveVault and deletes stale funzuno_archive_v1_* disk keys
+  const baseStart = runtime.indexOf('function escapeHtml');
+  const baseEnd = runtime.indexOf('function openTrackerAuth');
+  const restoreStart = runtime.indexOf('async function applyConfirmedRestore');
+  const restoreEnd = runtime.indexOf('function getParkConfigSnapshot');
+  assert.ok(baseStart >= 0 && baseEnd > baseStart && restoreStart >= 0 && restoreEnd > restoreStart);
+
+  const diskStore = new Map([
+    ['funzuno_archive_v1_2026-10', 'ENC_V1:old_oct'],
+    ['funzuno_archive_v1_2026-11', 'ENC_V1:old_nov']
+  ]);
+  const removedKeys = [];
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, disabled: false, open: false, dataset: {},
+        classList: { toggle: () => {}, add: () => {}, remove: () => {} },
+        setAttribute: () => {}, removeAttribute: () => {}, replaceChildren: () => {}, appendChild: () => {}, focus: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+  const ctx = {
+    STORAGE_SCHEMA_VERSION: 3, APP_VERSION: 'v0.3.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1', SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CUSTOMERS_STORAGE_KEY: 'funzuno_customers_v1', CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1', PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1', AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8, MIN_CASHIER_PASSWORD_LENGTH: 6,
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_', ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000, DESKTOP_MAX_STORAGE_BYTES: 262144000, STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: 'Park', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, requireOwnerForCounterOverrides: false, exportPassword: '', printEngine: 'escpos', printerName: '', qrPrintMode: 'raster', exportDir: '', returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    state: { receiptSequence: 1005, park: { shop: 'FUNZUNO', addr: 'Park', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, exportDir: '', qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } } },
+    vaultReady: true, vaultReadOnly: false, startupComplete: true, storageReady: true,
+    vaultPassphrase: 'dek-test-value-12345', activeOwnerPassphrase: 'OwnerPass#2026', activeLoginRole: 'owner',
+    activeEncryptionSession: null, derivedKeyCache: new Map(),
+    memoryVault: { '2026-12-07': [{ receiptNo: 'FZ-1002', grandTotal: 500, grandTotalPaise: 50000, dateKey: '2026-12-07' }] },
+    archiveVault: { '2026-10-05': [{ receiptNo: 'FZ-0900', grandTotal: 400, grandTotalPaise: 40000, dateKey: '2026-10-05' }] },
+    liveSessions: [], memoryCustomers: {},
+    pendingRestorePayload: {
+      incoming: {
+        vault: { '2026-12-06': [{ receiptNo: 'FZ-1001', grandTotal: 500, grandTotalPaise: 50000, dateKey: '2026-12-06' }] },
+        sessions: [], customers: {}
+      },
+      sequence: 1002, receiptCount: 1, sessionCount: 0
+    },
+    $: (id) => getEl(id), text: (id, v) => { getEl(id).textContent = String(v ?? ''); },
+    showStorageNotice: () => {}, showToast: () => {}, closeDialog: () => {},
+    applyParkConfig: () => {}, getParkConfigSnapshot: () => ctx.state.park,
+    renderTrackerDashboard: () => {}, renderLiveSessions: () => {}, refreshTimestamp: () => {},
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, get length() { return 0; }, key: () => null },
+    window: {
+      crypto: globalThis.crypto,
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd, args = {}) => {
+          if (cmd === 'vault_load_all') return { entries: Object.fromEntries(diskStore), totalBytes: 64, vaultDir: 'C:\\Vault' };
+          if (cmd === 'vault_save_safety_backup') return `C:\\Vault\\safety-backups\\${args.filename}`;
+          if (cmd === 'vault_write_batch') {
+            for (const entry of args.entries || []) diskStore.set(entry.key, entry.value);
+            for (const rk of args.removeKeys || []) diskStore.delete(rk);
+            return 256;
+          }
+          if (cmd === 'vault_remove_key') {
+            removedKeys.push(args.key);
+            diskStore.delete(args.key);
+            return 256;
+          }
+          return null;
+        }
+      }
+    },
+    document: { getElementById: (id) => getEl(id), documentElement: { classList: { add: () => {}, remove: () => {} }, setAttribute: () => {} } }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(baseStart, baseEnd)}\n${runtime.slice(restoreStart, restoreEnd)}\nthis.hydrateDesktopVault = hydrateDesktopVault;\nthis.applyConfirmedRestore = applyConfirmedRestore;\nthis.getArchiveVault = () => archiveVault;\nthis.getMemoryVault = () => memoryVault;`,
+    ctx
+  );
+  await ctx.hydrateDesktopVault();
+  await ctx.applyConfirmedRestore('replace');
+  assert.equal(Object.keys(ctx.getArchiveVault()).length, 0, 'replace restore must clear in-memory archiveVault');
+  assert.ok(ctx.getMemoryVault()['2026-12-06'], 'replace restore must load incoming backup records');
+  assert.equal(ctx.getMemoryVault()['2026-12-07'], undefined, 'replace restore must remove old primary records');
+  assert.deepEqual(removedKeys.sort(), ['funzuno_archive_v1_2026-10', 'funzuno_archive_v1_2026-11'], 'replace restore must delete old archive keys from disk');
+});
+
 FILE: tools/lint.mjs
 --------------------------------------------------------------------------------
 import assert from 'node:assert/strict';
@@ -9806,6 +11405,17 @@ const runtimeVersion = runtime.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]
 assert.ok(runtime, 'missing production runtime');
 assert.equal(runtimeVersion, versionTxt, 'APP_VERSION must match VERSION.txt');
 assert.equal(versionTxt, pkgVersion, 'VERSION.txt must match package.json version');
+const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
+if (fs.existsSync(tauriConfPath)) {
+  const tauriVersion = `v${JSON.parse(fs.readFileSync(tauriConfPath, 'utf8')).version}`;
+  assert.equal(tauriVersion, versionTxt, 'src-tauri/tauri.conf.json version must match VERSION.txt');
+}
+const cargoTomlPath = path.join(root, 'src-tauri', 'Cargo.toml');
+if (fs.existsSync(cargoTomlPath)) {
+  const cargoToml = fs.readFileSync(cargoTomlPath, 'utf8');
+  const cargoVer = cargoToml.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+  assert.equal(`v${cargoVer}`, versionTxt, 'src-tauri/Cargo.toml version must match VERSION.txt');
+}
 assert.deepEqual(leakedExports, [], `private backup/export files tracked in repository: ${leakedExports.join(', ')}`);
 assert.deepEqual(leakedContentFiles, [], `encrypted backup or vault dumps tracked in repository: ${leakedContentFiles.join(', ')}`);
 assert.doesNotThrow(() => new vm.Script(runtime, { filename: htmlPath }));
@@ -9842,7 +11452,7 @@ const FORBIDDEN_PATTERNS = [
   /(?:^|\/|\\)\.\.(?:\/|\\|$)|%2e%2e|%2f|%5c/i,
   /(?:^|\/)\.[^/]+/, // dotfiles and dot-directories (.git, .opencode, .env, .DS_Store)
   /\.(?:db|sqlite|sqlite3|bak)$/i,
-  /(?:^|\/)(?:backups|exports|tools|tests|node_modules)(?:\/|$)/i,
+  /(?:^|\/)(?:backups|exports|tools|tests|node_modules|src-tauri|dist-tauri)(?:\/|$)/i,
   /FunZuno_.*(?:Backup|Report|Export)/i
 ];
 

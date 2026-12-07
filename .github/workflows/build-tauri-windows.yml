@@ -1,0 +1,83 @@
+name: Build FunZuno POS (Windows Tauri v2)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+  pull_request:
+    paths:
+      - 'FunZuno_POS.html'
+      - 'src-tauri/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tools/prepare-tauri-dist.mjs'
+      - '.github/workflows/build-tauri-windows.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run frontend lint and tests
+        run: npm run check
+
+      - name: Run Rust backend tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Determine Tauri bundle arguments
+        id: tauri_args
+        shell: bash
+        env:
+          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          if [ "$HAS_SIGNING_KEY" = "true" ]; then
+            echo "args=--bundles nsis,msi" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is required for tagged releases."
+            exit 1
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY not configured; building unsigned PR artifacts without updater bundle."
+            echo 'args=--bundles nsis,msi --config {"bundle":{"createUpdaterArtifacts":false}}' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Windows NSIS (.exe) & WiX (.msi) installers
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          args: ${{ steps.tauri_args.outputs.args }}
+          uploadWorkflowArtifacts: true
+          workflowArtifactNamePattern: 'FunZuno-POS-[version]-[platform]-[arch]-[bundle]'
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
+          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && 'v__VERSION__' || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && 'FunZuno POS v__VERSION__' || '' }}
+          releaseBody: 'Offline FunZuno POS Desktop installer for Windows 10/11 (NSIS .exe and MSI). Supports signed in-app updates via Park & QR Setup -> Check for Updates.'
+          releaseDraft: false
+          prerelease: false

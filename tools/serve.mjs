@@ -18,7 +18,7 @@ const FORBIDDEN_PATTERNS = [
   /(?:^|\/|\\)\.\.(?:\/|\\|$)|%2e%2e|%2f|%5c/i,
   /(?:^|\/)\.[^/]+/, // dotfiles and dot-directories (.git, .opencode, .env, .DS_Store)
   /\.(?:db|sqlite|sqlite3|bak)$/i,
-  /(?:^|\/)(?:backups|exports|tools|tests|node_modules)(?:\/|$)/i,
+  /(?:^|\/)(?:backups|exports|tools|tests|node_modules|src-tauri|dist-tauri)(?:\/|$)/i,
   /FunZuno_.*(?:Backup|Report|Export)/i
 ];
 

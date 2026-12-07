@@ -1,0 +1,625 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
+
+const MAX_KEY_LEN: usize = 128;
+const MAX_BACKUP_BYTES: usize = 10 * 1024 * 1024;
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Default)]
+pub struct VaultState(Mutex<()>);
+
+impl VaultState {
+    pub fn lock(&self) -> Result<MutexGuard<'_, ()>, String> {
+        self.0
+            .lock()
+            .map_err(|_| "Vault lock poisoned; restart FunZuno POS safely".to_string())
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultLoadResult {
+    pub entries: HashMap<String, String>,
+    pub total_bytes: u64,
+    pub vault_dir: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VaultBatchEntry {
+    pub key: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupPreview {
+    pub format: String,
+    pub exported_at: String,
+    pub counts: Option<serde_json::Value>,
+    pub is_encrypted: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupReadResult {
+    pub filename: String,
+    pub content: String,
+    pub bytes: usize,
+    pub preview: BackupPreview,
+}
+
+pub fn vault_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let base = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Could not resolve OS app_data_dir: {e}"))?;
+    let dir = base.join("vault");
+    fs::create_dir_all(&dir)
+        .map_err(|e| format!("Could not create vault directory '{}': {e}", dir.display()))?;
+    Ok(dir)
+}
+
+pub fn validate_key(key: &str) -> Result<(), String> {
+    if key.is_empty() || key.len() > MAX_KEY_LEN {
+        return Err(format!(
+            "Invalid storage key length ({}); must be 1..={MAX_KEY_LEN}",
+            key.len()
+        ));
+    }
+    if !key
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!("Invalid storage key characters in '{key}'"));
+    }
+    let upper = key.to_ascii_uppercase();
+    let is_reserved = matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    );
+    if is_reserved {
+        return Err(format!("Storage key '{key}' is a reserved OS device name"));
+    }
+    Ok(())
+}
+
+fn key_path(dir: &Path, key: &str) -> Result<PathBuf, String> {
+    validate_key(key)?;
+    Ok(dir.join(format!("{key}.dat")))
+}
+
+fn rename_with_retry(src: &Path, dst: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        let backoffs_ms = [15u64, 25, 35, 50, 50, 50];
+        let mut last_err = None;
+        for (attempt, delay) in std::iter::once(0u64)
+            .chain(backoffs_ms.into_iter())
+            .enumerate()
+        {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+            }
+            match fs::rename(src, dst) {
+                Ok(()) => return Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                    last_err = Some(e);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Err(last_err.unwrap_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "rename failed")
+        }))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        fs::rename(src, dst)
+    }
+}
+
+pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Target path '{}' has no parent directory", target.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("Failed to create directory '{}': {e}", parent.display()))?;
+
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| format!("Target path '{}' has invalid filename", target.display()))?;
+
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let tmp_path = parent.join(format!(".{file_name}.tmp.{pid}.{seq}"));
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp_path)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        rename_with_retry(&tmp_path, target)?;
+        #[cfg(unix)]
+        {
+            if let Ok(dir_handle) = File::open(parent) {
+                let _ = dir_handle.sync_all();
+            }
+        }
+        Ok(())
+    })();
+
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!(
+            "Atomic write failed for '{}': {err}",
+            target.display()
+        ));
+    }
+
+    Ok(())
+}
+
+fn compute_dir_vault_bytes(dir: &Path) -> Result<u64, String> {
+    let entries = fs::read_dir(dir)
+        .map_err(|e| format!("Failed to read vault directory '{}': {e}", dir.display()))?;
+    let mut total = 0u64;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Vault directory entry error: {e}"))?;
+        let path = entry.path();
+        if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("dat") {
+            let meta = entry
+                .metadata()
+                .map_err(|e| format!("Metadata error for '{}': {e}", path.display()))?;
+            total = total.saturating_add(meta.len());
+        }
+    }
+    Ok(total)
+}
+
+pub fn load_all_from_dir(dir: &Path) -> Result<VaultLoadResult, String> {
+    fs::create_dir_all(dir)
+        .map_err(|e| format!("Could not initialize vault dir '{}': {e}", dir.display()))?;
+    let mut entries = HashMap::new();
+    let mut total_bytes = 0u64;
+
+    let read_dir = fs::read_dir(dir)
+        .map_err(|e| format!("Failed to read vault directory '{}': {e}", dir.display()))?;
+
+    for item in read_dir {
+        let item = item.map_err(|e| format!("Vault read error: {e}"))?;
+        let path = item.path();
+        let Some(fname) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+
+        // Remove leftover incomplete temp files from unexpected power cuts
+        if fname.starts_with('.') && fname.contains(".tmp.") && path.is_file() {
+            let _ = fs::remove_file(&path);
+            continue;
+        }
+
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("dat") {
+            continue;
+        }
+
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if validate_key(stem).is_err() {
+            continue;
+        }
+
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed reading vault key '{stem}': {e}"))?;
+        total_bytes = total_bytes.saturating_add(text.len() as u64);
+        entries.insert(stem.to_string(), text);
+    }
+
+    Ok(VaultLoadResult {
+        entries,
+        total_bytes,
+        vault_dir: dir.to_string_lossy().to_string(),
+    })
+}
+
+pub fn write_key_in_dir(dir: &Path, key: &str, value: &str) -> Result<u64, String> {
+    let target = key_path(dir, key)?;
+    atomic_write_bytes(&target, value.as_bytes())?;
+    compute_dir_vault_bytes(dir)
+}
+
+pub fn write_batch_in_dir(
+    dir: &Path,
+    entries: &[VaultBatchEntry],
+    remove_keys: &[String],
+) -> Result<u64, String> {
+    for entry in entries {
+        validate_key(&entry.key)?;
+    }
+    for key in remove_keys {
+        validate_key(key)?;
+    }
+    for entry in entries {
+        let target = key_path(dir, &entry.key)?;
+        atomic_write_bytes(&target, entry.value.as_bytes())?;
+    }
+    for key in remove_keys {
+        let target = key_path(dir, key)?;
+        match fs::remove_file(&target) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("Failed removing vault key '{key}': {e}")),
+        }
+    }
+    compute_dir_vault_bytes(dir)
+}
+
+pub fn remove_key_in_dir(dir: &Path, key: &str) -> Result<u64, String> {
+    let target = key_path(dir, key)?;
+    match fs::remove_file(&target) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Failed removing vault key '{key}': {e}")),
+    }
+    compute_dir_vault_bytes(dir)
+}
+
+pub fn inspect_backup_json(_filename: &str, raw: &str) -> Result<BackupPreview, String> {
+    if raw.len() > MAX_BACKUP_BYTES {
+        return Err("Backup file exceeds the 10 MB safety limit.".to_string());
+    }
+    let parsed: serde_json::Value =
+        serde_json::from_str(raw).map_err(|e| format!("Backup file is not valid JSON: {e}"))?;
+
+    let format = parsed
+        .get("format")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let payload_is_str = parsed.get("payload").and_then(|v| v.as_str()).is_some();
+
+    if format == "ENC_BACKUP_V2" && payload_is_str {
+        let exported_at = parsed
+            .get("exportedAt")
+            .and_then(|v| v.as_str())
+            .unwrap_or("--")
+            .to_string();
+        let counts = parsed.get("counts").cloned();
+        return Ok(BackupPreview {
+            format,
+            exported_at,
+            counts,
+            is_encrypted: true,
+        });
+    }
+
+    if parsed.get("vault").and_then(|v| v.as_object()).is_some() {
+        let exported_at = parsed
+            .get("exportedAt")
+            .or_else(|| parsed.get("timestamp"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("--")
+            .to_string();
+        return Ok(BackupPreview {
+            format: "LEGACY_JSON_V1".to_string(),
+            exported_at,
+            counts: parsed.get("counts").cloned(),
+            is_encrypted: false,
+        });
+    }
+
+    Err("Selected JSON is not a valid FunZuno POS backup (ENC_BACKUP_V2 or legacy).".to_string())
+}
+
+pub fn save_safety_backup_in_dir(
+    dir: &Path,
+    filename: &str,
+    content: &str,
+) -> Result<String, String> {
+    let base = Path::new(filename)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Invalid safety backup filename".to_string())?;
+    if base.is_empty()
+        || !base.to_ascii_lowercase().ends_with(".json")
+        || !base
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    {
+        return Err("Unsafe safety backup filename".to_string());
+    }
+    let safety_dir = dir.join("safety-backups");
+    let mut target = safety_dir.join(base);
+    if target.exists() {
+        let stem = target
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("backup");
+        let mut idx = 2u32;
+        loop {
+            let candidate = safety_dir.join(format!("{stem}_{idx}.json"));
+            if !candidate.exists() {
+                target = candidate;
+                break;
+            }
+            idx = idx.saturating_add(1);
+        }
+    }
+    atomic_write_bytes(&target, content.as_bytes())?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn vault_load_all(
+    app: tauri::AppHandle,
+    state: State<'_, VaultState>,
+) -> Result<VaultLoadResult, String> {
+    let _guard = state.lock()?;
+    let dir = vault_dir(&app)?;
+    load_all_from_dir(&dir)
+}
+
+#[tauri::command]
+pub fn vault_write_key(
+    app: tauri::AppHandle,
+    state: State<'_, VaultState>,
+    key: String,
+    value: String,
+) -> Result<u64, String> {
+    let _guard = state.lock()?;
+    let dir = vault_dir(&app)?;
+    write_key_in_dir(&dir, &key, &value)
+}
+
+#[tauri::command]
+pub fn vault_write_batch(
+    app: tauri::AppHandle,
+    state: State<'_, VaultState>,
+    entries: Vec<VaultBatchEntry>,
+    remove_keys: Vec<String>,
+) -> Result<u64, String> {
+    let _guard = state.lock()?;
+    let dir = vault_dir(&app)?;
+    write_batch_in_dir(&dir, &entries, &remove_keys)
+}
+
+#[tauri::command]
+pub fn vault_remove_key(
+    app: tauri::AppHandle,
+    state: State<'_, VaultState>,
+    key: String,
+) -> Result<u64, String> {
+    let _guard = state.lock()?;
+    let dir = vault_dir(&app)?;
+    remove_key_in_dir(&dir, &key)
+}
+
+#[tauri::command]
+pub fn vault_save_safety_backup(
+    app: tauri::AppHandle,
+    state: State<'_, VaultState>,
+    filename: String,
+    content: String,
+) -> Result<String, String> {
+    let _guard = state.lock()?;
+    let dir = vault_dir(&app)?;
+    save_safety_backup_in_dir(&dir, &filename, &content)
+}
+
+#[tauri::command]
+pub async fn vault_pick_backup_file(
+    app: tauri::AppHandle,
+) -> Result<Option<BackupReadResult>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_title("Select FunZuno Encrypted Backup (.json)")
+            .add_filter("FunZuno Backup JSON", &["json"])
+            .blocking_pick_file();
+
+        let Some(file_path) = picked else {
+            return Ok(None);
+        };
+
+        let path_buf = file_path
+            .into_path()
+            .map_err(|e| format!("Selected backup path is unavailable: {e}"))?;
+
+        let meta = fs::metadata(&path_buf)
+            .map_err(|e| format!("Could not read backup file metadata: {e}"))?;
+        if meta.len() > MAX_BACKUP_BYTES as u64 {
+            return Err("Backup file exceeds the 10 MB safety limit.".to_string());
+        }
+
+        let content = fs::read_to_string(&path_buf)
+            .map_err(|e| format!("Could not read backup file as UTF-8 text: {e}"))?;
+        let filename = path_buf
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("backup.json")
+            .to_string();
+
+        let preview = inspect_backup_json(&filename, &content)?;
+        let bytes = content.len();
+        Ok(Some(BackupReadResult {
+            filename,
+            content,
+            bytes,
+            preview,
+        }))
+    })
+    .await
+    .map_err(|e| format!("Backup picker task failed: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_test_dir(tag: &str) -> PathBuf {
+        let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "funzuno_vault_test_{tag}_{}_{}",
+            std::process::id(),
+            seq
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn key_validation_accepts_schema_v3_keys_and_blocks_traversal() {
+        for valid in [
+            "funzuno_auth_envelope_v1",
+            "funzuno_encrypted_vault_v1",
+            "funzuno_live_sessions_v1",
+            "funzuno_customers_v1",
+            "funzuno_park_config_v2",
+            "funzuno_receipt_seq_v1",
+            "funzuno_auth_verifier_v1",
+            "funzuno_pending_commit_v1",
+            "funzuno_archive_v1_2026-12",
+            "funzuno_quarantine_v1_encrypted_vault_v1_1700000000",
+        ] {
+            assert!(validate_key(valid).is_ok(), "expected valid key: {valid}");
+        }
+
+        for invalid in [
+            "",
+            ".",
+            "..",
+            "../secret",
+            "a/b",
+            "a\\b",
+            "key.json",
+            "key\0null",
+            "CON",
+            "nul",
+            "COM1",
+            "LPT9",
+            &"a".repeat(129),
+        ] {
+            assert!(
+                validate_key(invalid).is_err(),
+                "expected invalid key rejected: {invalid}"
+            );
+        }
+    }
+
+    #[test]
+    fn atomic_write_overwrites_cleanly_and_leaves_no_temp_files() {
+        let dir = temp_test_dir("atomic");
+        let b1 = write_key_in_dir(&dir, "funzuno_encrypted_vault_v1", "ENC_V1:s1:i1:c1").unwrap();
+        assert_eq!(b1, "ENC_V1:s1:i1:c1".len() as u64);
+
+        let b2 = write_key_in_dir(&dir, "funzuno_encrypted_vault_v1", "ENC_V1:s2:i2:c2_longer")
+            .unwrap();
+        assert_eq!(b2, "ENC_V1:s2:i2:c2_longer".len() as u64);
+
+        let loaded = load_all_from_dir(&dir).unwrap();
+        assert_eq!(
+            loaded.entries.get("funzuno_encrypted_vault_v1").map(String::as_str),
+            Some("ENC_V1:s2:i2:c2_longer")
+        );
+
+        let leftover_temps: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_str()
+                    .map(|n| n.contains(".tmp."))
+                    .unwrap_or(false)
+            })
+            .collect();
+        assert!(leftover_temps.is_empty(), "must leave zero .tmp files");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn batch_write_commits_all_keys_cleans_journal_and_prunes_orphan_temps() {
+        let dir = temp_test_dir("batch");
+        fs::write(dir.join(".funzuno_encrypted_vault_v1.dat.tmp.99.1"), "crash").unwrap();
+
+        write_key_in_dir(&dir, "funzuno_pending_commit_v1", "ENC_V1:pending").unwrap();
+        let entries = vec![
+            VaultBatchEntry {
+                key: "funzuno_encrypted_vault_v1".into(),
+                value: "ENC_V1:vault".into(),
+            },
+            VaultBatchEntry {
+                key: "funzuno_customers_v1".into(),
+                value: "ENC_V1:cust".into(),
+            },
+        ];
+        write_batch_in_dir(&dir, &entries, &["funzuno_pending_commit_v1".into()]).unwrap();
+
+        let loaded = load_all_from_dir(&dir).unwrap();
+        assert_eq!(loaded.entries.len(), 2);
+        assert!(!loaded.entries.contains_key("funzuno_pending_commit_v1"));
+        assert_eq!(
+            loaded.entries.get("funzuno_customers_v1").map(String::as_str),
+            Some("ENC_V1:cust")
+        );
+        assert!(!dir
+            .join(".funzuno_encrypted_vault_v1.dat.tmp.99.1")
+            .exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn backup_inspection_validates_enc_backup_v2_and_rejects_oversize_or_invalid() {
+        let valid_v2 = r#"{
+            "app": "FunZuno POS",
+            "format": "ENC_BACKUP_V2",
+            "version": 3,
+            "exportedAt": "2026-12-07T10:00:00.000Z",
+            "counts": { "dates": 2, "receipts": 14, "sessions": 1, "customers": 8, "sequence": 1015 },
+            "payload": "ENC_V1:AAAA:BBBB:CCCC"
+        }"#;
+        let preview = inspect_backup_json("backup.json", valid_v2).unwrap();
+        assert_eq!(preview.format, "ENC_BACKUP_V2");
+        assert!(preview.is_encrypted);
+
+        assert!(inspect_backup_json("bad.json", "{not json").is_err());
+        assert!(inspect_backup_json("wrong.json", r#"{"hello":"world"}"#).is_err());
+
+        let huge = "x".repeat(MAX_BACKUP_BYTES + 1);
+        assert!(inspect_backup_json("huge.json", &huge).is_err());
+    }
+}

@@ -12,9 +12,14 @@
     "test": "node --test",
     "lint": "node tools/lint.mjs",
     "check": "npm run lint && npm test",
-    "build:release": "node tools/build-release.mjs"
+    "build:release": "node tools/build-release.mjs",
+    "tauri:prepare-dist": "node tools/prepare-tauri-dist.mjs",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
     "jsqr": "^1.4.0"
   }
 }

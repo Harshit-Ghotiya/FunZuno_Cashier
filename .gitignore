@@ -21,6 +21,12 @@ FunZuno_*.json
 *Report*.xls
 *.pdf
 *.png
+!src-tauri/icons/*.png
+
+# Tauri desktop build artifacts
+dist-tauri/
+src-tauri/target/
+src-tauri/gen/schemas/
 
 # Temporary reports and scratch files
 coverage/

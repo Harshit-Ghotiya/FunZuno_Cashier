@@ -2,9 +2,9 @@
 
 ## Project overview
 
-FunZuno POS is a single-file, offline point-of-sale application for a trampoline park and soft-play venue. It sells admission tickets and extensions, prints 80mm thermal receipts, tracks live play sessions, records date-keyed sales, and produces owner-authenticated reports.
+FunZuno POS is an offline point-of-sale application for a trampoline park and soft-play venue. It sells admission tickets and extensions, prints 80mm thermal receipts, tracks live play sessions, records date-keyed sales, and produces owner-authenticated reports. It runs both as a **Tauri v2 Desktop App** (Windows 10/11 counter PCs + macOS local dev, with atomic encrypted file storage in `app_data_dir()/vault/` and silent ESC/POS printing) and as a zero-backend single-file **`FunZuno_POS.html`** fallback directly from `file://` in a modern browser.
 
-The production application is intentionally zero-backend. `FunZuno_POS.html` runs directly from `file://` in a modern browser. Browser `localStorage` holds the encrypted sales vault, encrypted live sessions, encrypted receipt sequence, and encrypted park configuration. A first-run owner password is entered by the operator and is never embedded in the HTML file. The Windows kiosk launcher is a convenience wrapper around Microsoft Edge app mode; it is not a service or a database.
+The production frontend remains zero-CDN and single-file (`FunZuno_POS.html`). Browser `localStorage` (in browser/test mode) or Rust atomic disk files under `app_data_dir()/vault/` (in Tauri desktop mode) hold the encrypted sales vault, encrypted live sessions, encrypted receipt sequence, and encrypted park configuration. A first-run owner password is entered by the operator and is never embedded in the HTML or Rust binary. The Windows kiosk `.bat` launcher remains available for browser fallback deployments.
 
 ## Domain boundaries and architecture
 
@@ -13,7 +13,7 @@ The production application is intentionally zero-backend. `FunZuno_POS.html` run
 - **Session domain:** 62-minute play timers (admissions only), extensions, expiry alerts, audio chime, and exited sessions.
 - **Vault/reporting domain:** dual-password envelope encryption (`funzuno_auth_envelope_v1`, schema v3: Cashier launch vs. Owner authorization) around AES-256-GCM/PBKDF2 storage, separate persistent Customer DB (`funzuno_customers_v1`), salted verifier, daily records, monthly archives, single-receipt Owner delete (`#deleteReceiptModal`), Counter Override Audit Trail, native offline AES-256 password-protected `.xlsx` exporter (MS-OFFCRYPTO §2.3.4 in OLE2 CFB v3, 4 sheets), and `ENC_BACKUP_V2` backup/restore (plaintext CSV/A4 HTML/PDF exports removed).
 - **Configuration domain:** park identity, admission & arcade prices, return discount tier thresholds, optional separate Export Password, Counter Override Owner gate toggle, UPI/image QR settings, independent Owner/Cashier password rotation, and scrubbed standalone downloads.
-- **Tooling domain:** Node-only static checks, deterministic release packaging, and a dependency-free local development server.
+- **Desktop & Tooling domain:** Tauri v2 Rust backend (`src-tauri/`) providing atomic file-based vault storage (`vault.rs`), 80mm/72mm silent ESC/POS printing (`escpos.rs`, `printer.rs`), controlled export/backup folders (`export.rs`), Owner-triggered Ed25519-signed GitHub Releases updates (`updater.rs` + `tauri-plugin-updater`), least-privilege v2 capabilities (`capabilities/default.json`), window-state/close interception, and single-instance enforcement; plus Node-only static checks, deterministic release packaging, and a dependency-free local development server.
 
 The browser runtime remains one file. `tests/` and `tools/` support development and release work; they are never loaded by the production HTML.
 
@@ -42,10 +42,16 @@ npm ci
 npm test                 # Node built-in test runner
 npm run lint             # static HTML/runtime/hook checks
 npm run check            # lint + tests
+npm run test:rust        # Rust backend unit tests (vault, escpos, export)
 
 # Local development preview (development tool only)
 npm run dev              # http://localhost:4173/FunZuno_POS.html
 npm run dev -- --port 8080
+
+# Tauri v2 Desktop development & packaging (macOS local dev / Windows 10/11 target)
+npm run tauri:prepare-dist
+npm run tauri:dev
+npm run tauri:build
 
 # Deterministic release bundle and descriptive distribution ZIP
 npm run build:release
@@ -62,22 +68,28 @@ Start_FunZuno_POS.bat                         # Windows Edge kiosk mode
 
 ```text
 .
-├── FunZuno_POS.html                  # Complete production application/runtime
-├── Start_FunZuno_POS.bat             # Windows Edge kiosk-printing launcher
+├── FunZuno_POS.html                  # Complete production frontend/browser runtime
+├── src-tauri/                        # Tauri v2 Rust backend, capabilities, icons, and config
+│   ├── capabilities/default.json     # Least-privilege Tauri v2 permissions
+│   ├── src/                          # main.rs, lib.rs, vault.rs, escpos.rs, printer.rs, export.rs
+│   ├── Cargo.toml                    # Rust dependencies (no devtools in release)
+│   └── tauri.conf.json               # Tauri v2 config, strict offline CSP, NSIS/WiX bundle
+├── Start_FunZuno_POS.bat             # Windows Edge kiosk-printing fallback launcher
 ├── ALL_CODE_BUNDLE.txt               # Deterministic audit bundle
-├── FunZuno_POS_Offline_Release.zip   # App + launcher distribution archive
+├── FunZuno_POS_Offline_Release.zip   # Browser HTML + launcher distribution archive
 ├── CLAUDE.md                         # This engineering contract
 ├── HANDOFF.md                        # Reverse-chronological change log
 ├── ROADMAP.md                        # Milestones and prioritized backlog
 ├── VERSION.txt                       # Release version, including leading v
 ├── README.md                         # Onboarding and release overview
-├── package.json                      # Node-only development scripts
+├── package.json                      # Node + Tauri CLI dev scripts
 ├── package-lock.json                 # Reproducible npm metadata, no runtime deps
 ├── tests/                            # Standard-runtime automated quality gates
-├── tools/                            # Local server, lint, and release tooling
+├── tools/                            # Local server, lint, dist prep, and release tooling
 ├── .github/workflows/ci.yml          # Push/PR quality gate
+├── .github/workflows/build-tauri-windows.yml # Windows NSIS/MSI Tauri v2 CI build
 ├── launcher/dist/                    # Reserved for future compiled launchers
-└── .gitignore                        # Excludes private/local artifacts
+└── .gitignore                        # Excludes private/local artifacts & build targets
 ```
 
 ## Testing rule

@@ -42,6 +42,17 @@ const runtimeVersion = runtime.match(/const\s+APP_VERSION\s*=\s*['"]([^'"]+)['"]
 assert.ok(runtime, 'missing production runtime');
 assert.equal(runtimeVersion, versionTxt, 'APP_VERSION must match VERSION.txt');
 assert.equal(versionTxt, pkgVersion, 'VERSION.txt must match package.json version');
+const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
+if (fs.existsSync(tauriConfPath)) {
+  const tauriVersion = `v${JSON.parse(fs.readFileSync(tauriConfPath, 'utf8')).version}`;
+  assert.equal(tauriVersion, versionTxt, 'src-tauri/tauri.conf.json version must match VERSION.txt');
+}
+const cargoTomlPath = path.join(root, 'src-tauri', 'Cargo.toml');
+if (fs.existsSync(cargoTomlPath)) {
+  const cargoToml = fs.readFileSync(cargoTomlPath, 'utf8');
+  const cargoVer = cargoToml.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+  assert.equal(`v${cargoVer}`, versionTxt, 'src-tauri/Cargo.toml version must match VERSION.txt');
+}
 assert.deepEqual(leakedExports, [], `private backup/export files tracked in repository: ${leakedExports.join(', ')}`);
 assert.deepEqual(leakedContentFiles, [], `encrypted backup or vault dumps tracked in repository: ${leakedContentFiles.join(', ')}`);
 assert.doesNotThrow(() => new vm.Script(runtime, { filename: htmlPath }));

@@ -1959,3 +1959,369 @@ test('separate persistent customer DB survives deletion and drives 7d/30d return
   assert.equal(sheet4Rows.length, 1);
   assert.equal(sheet4Rows[0].phone, '9876543210');
 });
+
+test('Tauri v2 desktop bridge: atomic disk vault, backup migration, silent ESC/POS print, controlled export, and strict capabilities', async () => {
+  // 1. Static Tauri v2 security invariants
+  const tauriConf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const capDefault = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'capabilities', 'default.json'), 'utf8'));
+  const cargoToml = fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8');
+
+  assert.equal(tauriConf.app?.withGlobalTauri, true);
+  assert.equal('allowlist' in (tauriConf.tauri || {}), false, 'deprecated Tauri v1 allowlist must not be used');
+  assert.match(String(tauriConf.app?.security?.csp?.['default-src'] || ''), /'none'/);
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('shell:'), 'must not grant arbitrary shell permission');
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('http:'), 'must not grant HTTP permission');
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('fs:'), 'must not expose raw JS fs permission');
+  assert.doesNotMatch(cargoToml, /"devtools"/, 'release builds must not enable devtools feature');
+
+  // 2. Mock Tauri v2 IPC runtime in VM
+  const start = runtime.indexOf('function escapeHtml');
+  const end = runtime.indexOf('function openTrackerAuth');
+  const dlStart = runtime.indexOf('function getParkConfigSnapshot');
+  const dlEnd = runtime.indexOf('function downloadWindowsLauncher');
+  assert.ok(start >= 0 && end > start && dlStart >= 0 && dlEnd > dlStart);
+
+  const diskStore = new Map([
+    ['funzuno_encrypted_vault_v1', 'ENC_V1:CORRUPT_HEADER:BAD_IV:BAD_DATA']
+  ]);
+  const ipcCalls = [];
+  let failBatchWrite = false;
+  let failPrinter = false;
+  let windowPrintCalled = false;
+
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id,
+        value: '',
+        textContent: '',
+        innerHTML: '',
+        checked: false,
+        disabled: false,
+        open: false,
+        dataset: {},
+        style: {},
+        options: [],
+        children: [],
+        classList: { toggle: () => {}, add: () => {}, remove: () => {} },
+        setAttribute: () => {},
+        removeAttribute: () => {},
+        toggleAttribute: () => {},
+        appendChild: () => {},
+        replaceChildren: () => {},
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        focus: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+
+  const toasts = [];
+  const context = {
+    STORAGE_SCHEMA_VERSION: 3,
+    APP_VERSION: 'v0.3.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1',
+    SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CUSTOMERS_STORAGE_KEY: 'funzuno_customers_v1',
+    CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1',
+    PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1',
+    AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8,
+    MIN_CASHIER_PASSWORD_LENGTH: 6,
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_',
+    ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000,
+    DESKTOP_MAX_STORAGE_BYTES: 262144000,
+    STORAGE_WARN_RATIO: 0.8,
+    PRISTINE_DOCUMENT_HTML: '',
+    DEFAULT_CONFIG: {
+      shop: 'FUNZUNO', addr: 'Trampoline Park', phone: '', cashier: 'Dinesh',
+      trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99,
+      taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, requireOwnerForCounterOverrides: false, exportPassword: '',
+      printEngine: 'escpos', printerName: 'TVS RP 3200 Lite', qrPrintMode: 'raster', exportDir: 'D:\\FunZunoExports',
+      returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10,
+      qrConfig: { sourceType: 'upi', upiId: '9876543210', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' }
+    },
+    state: {
+      quantities: { trampoline: 1, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 0, ext15: 0, ext30: 0 },
+      prices: { trampoline: 500, softplay: 400, carRacing: 149, massageChair: 149, airHockey: 149, hammerGame: 99, ext15: 100, ext30: 200 },
+      names: { trampoline: 'Trampoline Park (1 Hr)', softplay: 'Soft Play (1 Hr)' },
+      customItems: [], discountPercent: 0, discountSource: 'NONE', discountReason: '', complimentaryReason: '',
+      counterOverrideAuthorizedFingerprint: '', paymentMode: 'UPI / QR', printQrOnReceipt: true, cashTendered: 0,
+      splitCash: undefined, splitUpi: undefined, splitLastEdited: 'cash', splitCashTendered: 0, tenderAssumed: false,
+      paymentReference: '', receiptSequence: 1005, receiptOverride: 'FZ-1005', currentBillId: 'bill_1',
+      committedReceiptNo: 'FZ-1005', committedBillFingerprint: '', committedRevision: 1, replacesReceiptNo: '',
+      voidReason: '', isDuplicateReprint: false, lastPrintedBill: null, lastKnownTimestamp: 0,
+      qrConfig: { sourceType: 'upi', upiId: '9876543210', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' },
+      park: {
+        shop: 'FUNZUNO', addr: 'Trampoline Park', phone: '', cashier: 'Dinesh',
+        trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99,
+        taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, requireOwnerForCounterOverrides: false, exportPassword: '',
+        printEngine: 'escpos', printerName: 'TVS RP 3200 Lite', qrPrintMode: 'raster', exportDir: 'D:\\FunZunoExports',
+        returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10,
+        qrConfig: { sourceType: 'upi', upiId: '9876543210', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' }
+      },
+      reportFilter: { mode: 'today' }, authTarget: 'dashboard', expiredAlertDismissed: false
+    },
+    vaultReady: true, vaultReadOnly: false, startupComplete: true, storageReady: true, printInProgress: false,
+    vaultPassphrase: '', activeOwnerPassphrase: '', activeLoginRole: 'owner',
+    pendingMigrationOwnerPassword: '', preserveOwnerSessionForRotate: false, previousPassphrases: [],
+    failedAuthAttempts: 0, authLockoutUntil: 0, vaultAccessMode: 'setup', activeEncryptionSession: null,
+    legacyVaultLoaded: false, pendingRestorePayload: null,
+    derivedKeyCache: new Map(), memoryVault: {}, archiveVault: {}, liveSessions: [], memoryCustomers: {},
+    $: (id) => getEl(id),
+    text: (id, value) => { getEl(id).textContent = String(value ?? ''); },
+    showStorageNotice: () => {},
+    showToast: (msg, type = 'success') => { toasts.push({ msg, type }); },
+    openDialog: (id) => { getEl(id).open = true; },
+    closeDialog: (id) => { getEl(id).open = false; },
+    updateSchemeUI: () => {},
+    syncTileActiveStates: () => {},
+    playAlertChime: async () => {},
+    downloadBlob: () => { throw new Error('downloadBlob must not be called in Tauri mode'); },
+    setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+    clearTimeout: () => {},
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    localStorage: {
+      getItem: () => null,
+      setItem: () => { throw new Error('localStorage must not receive vault writes in Tauri mode'); },
+      removeItem: () => {},
+      get length() { return 0; },
+      key: () => null
+    },
+    window: {
+      crypto: globalThis.crypto,
+      print: () => { windowPrintCalled = true; },
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      setTimeout: (fn) => { if (typeof fn === 'function') fn(); return 1; },
+      clearTimeout: () => {},
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd, args = {}) => {
+          ipcCalls.push({ cmd, args });
+          if (cmd === 'vault_load_all') {
+            return { entries: Object.fromEntries(diskStore), totalBytes: 512, vaultDir: 'C:\\Users\\POS\\AppData\\Roaming\\com.funzuno.pos\\vault' };
+          }
+          if (cmd === 'vault_write_key') {
+            diskStore.set(args.key, args.value);
+            return Array.from(diskStore.values()).reduce((s, v) => s + v.length, 0);
+          }
+          if (cmd === 'vault_remove_key') {
+            diskStore.delete(args.key);
+            return Array.from(diskStore.values()).reduce((s, v) => s + v.length, 0);
+          }
+          if (cmd === 'vault_write_batch') {
+            if (failBatchWrite) throw new Error('Simulated disk I/O error');
+            for (const entry of args.entries || []) diskStore.set(entry.key, entry.value);
+            for (const rk of args.removeKeys || []) diskStore.delete(rk);
+            return Array.from(diskStore.values()).reduce((s, v) => s + v.length, 0);
+          }
+          if (cmd === 'printer_print_receipt') {
+            if (failPrinter) throw new Error('Printer paper is out (PAPER_OUT)');
+            return { ok: true, printerName: args.printerName || 'TVS RP 3200 Lite', bytesWritten: 640, message: 'Printed silently' };
+          }
+          if (cmd === 'export_save_file') {
+            return { saved: true, cancelled: false, path: `${args.req.configuredDir}\\${args.req.filename}` };
+          }
+          return null;
+        }
+      }
+    },
+    document: {
+      getElementById: (id) => getEl(id),
+      createElement: () => getEl('tmp'),
+      createElementNS: () => getEl('svg'),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      documentElement: {
+        classList: { add: () => {}, remove: () => {} },
+        getAttribute: () => null,
+        setAttribute: () => {},
+        removeAttribute: () => {},
+        cloneNode: () => {
+          const seedEl = { textContent: '{}' };
+          return {
+            classList: { remove: () => {} },
+            querySelector: (sel) => (sel === '#fz-seed-config' ? seedEl : null),
+            querySelectorAll: () => [],
+            get outerHTML() { return `<html><script id="fz-seed-config">${seedEl.textContent}</script></html>`; }
+          };
+        }
+      }
+    }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(start, end)}\n${runtime.slice(dlStart, dlEnd)}\nthis.hydrateDesktopVault = hydrateDesktopVault;\nthis.loadVaultFromStorage = loadVaultFromStorage;\nthis.persistStateBundle = persistStateBundle;\nthis.buildThermalReceiptPayload = buildThermalReceiptPayload;\nthis.printWithCleanup = printWithCleanup;\nthis.saveExportFile = saveExportFile;\nthis.downloadStandaloneApp = downloadStandaloneApp;\nthis.generateRandomDek = generateRandomDek;\nthis.setVaultPass = (v) => { vaultPassphrase = v; };\nthis.setReadOnly = (v) => { vaultReadOnly = v; };\nthis.getDiskStore = () => diskStore;\nthis.getIpcCalls = () => ipcCalls;\nthis.DESKTOP_BRIDGE = DESKTOP_BRIDGE;`,
+    context
+  );
+
+  // Hydrate disk vault & verify corrupt payload quarantines onto disk (not localStorage)
+  await context.hydrateDesktopVault();
+  context.setVaultPass(context.generateRandomDek());
+  assert.equal(await context.loadVaultFromStorage(), false);
+  assert.ok(Array.from(diskStore.keys()).some((k) => k.startsWith('funzuno_quarantine_v1_encrypted_vault_v1_')), 'corrupted vault must quarantine on disk in Tauri mode');
+
+  // Reset readOnly and verify atomic batch commit + rollback on IPC failure
+  context.setReadOnly(false);
+  context.memoryVault['2026-12-07'] = [{ receiptNo: 'FZ-1005', grandTotal: 500, grandTotalPaise: 50000, dateKey: '2026-12-07' }];
+  failBatchWrite = true;
+  assert.equal(await context.persistStateBundle(), false, 'failed batch write must fail persistStateBundle cleanly');
+  failBatchWrite = false;
+  assert.equal(await context.persistStateBundle(), true);
+  assert.ok(String(diskStore.get('funzuno_encrypted_vault_v1')).startsWith('ENC_V1:'));
+  assert.equal(diskStore.has('funzuno_pending_commit_v1'), false, 'pending commit journal must be removed after atomic commit');
+
+  // Verify silent ESC/POS payload & printWithCleanup routing (no window.print!)
+  const thermalPayload = await context.buildThermalReceiptPayload();
+  assert.equal(thermalPayload.receiptNo, 'FZ-1005');
+  assert.equal(thermalPayload.items[0].lineTotalPaise, 50000);
+  assert.equal(thermalPayload.qr?.mode, 'raster');
+  assert.ok(Array.isArray(thermalPayload.qr?.matrix), 'UPI QR must pass ISO/IEC 18004 matrix for raster printing');
+
+  let cleanupReason = '';
+  const okPrint = await context.printWithCleanup((reason) => { cleanupReason = reason; });
+  assert.equal(okPrint, 'afterprint');
+  assert.equal(cleanupReason, 'afterprint');
+  assert.equal(windowPrintCalled, false, 'silent ESC/POS print must not trigger browser window.print()');
+
+  // Printer offline / paper-out preserves bill and returns printer-error
+  failPrinter = true;
+  const errPrint = await context.printWithCleanup((reason) => { cleanupReason = reason; });
+  assert.equal(errPrint, 'printer-error');
+  assert.equal(cleanupReason, 'printer-error');
+  assert.ok(toasts.some((t) => t.type === 'warning' && t.msg.includes('PAPER_OUT')));
+
+  // Controlled export uses configured exportDir & downloadStandaloneApp scrubs printerName + exportDir
+  const expRes = await context.saveExportFile(new Uint8Array([1, 2, 3]), 'FunZuno_Sales_Customer_Report_2026-12-07_to_2026-12-07.xlsx', 'application/octet-stream');
+  assert.equal(expRes.saved, true);
+  assert.equal(expRes.path, 'D:\\FunZunoExports\\FunZuno_Sales_Customer_Report_2026-12-07_to_2026-12-07.xlsx');
+
+  context.downloadStandaloneApp();
+  await new Promise((r) => setTimeout(r, 20));
+  const standaloneCall = ipcCalls.findLast((c) => c.cmd === 'export_save_file' && c.args?.req?.filename === 'FunZuno_POS.html');
+  assert.ok(standaloneCall, 'downloadStandaloneApp in Tauri mode must route through export_save_file');
+  const htmlExportText = Buffer.from(standaloneCall.args.req.dataBase64, 'base64').toString('utf8');
+  assert.equal(htmlExportText.includes('FunZunoExports'), false, 'downloadStandaloneApp must scrub local exportDir');
+  assert.equal(htmlExportText.includes('TVS RP 3200 Lite'), false, 'downloadStandaloneApp must scrub local printerName');
+});
+
+test('UI chrome fixes, GitHub signed updater config, and replace-restore archive cleanup', async () => {
+  // 1. UI fixes: opaque sticky topbar + prominent top-right close button in #trackerModal
+  assert.match(html, /\.topbar\s*\{[^}]*background-color:\s*var\(--bg-app\)/);
+  assert.match(html, /\.topbar-inner\s*\{[^}]*background-color:\s*var\(--bg-surface\)/);
+  const trackerStart = html.indexOf('<dialog id="trackerModal"');
+  const trackerHeadEnd = html.indexOf('</div>', html.indexOf('<div class="dlg-head"', trackerStart));
+  const trackerActionsStart = html.indexOf('<div class="tracker-actions"', trackerStart);
+  assert.ok(trackerStart >= 0 && trackerHeadEnd > trackerStart && trackerActionsStart > trackerHeadEnd);
+  assert.match(html.slice(trackerStart, trackerHeadEnd + 300), /id=["']trackerCloseBtn["'][^>]*class=["']dlg-close-prominent["']/);
+  assert.doesNotMatch(html.slice(trackerActionsStart, html.indexOf('</div>', trackerActionsStart)), /trackerCloseBtn/);
+
+  // 2. Signed GitHub Releases updater config & Owner UI hooks
+  const tauriConf = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  const cargoToml = fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8');
+  const capDefault = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'capabilities', 'default.json'), 'utf8'));
+  assert.equal(tauriConf.bundle?.createUpdaterArtifacts, true);
+  assert.ok(String(tauriConf.plugins?.updater?.pubkey || '').trim().length > 20, 'updater pubkey must be configured');
+  assert.deepEqual(tauriConf.plugins?.updater?.endpoints, [
+    'https://github.com/Harshit-Ghotiya/FunZuno_Cashier/releases/latest/download/latest.json'
+  ]);
+  assert.match(cargoToml, /tauri-plugin-updater\s*=/);
+  assert.ok(!JSON.stringify(capDefault.permissions).includes('http:'), 'WebView capability must remain network-isolated');
+  for (const id of ['desktopUpdaterSettingsBox', 'updaterStatusBadge', 'updaterStatusText', 'updaterReleaseNotes', 'checkUpdatesBtn', 'installUpdateBtn']) {
+    assert.match(html, new RegExp(`id=["']${id}["']`), `missing updater DOM id ${id}`);
+  }
+  assert.match(runtime, /tauriInvoke\('app_check_update'\)/);
+  assert.match(runtime, /tauriInvoke\('app_install_update'\)/);
+
+  // 3. Replace-mode restore clears archiveVault and deletes stale funzuno_archive_v1_* disk keys
+  const baseStart = runtime.indexOf('function escapeHtml');
+  const baseEnd = runtime.indexOf('function openTrackerAuth');
+  const restoreStart = runtime.indexOf('async function applyConfirmedRestore');
+  const restoreEnd = runtime.indexOf('function getParkConfigSnapshot');
+  assert.ok(baseStart >= 0 && baseEnd > baseStart && restoreStart >= 0 && restoreEnd > restoreStart);
+
+  const diskStore = new Map([
+    ['funzuno_archive_v1_2026-10', 'ENC_V1:old_oct'],
+    ['funzuno_archive_v1_2026-11', 'ENC_V1:old_nov']
+  ]);
+  const removedKeys = [];
+  const elements = new Map();
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, disabled: false, open: false, dataset: {},
+        classList: { toggle: () => {}, add: () => {}, remove: () => {} },
+        setAttribute: () => {}, removeAttribute: () => {}, replaceChildren: () => {}, appendChild: () => {}, focus: () => {}
+      });
+    }
+    return elements.get(id);
+  };
+  const ctx = {
+    STORAGE_SCHEMA_VERSION: 3, APP_VERSION: 'v0.3.0',
+    VAULT_STORAGE_KEY: 'funzuno_encrypted_vault_v1', SESSIONS_STORAGE_KEY: 'funzuno_live_sessions_v1',
+    CUSTOMERS_STORAGE_KEY: 'funzuno_customers_v1', CONFIG_STORAGE_KEY: 'funzuno_park_config_v2',
+    SEQ_STORAGE_KEY: 'funzuno_receipt_seq_v1', PENDING_COMMIT_STORAGE_KEY: 'funzuno_pending_commit_v1',
+    AUTH_VERIFIER_STORAGE_KEY: 'funzuno_auth_verifier_v1', AUTH_ENVELOPE_STORAGE_KEY: 'funzuno_auth_envelope_v1',
+    MIN_OWNER_PASSWORD_LENGTH: 8, MIN_CASHIER_PASSWORD_LENGTH: 6,
+    QUARANTINE_KEY_PREFIX: 'funzuno_quarantine_v1_', ARCHIVE_KEY_PREFIX: 'funzuno_archive_v1_',
+    MAX_STORAGE_BYTES: 4500000, DESKTOP_MAX_STORAGE_BYTES: 262144000, STORAGE_WARN_RATIO: 0.8,
+    DEFAULT_CONFIG: { shop: 'FUNZUNO', addr: 'Park', phone: '', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, taxMode: 'none', taxPercent: 18, businessDayCutoffHour: 4, requireOwnerForCounterOverrides: false, exportPassword: '', printEngine: 'escpos', printerName: '', qrPrintMode: 'raster', exportDir: '', returnTier1Days: 7, returnTier1Percent: 15, returnTier2Days: 30, returnTier2Percent: 10, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } },
+    state: { receiptSequence: 1005, park: { shop: 'FUNZUNO', addr: 'Park', cashier: 'Dinesh', trampPrice: 500, softPrice: 400, carRacingPrice: 149, massageChairPrice: 149, airHockeyPrice: 149, hammerGamePrice: 99, exportDir: '', qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } } },
+    vaultReady: true, vaultReadOnly: false, startupComplete: true, storageReady: true,
+    vaultPassphrase: 'dek-test-value-12345', activeOwnerPassphrase: 'OwnerPass#2026', activeLoginRole: 'owner',
+    activeEncryptionSession: null, derivedKeyCache: new Map(),
+    memoryVault: { '2026-12-07': [{ receiptNo: 'FZ-1002', grandTotal: 500, grandTotalPaise: 50000, dateKey: '2026-12-07' }] },
+    archiveVault: { '2026-10-05': [{ receiptNo: 'FZ-0900', grandTotal: 400, grandTotalPaise: 40000, dateKey: '2026-10-05' }] },
+    liveSessions: [], memoryCustomers: {},
+    pendingRestorePayload: {
+      incoming: {
+        vault: { '2026-12-06': [{ receiptNo: 'FZ-1001', grandTotal: 500, grandTotalPaise: 50000, dateKey: '2026-12-06' }] },
+        sessions: [], customers: {}
+      },
+      sequence: 1002, receiptCount: 1, sessionCount: 0
+    },
+    $: (id) => getEl(id), text: (id, v) => { getEl(id).textContent = String(v ?? ''); },
+    showStorageNotice: () => {}, showToast: () => {}, closeDialog: () => {},
+    applyParkConfig: () => {}, getParkConfigSnapshot: () => ctx.state.park,
+    renderTrackerDashboard: () => {}, renderLiveSessions: () => {}, refreshTimestamp: () => {},
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, get length() { return 0; }, key: () => null },
+    window: {
+      crypto: globalThis.crypto,
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd, args = {}) => {
+          if (cmd === 'vault_load_all') return { entries: Object.fromEntries(diskStore), totalBytes: 64, vaultDir: 'C:\\Vault' };
+          if (cmd === 'vault_save_safety_backup') return `C:\\Vault\\safety-backups\\${args.filename}`;
+          if (cmd === 'vault_write_batch') {
+            for (const entry of args.entries || []) diskStore.set(entry.key, entry.value);
+            for (const rk of args.removeKeys || []) diskStore.delete(rk);
+            return 256;
+          }
+          if (cmd === 'vault_remove_key') {
+            removedKeys.push(args.key);
+            diskStore.delete(args.key);
+            return 256;
+          }
+          return null;
+        }
+      }
+    },
+    document: { getElementById: (id) => getEl(id), documentElement: { classList: { add: () => {}, remove: () => {} }, setAttribute: () => {} } }
+  };
+
+  vm.runInNewContext(
+    `${runtime.slice(baseStart, baseEnd)}\n${runtime.slice(restoreStart, restoreEnd)}\nthis.hydrateDesktopVault = hydrateDesktopVault;\nthis.applyConfirmedRestore = applyConfirmedRestore;\nthis.getArchiveVault = () => archiveVault;\nthis.getMemoryVault = () => memoryVault;`,
+    ctx
+  );
+  await ctx.hydrateDesktopVault();
+  await ctx.applyConfirmedRestore('replace');
+  assert.equal(Object.keys(ctx.getArchiveVault()).length, 0, 'replace restore must clear in-memory archiveVault');
+  assert.ok(ctx.getMemoryVault()['2026-12-06'], 'replace restore must load incoming backup records');
+  assert.equal(ctx.getMemoryVault()['2026-12-07'], undefined, 'replace restore must remove old primary records');
+  assert.deepEqual(removedKeys.sort(), ['funzuno_archive_v1_2026-10', 'funzuno_archive_v1_2026-11'], 'replace restore must delete old archive keys from disk');
+});

@@ -4,6 +4,20 @@ Offline Trampoline Park & Soft Play point-of-sale application for the TVS RP 320
 
 ## Use the production app
 
+### Option A: Native Desktop App (Recommended — Windows 10/11 Counter PCs & macOS)
+
+- **Windows 10/11 Installation:** Download the latest Windows `.exe` (NSIS) or `.msi` installer from GitHub Actions / Releases and run it. No browser kiosk flags or internet connection are required after install.
+- **Migrating Data from Browser `FunZuno_POS.html` (60-Second Transfer):**
+  1. In your existing browser FunZuno POS, open **Reports & Tracker -> Backup Vault (.json)** and save your `ENC_BACKUP_V2` `.json` file.
+  2. Launch the **FunZuno POS Desktop** app for the first time. On the setup screen, click **Import Backup (.json)**, choose your backup file, enter your **existing Owner Password**, and set a **Cashier Password**.
+  3. All sales history, monthly archives, persistent customer database (`funzuno_customers_v1`), prices, UPI QR settings, and receipt sequence `#FZ-XXXX` transfer atomically into `%APPDATA%\com.funzuno.pos\vault\` (or `~/Library/Application Support/com.funzuno.pos/vault/` on macOS).
+- **TVS RP 3200 Lite Silent Thermal Printing:** Open **Park & QR Setup** (Owner password), scroll to **Silent Thermal Printer (Desktop)**, select **TVS RP 3200 Lite** (or System Default), choose **Universal Bitmap (GS v 0)** QR mode, and click **Test Print**. Receipts print silently over raw ESC/POS (80mm / 72mm, Code 39 barcode, UPI QR, and auto-cut) with commit-before-print safety and clear offline/paper-out alerts.
+- **Controlled Exports & Backups Folder:** In **Park & QR Setup -> Controlled Exports & Backups Folder**, choose a dedicated Owner folder (e.g., `D:\FunZuno_Exports` or a USB backup drive) so protected `.xlsx` reports and `.json` backups never land in shared counter `Downloads/`.
+- **Signed In-App Updates (GitHub Releases):** Day-to-day billing remains 100% offline with zero startup network traffic. Whenever connected to the internet, the Owner can open **Park & QR Setup -> App Updates (GitHub Releases)** and click **Check for Updates** to download, Ed25519 signature-verify, and install newer Windows releases in-place while preserving `%APPDATA%\com.funzuno.pos\vault\` and printer configuration. One-time maintainer setup: store the Ed25519 private key in GitHub repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, then push a tag like `git tag v0.3.1 && git push origin v0.3.1` to publish a signed Windows release with `latest.json`.
+- **Local macOS Development:** Run `npm ci`, then `npm run tauri:dev` (or `npm run tauri:build`).
+
+### Option B: Browser Standalone Fallback (`FunZuno_POS.html`)
+
 - **Windows:** extract the release ZIP completely, set the TVS printer as the Windows default printer, then double-click `Start_FunZuno_POS.bat`.
 - **Windows Printer Driver Setup (`TVS RP 3200 Lite` / `POS-80`):** in Windows *Printers & Scanners -> Printing Preferences*, set **Paper Size** to `80mm Roll` (`80 x 297mm`, 72mm printable width), **Margins** to `None (0mm)`, **Scale** to `100%`, **Headers and Footers** `Off`, and **Auto-Cutter** to `Cut After Print`. Because Chromium uses the Windows driver's default paper size during silent `--kiosk-printing`, configuring the driver roll size is required.
 - **macOS/Linux:** open `FunZuno_POS.html` in a modern browser. The application does not require a server or internet connection.
@@ -44,6 +58,8 @@ The production app is self-contained. Browser storage is local to the computer/b
 ```sh
 npm ci
 npm run check
+npm run test:rust
+npm run tauri:prepare-dist
 npm run build:release
 ```
 

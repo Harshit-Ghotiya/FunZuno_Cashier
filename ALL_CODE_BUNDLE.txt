@@ -660,31 +660,30 @@ FILE: FunZuno_POS.html
     .rc-qr-cap { font-size: 11px; font-weight: 700; margin-top: .2rem; color: #1e293b; word-break: break-all; }
     .rc-qr-setup { cursor: pointer; padding: .75rem; border: 2px dashed #475569; border-radius: 4px; max-width: 170px; line-height: 1.3; color: #1e293b; font-size: 11px; font-weight: 700; font-family: var(--font-sans); }
     .rc-foot { text-align: center; margin-top: .35rem; }
-    .rc-star-bar { font-size: 11px; letter-spacing: .2em; color: #0f172a; margin: .15rem 0 .25rem; line-height: 1.1; font-weight: 700; }
-    .rc-mascot-wrap { margin: .3rem auto .35rem; display: flex; flex-direction: column; align-items: center; }
+    .rc-star-bar { font-size: 10.5px; letter-spacing: .2em; color: #0f172a; margin: .15rem 0 .25rem; line-height: 1.1; font-weight: 700; }
+    .rc-mascot-side { display: flex; align-items: center; justify-content: center; gap: 10px; margin: .35rem auto .3rem; width: 100%; }
+    .rc-mascot-art { width: 72px; flex: none; line-height: 0; }
+    .rc-mascot-art svg { width: 72px; height: auto; display: block; }
     .rc-speech {
-      position: relative; display: inline-block;
-      padding: .34rem .62rem;
-      border: 1.5px solid #0f172a; border-radius: 10px;
-      background: #ffffff; margin-bottom: 9px; text-align: center;
+      position: relative; flex: 1 1 auto; min-width: 0;
+      padding: .34rem .5rem;
+      border: 1.5px solid #0f172a; border-radius: 9px;
+      background: #ffffff; text-align: center;
     }
     .rc-speech::before, .rc-speech::after {
-      content: ""; position: absolute; left: 50%; transform: translateX(-50%);
+      content: ""; position: absolute; top: 50%; transform: translateY(-50%);
       width: 0; height: 0; border-style: solid;
     }
     .rc-speech::before {
-      bottom: -9px; border-width: 9px 7px 0 7px;
-      border-color: #0f172a transparent transparent transparent;
+      left: -8px; border-width: 6px 8px 6px 0;
+      border-color: transparent #0f172a transparent transparent;
     }
     .rc-speech::after {
-      bottom: -6.5px; border-width: 7.5px 5.5px 0 5.5px;
-      border-color: #ffffff transparent transparent transparent;
+      left: -5.5px; border-width: 4.5px 6px 4.5px 0;
+      border-color: transparent #ffffff transparent transparent;
     }
-    .rc-thanks { font-weight: 900; letter-spacing: .04em; font-size: 11.5px; color: #0f172a; line-height: 1.2; }
-    .rc-speech-sub { font-size: 10px; font-weight: 700; color: #334155; margin-top: .12rem; }
-    .rc-mascot-row { display: flex; align-items: center; justify-content: center; gap: .3rem; width: 100%; }
-    .rc-mascot-img { display: block; width: 132px; max-width: 100%; height: auto; image-rendering: pixelated; }
-    .rc-sparkle-svg { width: 24px; height: 64px; flex: none; color: #0f172a; }
+    .rc-thanks { font-weight: 900; letter-spacing: .04em; font-size: 11px; color: #0f172a; line-height: 1.25; }
+    .rc-speech-sub { font-size: 9.5px; font-weight: 700; color: #334155; margin-top: .18rem; }
     .rc-rules { font-size: 11px; color: #334155; line-height: 1.3; margin-top: .25rem; }
     .rc-barcode { display: block; width: 12rem; height: 2.25rem; margin: .5rem auto 0; }
     .rc-barcode-text { font-size: 11px; letter-spacing: .2em; color: #1e293b; margin-top: .1rem; }
@@ -931,10 +930,9 @@ FILE: FunZuno_POS.html
       }
       html:not(.print-report) .rc-rule { border-top: 1px dashed #000 !important; }
       html:not(.print-report) .rc-speech { border-color: #000000 !important; background: #ffffff !important; }
-      html:not(.print-report) .rc-speech::before { border-color: #000000 transparent transparent transparent !important; }
-      html:not(.print-report) .rc-speech::after { border-color: #ffffff transparent transparent transparent !important; }
-      html:not(.print-report) .rc-qr-box img,
-      html:not(.print-report) .rc-mascot-img { image-rendering: pixelated; }
+      html:not(.print-report) .rc-speech::before { border-color: transparent #000000 transparent transparent !important; }
+      html:not(.print-report) .rc-speech::after { border-color: transparent #ffffff transparent transparent !important; }
+      html:not(.print-report) .rc-qr-box img { image-rendering: pixelated; }
     }
   </style>
 </head>
@@ -1504,23 +1502,41 @@ FILE: FunZuno_POS.html
 
           <hr class="rc-rule-double">
           <div class="rc-foot">
-            <div class="rc-mascot-wrap">
-              <div class="rc-speech">
-                <div class="rc-thanks rc-strong">★ THANK YOU FOR VISITING! ★</div>
-                <div class="rc-speech-sub">Jump • Play • Smile Again Soon!</div>
+            <div class="rc-mascot-side">
+              <div class="rc-mascot-art" aria-hidden="true">
+                <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M16 24 L18 29 L23 31 L18 33 L16 38 L14 33 L9 31 L14 29 Z" fill="#000" stroke="none"/>
+                  <path d="M104 20 L105.7 24.5 L110 26 L105.7 27.5 L104 32 L102.3 27.5 L98 26 L102.3 24.5 Z" fill="#000" stroke="none"/>
+                  <path d="M105 80 L106.8 84 L111 84.3 L107.7 87 L108.8 91 L105 88.8 L101.2 91 L102.3 87 L99 84.3 L103.2 84 Z" stroke-width="2" fill="#fff"/>
+                  <circle cx="15" cy="84" r="2.2" fill="#000" stroke="none"/>
+                  <path d="M47 40 C37 22 39 9 47 9 C55 9 57 22 55 37" fill="#fff" stroke-width="3.6"/>
+                  <path d="M47 34 C43 24 44 16 47.5 16 C50.5 16 51.5 24 50.5 33" stroke-width="2.1"/>
+                  <path d="M68 38 C75 20 87 12 93 18 C98 23 90 36 77 42" fill="#fff" stroke-width="3.6"/>
+                  <path d="M74 36 C79 26 86 20 89 23 C91 25 85 33 77 38" stroke-width="2.1"/>
+                  <path d="M42 78 C37 92 40 105 50 106 L53 100 L67 100 L70 106 C80 105 83 92 78 78" fill="#fff" stroke-width="3.6"/>
+                  <path d="M47 82 Q60 88 73 82" stroke-width="3"/>
+                  <path d="M60 86 L61.8 90 L66 90.2 L62.7 92.8 L63.8 96.8 L60 94.5 L56.2 96.8 L57.3 92.8 L54 90.2 L58.2 90 Z" fill="#000" stroke="none"/>
+                  <path d="M42 82 C29 77 23 68 27 63 C31 58 39 65 44 74" fill="#fff" stroke-width="3.5"/>
+                  <path d="M78 82 C91 75 96 65 92 60 C88 55 80 63 76 74" fill="#fff" stroke-width="3.5"/>
+                  <ellipse cx="60" cy="58" rx="26" ry="23" fill="#fff" stroke-width="3.6"/>
+                  <ellipse cx="49" cy="57" rx="5.3" ry="6.2" fill="#000" stroke="none"/>
+                  <circle cx="47.3" cy="54.5" r="2.2" fill="#fff" stroke="none"/>
+                  <circle cx="51" cy="59.5" r="1.1" fill="#fff" stroke="none"/>
+                  <ellipse cx="71" cy="57" rx="5.3" ry="6.2" fill="#000" stroke="none"/>
+                  <circle cx="69.3" cy="54.5" r="2.2" fill="#fff" stroke="none"/>
+                  <circle cx="73" cy="59.5" r="1.1" fill="#fff" stroke="none"/>
+                  <path d="M38 64 L41 61 M42 65 L45 62" stroke-width="1.8"/>
+                  <path d="M75 65 L78 62 M79 64 L82 61" stroke-width="1.8"/>
+                  <path d="M58.2 62.5 L61.8 62.5 L60 64.6 Z" fill="#000" stroke="none"/>
+                  <path d="M54 66 Q57 70 60 66 Q63 70 66 66" stroke-width="2.5"/>
+                  <path d="M44 112 Q60 117 76 112" stroke-width="2.2"/>
+                  <path d="M21 55 Q17 61 19 67" stroke-width="2"/>
+                  <path d="M98 53 Q102 59 100 65" stroke-width="2"/>
+                </svg>
               </div>
-              <div class="rc-mascot-row" aria-hidden="true">
-                <svg class="rc-sparkle-svg" viewBox="0 0 24 64" aria-hidden="true">
-                  <path d="M12 2L14 9L21 11L14 13L12 20L10 13L3 11L10 9Z" fill="currentColor"/>
-                  <path d="M7 29L8.4 33L12.5 33.2L9.2 35.8L10.4 39.8L7 37.5L3.6 39.8L4.8 35.8L1.5 33.2L5.6 33Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-                  <path d="M16 46L17.2 50L21 51.2L17.2 52.4L16 56L14.8 52.4L11 51.2L14.8 50Z" fill="currentColor"/>
-                </svg>
-                <img class="rc-mascot-img" src="data:image/png;base64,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" alt="" aria-hidden="true">
-                <svg class="rc-sparkle-svg" viewBox="0 0 24 64" aria-hidden="true">
-                  <path d="M12 6L13.6 12.2L20 13.8L13.6 15.4L12 21.5L10.4 15.4L4 13.8L10.4 12.2Z" fill="currentColor"/>
-                  <path d="M16 31L17.4 35L21.5 35.2L18.2 37.8L19.4 41.8L16 39.5L12.6 41.8L13.8 37.8L10.5 35.2L14.6 35Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-                  <path d="M7 47L8.2 50.8L12 52L8.2 53.2L7 57L5.8 53.2L2 52L5.8 50.8Z" fill="currentColor"/>
-                </svg>
+              <div class="rc-speech">
+                <div class="rc-thanks rc-strong">★ THANK YOU<br>FOR VISITING! ★</div>
+                <div class="rc-speech-sub">✦ Jump • Play • Smile ✦</div>
               </div>
             </div>
             <div class="rc-rules">
@@ -7189,8 +7205,8 @@ FILE: RELEASE_MANIFEST.json
   "targetPrinter": "TVS RP 3200 Lite (80mm Thermal Receipt Printer)",
   "files": {
     "FunZuno_POS.html": {
-      "sha256": "39f1bf0af39ac4ee9e6395fc370439d688dc6f032e9ebd6e65154d5c83e7f409",
-      "bytes": 433198
+      "sha256": "c3e3275409e7b5c5f21543296fc536ef9392276d823bc25d5fe69e39a39caecb",
+      "bytes": 429220
     },
     "Start_FunZuno_POS.bat": {
       "sha256": "a1f1e5a9372030b1d135e2ca6e65369b68cce7c06f1debaa9ea575783d3e80de",

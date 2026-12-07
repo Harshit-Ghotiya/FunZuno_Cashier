@@ -2,6 +2,16 @@
 
 Newest entries are always added above older entries.
 
+## Apple Reminders UI Redesign (`feat/apple-reminders-ui`) — 2026-12-07
+
+- **Git Branch Structure:** Clean `v0.3.0` functional baseline is committed on `main` (`cd70203`); the **Theme 1 (Apple Reminders) + Font 1 (SF Pro / Segoe Variable) + Liquid Glass** visual redesign lives on branch `feat/apple-reminders-ui`. Run `git checkout main` anytime to revert cleanly to the pre-redesign `v0.3.0` UI without losing any v0.3.0 features.
+- **Visual System Updates (`FunZuno_POS.html`, `DESIGN.md`):**
+  - Neutral `#1c1c1e` (Dark) / `#f2f2f7` (Light) canvases, Apple Orange headings (`#ff9f0a` / `#b35c00`), native SF Pro / Segoe Variable display + body font stack (`--font-display`, `--font-sans`), themed `::selection`, `caret-color`, and slim scrollbars.
+  - Frosted **Liquid Glass** capsules for `.topbar-inner` and `.totalbar`, paired with Apple Green primary `Print & Start` pill (`--commit-bg` / `--commit-fg`).
+  - **Apple Reminders Smart Tiles:** Always-vibrant Sky Blue & Coral hero tiles for Trampoline & Soft Play, plus interactive `.game-card[data-game]` Smart Tiles that stay neutral when `qty === 0` and illuminate into per-game gradients (`.is-active` via `syncTileActiveStates()`, scrubbed on standalone export) when `qty > 0`.
+  - Apple Reminders hairline list rows with circular status rings for `.sess` live timers, macOS segmented payment picker `.seg`, Liquid Glass `.toast` pill, zero `border-left` stripes, and 100% preserved 80mm / 72mm thermal receipt styling (`#printable-receipt`, `@media print`).
+- **Verification:** `npm run check` (**PASS**, lint + 24/24 tests), browser visual verification across Dark & Light modes at `1280×800` (zero overflows, zero overlaps, zero console errors), deterministic `npm run build:release` (`Passed automated test suite; real hardware validation pending.`).
+
 ## v0.3.0 Release Summary & Checklist — 2026-12-07
 
 **Architecture & Agreed Decisions (for low-token continuation across sessions):**

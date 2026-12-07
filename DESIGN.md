@@ -2,28 +2,35 @@
 name: FunZuno POS
 description: Offline Trampoline Park & Soft Play point-of-sale design system
 colors:
-  primary: "#059669"
-  primary-hi: "#10b981"
-  primary-text: "#047857"
-  secondary: "#4f46e5"
-  secondary-hi: "#6366f1"
-  secondary-text: "#4338ca"
-  warning: "#f59e0b"
-  warning-text: "#b45309"
-  alarm: "#e11d48"
-  alarm-hi: "#f43f5e"
-  alarm-text: "#be123c"
-  neutral-bg: "#f5f5f7"
+  primary: "#1d7f36"
+  primary-hi: "#28cd41"
+  primary-text: "#1a7a33"
+  secondary: "#0066dc"
+  secondary-hi: "#0051b3"
+  secondary-text: "#005ecb"
+  accent: "#ff9500"
+  accent-dark: "#ff9f0a"
+  warning: "#ff9500"
+  warning-text: "#b35c00"
+  alarm: "#d70015"
+  alarm-hi: "#ff453a"
+  alarm-text: "#c90014"
+  neutral-bg: "#f2f2f7"
+  neutral-bg-dark: "#1c1c1e"
   neutral-surface: "#ffffff"
-  neutral-subtle: "#f1f5f9"
-  neutral-text: "#111827"
-  neutral-muted: "#64748b"
-  neutral-border: "rgba(0, 0, 0, 0.09)"
-  neutral-track: "#e2e8f0"
+  neutral-surface-dark: "#252527"
+  neutral-subtle: "#e9e9ef"
+  neutral-subtle-dark: "#2c2c2e"
+  neutral-text: "#1c1c1e"
+  neutral-text-dark: "#f5f5f7"
+  neutral-muted: "#5a5a60"
+  neutral-muted-dark: "#a1a1a6"
+  neutral-border: "rgba(0, 0, 0, 0.085)"
+  neutral-track: "#d1d1d6"
   emerald-subtle: "#ecfdf5"
   slate-dark: "#475569"
   slate-text: "#334155"
-  charcoal-text: "#0f172a"
+  charcoal-text: "#1c1c1e"
   ink-text: "#1e293b"
 typography:
   display:
@@ -163,17 +170,19 @@ components:
 
 ## Overview
 
-**Creative North Star: "The Play Arena Ledger"**
+**Creative North Star: "Apple Reminders Smart Tiles & Liquid Glass"**
 
-The Play Arena Ledger combines the frictionless, tactile clarity of Apple-grade consumer software with the authentic, utilitarian precision of physical 80mm thermal receipt roll printing. Designed for high-volume entertainment counters (trampoline parks and soft play arenas), the interface is split between high-velocity counter controls and an uncompromising physical paper preview.
+FunZuno POS (`feat/apple-reminders-ui`) pairs macOS Apple Reminders clarity (`#1c1c1e` dark / `#f2f2f7` light neutrals, warm Apple Orange section headings `#ff9f0a` / `#b35c00`, Smart Tiles, and minimalist circular-ring hairline timer rows) with frosted Apple Liquid Glass toolbars and checkout capsules (`backdrop-filter: blur(28px) saturate(180%)`), anchored against an uncompromising physical 80mm thermal paper receipt (`--font-mono`, `color-scheme: only light`).
 
-The layout prioritizes standing counter ergonomics: chunky, high-confidence steppers, instant click-scale tactile feedback (`transform: scale(0.96)`), high-visibility payment modes, and unmistakable session expiry alarms. Visual clutter is ruthlessly eliminated: no multi-tier modal hierarchies, no low-contrast pastels, and no extraneous decorative illustrations.
+The layout prioritizes standing counter ergonomics: gradient Smart Tiles for primary admissions (`Trampoline Park` Sky Blue, `Soft Play` Coral), interactive Smart Tiles for `Arcade & Quick Games` that illuminate with per-game gradients only when `qty > 0` (`.game-card.is-active` via `syncTileActiveStates()`), macOS segmented payment pills, and unmistakable Apple Red expiry alarms. Visual clutter is eliminated while keeping thermal receipt fidelity 100% untouched.
 
 **Key Characteristics:**
-- **Zero-Latency Tactile Controls:** High-target steppers and touch-ready buttons designed for rapid one-click inputs.
-- **Color-Coded Semantic Domains:** Kinetic Emerald strictly governs cash admission and primary commitments; Electric Indigo commands UPI digital flows; Amber warns of session limits; Urgent Rose fires upon timer expiration.
-- **Dual Visual Worlds:** Polished, translucent modern desktop UI (`--bg-app`, glass headers, frosted dialogs) paired with an unstyled, physically truthful monochrome 80mm thermal paper receipt (`--font-mono`).
-- **Dark Mode Parity:** Seamless automatic and manual switching via `[data-theme="dark"]` maintaining complete contrast compliance.
+- **Smart Tiles:** Hero admissions stay brightly tiled; the 4 Arcade cards stay calm neutral when `0` and light up with gradient tiles when added.
+- **Liquid Glass Chrome:** `.topbar-inner` and `.totalbar` float as frosted translucent capsules with specular hairline highlights.
+- **Native Typography:** SF Pro Text / SF Pro Display (`--font-sans`, `--font-display`) on macOS falling back cleanly to Segoe UI Variable / Segoe UI on Windows counter PCs (zero external fonts).
+- **Color-Coded Semantic Domains:** Apple Green commits (`#1d7f36` / `#30d158`), Apple Blue secondary/UPI controls (`#0066dc` / `#0068db`), Apple Orange headings & warnings (`#ff9500` / `#ff9f0a`), and Apple Red expiry/delete alarms (`#d70015` / `#d9261e`).
+- **Dual Visual Worlds:** Frosted desktop UI paired with strictly light physical monochrome 80mm thermal paper (`--font-mono`).
+- **Dark Mode Parity:** Seamless automatic and manual switching via `[data-theme="dark"]` maintaining WCAG AA 4.5:1+ contrast compliance.
 
 ## Colors
 
@@ -204,7 +213,7 @@ The color palette is purposefully functional, pairing energetic play accents wit
 
 ## Typography
 
-**Display & Body Font:** `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, system-ui, Roboto, sans-serif`
+**Display & Body Font:** `-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif` (and `"SF Pro Display"` on headings)
 **Thermal Receipt & Monospace Font:** `"Courier New", Courier, Consolas, monospace`
 
 **Character:** Utilitarian, crisp, and high-legibility. Modern clean sans-serif for counter operations contrasted with rigid, fixed-pitch monospace for physical thermal receipt simulation.

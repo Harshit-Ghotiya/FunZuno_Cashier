@@ -913,8 +913,8 @@ mod tests {
         let mut p = sample_payload(None);
         p.title = "TAX INVOICE".into();
         p.is_gst_invoice = Some(true);
-        p.receipt_no = "FZG/26-27/0001".into();
-        p.barcode_value = "FZG/26-27/0001".into();
+        p.receipt_no = "FZG-101226-001".into();
+        p.barcode_value = "FZG-101226-001".into();
         p.header_logo_raster = Some(RasterBitmapPayload {
             width: 384,
             height: 2,
@@ -962,7 +962,7 @@ mod tests {
         assert!(text.contains("Powered by Kuchaman Indoor Gaming Zone"));
         assert!(text.contains("GSTIN: 27AABCF1234A1Z5"));
         assert!(text.contains("Invoice No:"));
-        assert!(text.contains("#FZG/26-27/0001"));
+        assert!(text.contains("#FZG-101226-001"));
         assert!(text.contains("[SAC 999691]"));
         assert!(text.contains("[HSN 6115]"));
         assert!(text.contains("Total Taxable Value:"));
@@ -970,7 +970,18 @@ mod tests {
         // Header logo (48 bytes wide, 2px tall) + footer mascot banner (68 bytes wide, 2px tall)
         assert!(bytes.windows(8).any(|w| w == [0x1D, 0x76, 0x30, 0x00, 48, 0, 2, 0]));
         assert!(bytes.windows(8).any(|w| w == [0x1D, 0x76, 0x30, 0x00, 68, 0, 2, 0]));
-        assert!(bytes.windows(4 + 14).any(|w| w == b"\x1d\x6b\x45\x0eFZG/26-27/0001"));
+        // 14-char daily DDMMYY GST invoice stays at bold module width 2 (GS w 2)
+        assert!(bytes.windows(3).any(|w| w == [0x1D, 0x77, 2]));
+        assert!(bytes.windows(4 + 14).any(|w| w == b"\x1d\x6b\x45\x0eFZG-101226-001"));
+
+        // 15-char daily GST invoice (>999/day) auto-scales module width to 1 (GS w 1)
+        let mut p_wide = sample_payload(None);
+        p_wide.is_gst_invoice = Some(true);
+        p_wide.receipt_no = "FZG-101226-1000".into();
+        p_wide.barcode_value = "FZG-101226-1000".into();
+        let wide_bytes = build_receipt_escpos(&p_wide).unwrap();
+        assert!(wide_bytes.windows(3).any(|w| w == [0x1D, 0x77, 1]));
+        assert!(wide_bytes.windows(4 + 15).any(|w| w == b"\x1d\x6b\x45\x0fFZG-101226-1000"));
     }
 
     #[test]

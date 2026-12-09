@@ -2533,13 +2533,15 @@ test('v0.4.0 upgrades: logo/firmName/mascot rasters, Fresh Grip Socks, Consumer 
   assert.equal(nonGstPayload.footerBannerRaster.width, 540);
   api.resetAll(false);
 
-  // 2e. Rule 46 FY serials & multi-rate all-inclusive GST calculation (18% + 5%)
+  // 2e. Rule 46 daily DDMMYY serials & multi-rate all-inclusive GST calculation (18% + 5%)
   assert.equal(api.getIndianFinancialYear('2026-12-09'), '26-27');
   assert.equal(api.getIndianFinancialYear('2027-03-31'), '26-27');
   assert.equal(api.getIndianFinancialYear('2027-04-01'), '27-28');
-  const inv1 = api.formatGstInvoiceNo('26-27', 1);
-  assert.equal(inv1, 'FZG/26-27/0001');
+  const inv1 = api.formatGstInvoiceNo('2026-12-10', 1);
+  assert.equal(inv1, 'FZG-101226-001');
   assert.ok(inv1.length <= 16, 'Rule 46 serial must stay <= 16 chars');
+  assert.equal(api.formatGstInvoiceNo('2026-12-10', 1000), 'FZG-101226-1000');
+  assert.ok(api.formatGstInvoiceNo('2026-12-10', 99999).length <= 16, 'Rule 46 serial must stay <= 16 chars even at 5-digit daily volume');
 
   api.applyParkConfig({
     ...api.state.park,
@@ -2865,4 +2867,273 @@ test('retention policy: Non-GST backup removed, prior-day Non-GST auto-purged on
   assert.equal(await api.maybeAutoWeeklyGstBackup(false), true);
   assert.equal(weeklySaves.length, 2);
   assert.equal(weeklySaves[1].filename, 'FunZuno_GST_Weekly_Backup_2026-12-17.json');
+});
+
+test('v0.4.1 upgrades: daily FZG-DDMMYY-001 serials, delete/clear rewind, one-time launch reset, auto return discount + Void Discount, and Save Only (F8) mode', async () => {
+  // 1. Static checks for Save Only button, F8 shortcut, Void Discount label, and Rust pre-update snapshot
+  assert.match(html, /id="saveOnlyBtn"[^>]*data-action="save-only"/);
+  assert.match(html, /F8<\/kbd>\s*Save Only/);
+  assert.match(html, /id="removeReturnDiscountBtn"[^>]*>Void Discount \(Unverified\)<\/button>/);
+  const vaultRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'vault.rs'), 'utf8');
+  const updaterRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'updater.rs'), 'utf8');
+  assert.match(vaultRs, /pub fn snapshot_vault_before_update/);
+  assert.match(updaterRs, /snapshot_vault_before_update/);
+
+  // 2. Full runtime sandbox test
+  const elements = new Map();
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (...c) => c.forEach((x) => set.add(x)),
+      remove: (...c) => c.forEach((x) => set.delete(x)),
+      toggle: (c, f) => { if (f === undefined) { if (set.has(c)) set.delete(c); else set.add(c); } else if (f) set.add(c); else set.delete(c); },
+      contains: (c) => set.has(c)
+    };
+  };
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, open: false, disabled: false,
+        src: '', style: {}, dataset: {}, options: [],
+        classList: makeClassList(),
+        setAttribute(k, v) { this[k] = v; },
+        removeAttribute(k) { delete this[k]; },
+        getAttribute(k) { return this[k] ?? null; },
+        toggleAttribute() {},
+        appendChild() {},
+        append() {},
+        replaceChildren() {},
+        focus() {},
+        showModal() { this.open = true; },
+        close() { this.open = false; },
+        addEventListener() {},
+        querySelector: () => null,
+        querySelectorAll: () => []
+      });
+    }
+    return elements.get(id);
+  };
+
+  const store = new Map();
+  let printInvocations = 0;
+  const toasts = [];
+  const winMock = {
+    crypto: globalThis.crypto,
+    innerWidth: 1440,
+    scrollX: 0,
+    scrollY: 0,
+    scrollTo() {},
+    confirm: () => true,
+    print: () => { printInvocations += 1; },
+    addEventListener() {},
+    setTimeout: () => 1,
+    setInterval: () => 1,
+    clearTimeout() {},
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }
+  };
+  const ctx = {
+    window: winMock,
+    document: {
+      getElementById: (id) => getEl(id),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => getEl(`el_${Math.random()}`),
+      createElementNS: () => getEl(`svg_${Math.random()}`),
+      documentElement: { outerHTML: '<html></html>', getAttribute: () => null, setAttribute() {}, removeAttribute() {}, classList: makeClassList(), style: { setProperty() {} } },
+      body: { appendChild() {}, scrollTop: 0, classList: makeClassList() },
+      addEventListener() {}
+    },
+    localStorage: {
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null,
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); }
+    },
+    navigator: { userAgent: 'node-test' },
+    crypto: globalThis.crypto,
+    TextEncoder, TextDecoder, Uint8Array, DataView, ArrayBuffer, Blob,
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    toasts,
+    console
+  };
+
+  const start = runtime.indexOf('const PRISTINE_DOCUMENT_HTML');
+  const end = runtime.indexOf("window.addEventListener('load', initializeFunZuno");
+  vm.runInNewContext(`${runtime.slice(start, end)}
+    showToast = (msg, tone) => { toasts.push({ msg, tone }); };
+    this.__api = {
+      state,
+      get memoryVault() { return memoryVault; },
+      set memoryVault(v) { memoryVault = v; },
+      get archiveVault() { return archiveVault; },
+      set archiveVault(v) { archiveVault = v; },
+      get liveSessions() { return liveSessions; },
+      set liveSessions(v) { liveSessions = v; },
+      get memoryCustomers() { return memoryCustomers; },
+      set memoryCustomers(v) { memoryCustomers = v; },
+      setReady(dek) { vaultPassphrase = dek; vaultReady = true; storageReady = true; startupComplete = true; vaultReadOnly = false; activeOwnerPassphrase = 'OwnerSecret#2026'; },
+      setPreInit(dek) { vaultPassphrase = dek; vaultReady = true; storageReady = true; startupComplete = false; vaultReadOnly = false; activeOwnerPassphrase = 'OwnerSecret#2026'; },
+      generateRandomDek,
+      createAuthEnvelope,
+      encryptJsonWithKey,
+      createEncryptionContext,
+      applyParkConfig,
+      normalizeConfig,
+      normalizeRecord,
+      formatBusinessDateStamp,
+      formatGstInvoiceNo,
+      formatNonGstReceiptNo,
+      isGstReceiptNo,
+      loadGstSequenceNumber,
+      reconcileGstSequenceForDate,
+      ensureNextGstSequence,
+      getActiveReceiptPreviewNo,
+      triggerPrint,
+      deleteReceiptById,
+      deleteSelectedPeriodHistory,
+      finishInitialization,
+      updateReturnCustomerUI,
+      applyReturnDiscount,
+      removeReturnDiscount,
+      computeTotals,
+      resetAll,
+      getLocalDateKey,
+      formatEmailDisplayShopName,
+      persistStateBundle
+    };
+  `, ctx);
+
+  const api = ctx.__api;
+  const dek = api.generateRandomDek();
+  store.set('funzuno_auth_envelope_v1', await api.createAuthEnvelope(dek, 'OwnerSecret#2026', 'Cashier#2026'));
+  api.setReady(dek);
+
+  // 2a. Daily DDMMYY GST format + legacy FZG/ recognition + email display-name normalization
+  assert.equal(api.formatBusinessDateStamp('2026-12-10'), '101226');
+  assert.equal(api.formatGstInvoiceNo('2026-12-10', 1), 'FZG-101226-001');
+  assert.equal(api.formatNonGstReceiptNo(1), 'FZ-001');
+  assert.equal(api.formatNonGstReceiptNo(1001), 'FZ-1001');
+  assert.equal(api.isGstReceiptNo('FZG-101226-001'), true);
+  assert.equal(api.isGstReceiptNo('FZG/26-27/0001'), true);
+  assert.equal(api.isGstReceiptNo('FZ-001'), false);
+  assert.equal(api.formatEmailDisplayShopName('FUNZUNO'), 'FunZuno POS');
+  assert.equal(api.formatEmailDisplayShopName('FunZuno Park'), 'FunZuno Park');
+
+  // 2b. Legacy v0.4.0 stale { fy: '26-27', seq: 3 } recovers cleanly to 001 when no today GST invoices exist
+  const encCtx = await api.createEncryptionContext();
+  store.set('funzuno_gst_seq_v1', await api.encryptJsonWithKey({ schemaVersion: 3, appVersion: 'v0.4.0', kind: 'gst-sequence', fy: '26-27', seq: 3 }, encCtx.key, encCtx.salt));
+  api.memoryVault = {};
+  api.archiveVault = {};
+  await api.loadGstSequenceNumber();
+  const todayKey = api.getLocalDateKey(new Date(), true);
+  assert.equal(api.state.gstSequence.dateKey, todayKey);
+  assert.equal(api.state.gstSequence.seq, 1, 'Legacy stale FY counter 0003 must reset to 1 for today');
+
+  // 2c. Save Only (skipPrint: true) logs 3 GST invoices without firing window.print(), starts 62m timer, and rewinds properly on delete
+  api.applyParkConfig({ ...api.state.park, gstInvoicingEnabled: true, gstin: '08AABCF1234A1Z5', trampPrice: 500, socksPrice: 49, v041LaunchResetDone: true });
+  for (let i = 1; i <= 3; i += 1) {
+    api.resetAll(false);
+    getEl('customerNameInput').value = `Guest ${i}`;
+    getEl('customerPhoneInput').value = `987654321${i}`;
+    api.state.quantities.trampoline = 1;
+    await api.triggerPrint(true, { skipPrint: true });
+  }
+  assert.equal(printInvocations, 0, 'Save Only (skipPrint: true) must NEVER call window.print()');
+  assert.equal(api.liveSessions.length, 3, 'Save Only must still auto-start 62-min timers for admissions');
+  assert.equal(api.memoryVault[todayKey].length, 3);
+  const expectedNo = (n) => api.formatGstInvoiceNo(todayKey, n);
+  assert.deepEqual([...api.memoryVault[todayKey].map((r) => r.receiptNo)], [expectedNo(1), expectedNo(2), expectedNo(3)]);
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(4));
+  assert.equal(api.state.lastPrintedBill?.receiptNo, expectedNo(3), 'Save Only must populate lastPrintedBill for Reprint Last');
+
+  // Delete last invoice (#003) -> next serial MUST rewind to #003!
+  const rec3 = api.memoryVault[todayKey][2];
+  const del3 = await api.deleteReceiptById(todayKey, rec3.recordId, rec3.receiptNo, true);
+  assert.equal(del3.deleted, true);
+  assert.equal(api.state.gstSequence.seq, 3, 'Deleting last GST invoice #003 must rewind next serial to #003');
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(3));
+
+  // Re-issue #003, then delete MIDDLE invoice #002 -> next MUST stay #004 (no collision with #003!)
+  api.resetAll(false);
+  api.state.quantities.socks = 1;
+  await api.triggerPrint(true, { skipPrint: true });
+  assert.equal(api.memoryVault[todayKey][2].receiptNo, expectedNo(3), 'Re-issued invoice must reuse rewound #003');
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(4));
+  const rec2 = api.memoryVault[todayKey][1];
+  await api.deleteReceiptById(todayKey, rec2.recordId, rec2.receiptNo, true);
+  assert.equal(api.state.gstSequence.seq, 4, 'Deleting middle invoice #002 while #003 exists must keep next at #004');
+
+  // Clear all GST period history -> next MUST reset to #001!
+  api.liveSessions = [];
+  api.state.reportLedger = 'gst';
+  api.state.reportFilter = { mode: 'today' };
+  await api.deleteSelectedPeriodHistory();
+  assert.equal(api.state.gstSequence.seq, 1, 'Clearing all GST receipts for today must reset next serial to #001');
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(1));
+
+  // 2d. Returning customer auto-popup + auto-apply + Void Discount (Unverified) + Re-Apply
+  const fourDaysAgo = new Date();
+  fourDaysAgo.setDate(fourDaysAgo.getDate() - 4);
+  const priorDateKey = `${fourDaysAgo.getFullYear()}-${String(fourDaysAgo.getMonth() + 1).padStart(2, '0')}-${String(fourDaysAgo.getDate()).padStart(2, '0')}`;
+  api.memoryCustomers = {
+    '9811223344': { phone: '9811223344', name: 'Aarav', firstVisitDate: priorDateKey, lastVisitDate: priorDateKey, visitCount: 2, totalSpend: 1000, lastReturnDiscountDate: '' }
+  };
+  api.resetAll(false);
+  api.state.quantities.trampoline = 1;
+  getEl('customerPhoneInput').value = '9811223344';
+  api.updateReturnCustomerUI(true);
+  assert.equal(getEl('customerNameInput').value, 'Aarav', 'Known returning customer name auto-filled');
+  assert.equal(api.state.discountPercent, 15, 'Eligible 4-day return customer must auto-apply 15% OFF immediately');
+  assert.equal(api.state.discountSource, 'RETURN_7D');
+  assert.equal(getEl('returnCustomerBanner').classList.contains('hidden'), false);
+  assert.equal(getEl('removeReturnDiscountBtn').classList.contains('hidden'), false, 'Void Discount button must be shown');
+
+  // Cashier clicks Void Discount (customer cannot verify phone) -> discount cleared & stays voided on subsequent UI refreshes
+  api.removeReturnDiscount();
+  assert.equal(api.state.discountPercent, 0);
+  assert.equal(api.state.discountSource, 'NONE');
+  assert.equal(api.state.returnDiscountVoidedPhone, '9811223344');
+  api.updateReturnCustomerUI(false);
+  assert.equal(api.state.discountPercent, 0, 'Voided return discount must NOT auto-reapply on the same bill');
+  assert.equal(getEl('applyReturnDiscountBtn').classList.contains('hidden'), false, 'Re-Apply button must be shown after voiding');
+
+  // Cashier clicks Re-Apply after customer verifies phone -> 15% restored!
+  api.applyReturnDiscount();
+  assert.equal(api.state.discountPercent, 15);
+  assert.equal(api.state.discountSource, 'RETURN_7D');
+  assert.equal(api.state.returnDiscountVoidedPhone, '');
+
+  // 2e. One-time v0.4.1 pre-launch clean reset clears old test receipts, resets counters to #001, preserves Customer DB & settings, and never runs twice
+  api.applyParkConfig({ ...api.state.park, shop: 'FUNZUNO', gstin: '08AABCF1234A1Z5', v041LaunchResetDone: false });
+  api.memoryVault = {
+    [todayKey]: [api.normalizeRecord({ receiptNo: 'FZ-1003', taxLedger: 'non_gst', customerName: 'Test Guest', customerPhone: '9800112233', trampolineQty: 1, grandTotal: 500, grandTotalPaise: 50000 }, todayKey, 0)]
+  };
+  api.state.receiptSequence = 1004;
+  api.state.gstSequence = { dateKey: todayKey, fy: '26-27', seq: 9 };
+  await api.persistStateBundle();
+
+  // First boot on v0.4.1 -> one-time reset runs!
+  api.setPreInit(dek);
+  const initOk1 = await api.finishInitialization();
+  assert.equal(initOk1, true);
+  assert.equal(Object.keys(api.memoryVault).length, 0, 'One-time v0.4.1 reset clears pre-launch test receipts');
+  assert.equal(api.state.receiptSequence, 1, 'Non-GST counter resets to 1 (#FZ-001)');
+  assert.equal(api.state.gstSequence.seq, 1, 'GST counter resets to 1 (#FZG-DDMMYY-001)');
+  assert.equal(api.state.park.v041LaunchResetDone, true, 'v041LaunchResetDone flag persisted');
+  assert.equal(api.state.park.gstin, '08AABCF1234A1Z5', 'Park settings preserved across one-time reset');
+  assert.ok(api.memoryCustomers['9800112233'], 'Customer phone banked into Customer DB before clearing test receipts');
+
+  // Add a real post-launch GST receipt and reboot -> reset MUST NOT run a second time!
+  api.resetAll(false);
+  api.state.quantities.socks = 1;
+  await api.triggerPrint(true, { skipPrint: true });
+  assert.equal(api.memoryVault[todayKey].length, 1);
+  api.setPreInit(dek);
+  const initOk2 = await api.finishInitialization();
+  assert.equal(initOk2, true);
+  assert.equal(api.memoryVault[todayKey].length, 1, 'Subsequent boots/updates MUST preserve all receipts once v041LaunchResetDone is true');
+  assert.equal(api.state.gstSequence.seq, 2, 'Subsequent boots MUST keep GST counter intact');
 });

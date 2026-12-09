@@ -2,6 +2,23 @@
 
 Newest entries are always added above older entries.
 
+## v0.4.1 — Daily DDMMYY GST Serials, Delete Rewind, Save-Only Mode, Auto Return Discount, Email Deliverability & Pre-Update Snapshots — 2026-12-09
+
+- **Daily Date-Embedded GST Serials & Automatic Rewind on Delete (`FunZuno_POS.html`, `src-tauri/src/escpos.rs`):**
+  - Switched GST invoice serials to **`FZG-DDMMYY-001`** (14 chars `<= 16` per GST Rule 46(b), bold `GS w 2` Code 39 thermal barcode, auto-expanding cleanly up to `99999`/day = 16 chars) so customer receipts never expose cumulative annual volume, while keeping legacy `FZG/26-27/####` records recognized via `isGstReceiptNo()`.
+  - Added `reconcileGstSequenceForDate(..., { allowRewind })` wired into `deleteReceiptById()` and `deleteSelectedPeriodHistory()` (with full rollback on save failure) so deleting the last GST invoice (`003`) rewinds the next serial back to `003`, clearing all GST invoices resets to `001`, and deleting a middle invoice (`002` while `003` exists) safely stays at `004`.
+  - Added a one-time `v0.4.1` pre-launch clean reset (`v041LaunchResetDone`) that preserves passwords, Park & QR settings, and Private Customer DB while clearing pre-launch test receipts/sessions and resetting counters cleanly to `#FZ-001` and `#FZG-DDMMYY-001` (never re-runs on future boots or updates `v0.4.2+`).
+- **Returning Customer Auto-Popup, Auto-Apply & Void Discount (`FunZuno_POS.html`):**
+  - Entering an eligible returning customer's 10-digit mobile number now immediately pops up `#returnCustomerBanner` and auto-applies their return discount (1–7d 15% / 8–30d 10% on admissions only).
+  - Added 1-click **Void Discount (Unverified)** (`removeReturnDiscount()`) to clear the discount and block re-auto-apply for that phone on the current bill when the customer cannot verify phone possession, plus **Re-Apply** (`applyReturnDiscount()`) if they verify afterward.
+- **Save Only (No Print) Checkout Option (`FunZuno_POS.html`):**
+  - Added `#saveOnlyBtn` (`data-action="save-only"`, shortcut `F8`) in `.totalbar .actions` and extended `triggerPrint(andReset, { skipPrint })` to durably log receipts, update Customer DB, start 62-minute timers, and populate `Reprint Last` without firing the printer.
+- **Gmail / Apple Mail Junk-Folder Placement Fix (`src-tauri/src/mailer.rs`, `FunZuno_POS.html`):**
+  - Omitted `.message_id(...)` in `lettre` 0.11 so Gmail SMTP assigns a verified relay `Message-ID` (zero `.local` / `localhost` headers), added `Reply-To`, normalized all-caps `FUNZUNO` → `FunZuno POS`, replaced spam-trigger test wording with natural business copy, stripped whitespace from pasted 16-char Google App Passwords using `Zeroizing<String>`, and added RFC 5322 Rust unit tests.
+- **Update Data-Safety Hardening (`src-tauri/src/vault.rs`, `src-tauri/src/updater.rs`, `FunZuno_POS.html`):**
+  - Added automatic `snapshot_vault_before_update()` in `app_install_update` copying all `*.dat` files into `app_data_dir()/vault/pre-update-backups/` (retaining last 5 snapshots) before installing any update, and surfaced a visible startup toast whenever prior-day Non-GST receipts are auto-purged on a new business day.
+- **Hardware Validation Note:** Physical Windows counter PC, TVS RP 3200 Lite printing, and live Gmail SMTP inbox placement: **Passed automated test suite; real hardware validation pending.**
+
 ## v0.4.0 — Real Tauri WKWebView Top-Gap Root-Cause Fix, Window Clamping, POS Micro-Interactions & Rust Hardening — 2026-12-09
 
 - **Real Tauri Production App Top-Gap Root-Cause Fix (`src-tauri/tauri.conf.json`, `FunZuno_POS.html`):**

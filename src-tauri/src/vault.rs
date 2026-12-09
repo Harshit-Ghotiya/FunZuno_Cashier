@@ -443,6 +443,95 @@ pub fn save_weekly_gst_backup_in_dir(
     Ok(target.to_string_lossy().to_string())
 }
 
+fn sanitize_version_tag(raw: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .take(24)
+        .collect();
+    if cleaned.is_empty() {
+        "unknown".to_string()
+    } else {
+        cleaned
+    }
+}
+
+pub fn snapshot_vault_before_update(
+    dir: &Path,
+    from_version: &str,
+    to_version: &str,
+) -> Result<PathBuf, String> {
+    snapshot_vault_before_update_with_limit(dir, from_version, to_version, 5)
+}
+
+fn snapshot_vault_before_update_with_limit(
+    dir: &Path,
+    from_version: &str,
+    to_version: &str,
+    max_keep: usize,
+) -> Result<PathBuf, String> {
+    fs::create_dir_all(dir)
+        .map_err(|e| format!("Could not access vault dir '{}': {e}", dir.display()))?;
+    let backups_root = dir.join("pre-update-backups");
+    fs::create_dir_all(&backups_root)
+        .map_err(|e| format!("Could not create pre-update-backups dir: {e}"))?;
+
+    let epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let snap_name = format!(
+        "{epoch:012}_{seq:04}_v{}_to_v{}",
+        sanitize_version_tag(from_version),
+        sanitize_version_tag(to_version)
+    );
+    let snap_dir = backups_root.join(&snap_name);
+    fs::create_dir_all(&snap_dir)
+        .map_err(|e| format!("Could not create pre-update snapshot dir: {e}"))?;
+
+    let entries = fs::read_dir(dir)
+        .map_err(|e| format!("Could not read vault dir for pre-update snapshot: {e}"))?;
+    for item in entries {
+        let item = item.map_err(|e| format!("Vault snapshot entry error: {e}"))?;
+        let path = item.path();
+        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("dat") {
+            continue;
+        }
+        let Some(fname) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let bytes = fs::read(&path)
+            .map_err(|e| format!("Failed reading '{}' for pre-update snapshot: {e}", path.display()))?;
+        atomic_write_bytes(&snap_dir.join(fname), &bytes)?;
+    }
+
+    let keep = max_keep.max(1);
+    if let Ok(read_snaps) = fs::read_dir(&backups_root) {
+        let mut dirs: Vec<(String, PathBuf)> = read_snaps
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let p = e.path();
+                if p.is_dir() {
+                    Some((e.file_name().to_string_lossy().to_string(), p))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        dirs.sort_by(|a, b| a.0.cmp(&b.0));
+        if dirs.len() > keep {
+            let remove_count = dirs.len() - keep;
+            for (_, old_dir) in dirs.into_iter().take(remove_count) {
+                let _ = fs::remove_dir_all(old_dir);
+            }
+        }
+    }
+
+    Ok(snap_dir)
+}
+
 #[tauri::command]
 pub fn vault_load_all(
     app: tauri::AppHandle,
@@ -742,6 +831,39 @@ mod tests {
         assert!(save_safety_backup_in_dir(&dir, "dir\\evil.json", "{}").is_err());
         let saved = save_safety_backup_in_dir(&dir, "pre_restore_2026-12-09.json", "{}").unwrap();
         assert!(Path::new(&saved).exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pre_update_snapshot_copies_all_dat_files_and_prunes_oldest() {
+        let dir = temp_test_dir("pre_update_snap");
+        write_key_in_dir(&dir, "funzuno_auth_envelope_v1", r#"{"enc":"auth"}"#).unwrap();
+        write_key_in_dir(&dir, "funzuno_encrypted_vault_v1", "ENC_V1:s:i:c").unwrap();
+        write_key_in_dir(&dir, "funzuno_customers_v1", "ENC_V1:s:i:cust").unwrap();
+
+        let mut last_snap = PathBuf::new();
+        for idx in 1..=7 {
+            last_snap = snapshot_vault_before_update_with_limit(
+                &dir,
+                "0.4.0",
+                &format!("0.4.{idx}"),
+                5,
+            )
+            .unwrap();
+        }
+        assert!(last_snap.join("funzuno_auth_envelope_v1.dat").exists());
+        assert_eq!(
+            fs::read_to_string(last_snap.join("funzuno_customers_v1.dat")).unwrap(),
+            "ENC_V1:s:i:cust"
+        );
+
+        let backups_root = dir.join("pre-update-backups");
+        let count = fs::read_dir(&backups_root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().is_dir())
+            .count();
+        assert_eq!(count, 5, "must retain only the latest 5 pre-update snapshots");
         let _ = fs::remove_dir_all(&dir);
     }
 }

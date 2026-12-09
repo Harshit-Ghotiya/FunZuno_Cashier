@@ -1,6 +1,6 @@
 ================================================================================
 FUNZUNO POS — COMPLETE CODEBASE BUNDLE
-Release: v0.4.0
+Release: v0.4.1
 Target Hardware: TVS RP 3200 Lite (80mm Thermal Receipt Printer)
 ================================================================================
 
@@ -793,10 +793,12 @@ FILE: FunZuno_POS.html
     }
     .totalbar .lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--text-2); }
     .totalbar .amt { font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.1; }
-    .totalbar .actions { display: flex; flex-wrap: wrap; gap: .42rem; }
-    .totalbar .btn-white { border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text); border: 1px solid var(--border); padding: .56rem .95rem; }
+    .totalbar .actions { display: flex; flex-wrap: wrap; gap: .38rem; }
+    .totalbar .btn-subtle { border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text); border: 1px solid var(--border); padding: .52rem .78rem; }
+    .totalbar .btn-subtle:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-surface); }
+    .totalbar .btn-white { border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--text); border: 1px solid var(--border); padding: .52rem .82rem; }
     .totalbar .btn-white:hover:not(:disabled) { border-color: var(--border-strong); background: var(--bg-surface); }
-    .totalbar .btn-dark { border-radius: var(--radius-pill); background: var(--commit-bg); color: var(--commit-fg); border-color: transparent; padding: .56rem 1.05rem; box-shadow: var(--shadow-sm); }
+    .totalbar .btn-dark { border-radius: var(--radius-pill); background: var(--commit-bg); color: var(--commit-fg); border-color: transparent; padding: .52rem .92rem; box-shadow: var(--shadow-sm); }
     .totalbar .btn-dark:hover:not(:disabled) { filter: brightness(1.06); }
     .commit-status { font-size: 12px; color: var(--t-emerald); font-weight: 700; margin-top: .1rem; }
 
@@ -1138,9 +1140,9 @@ FILE: FunZuno_POS.html
       .stepper .btn { width: 1.8rem; height: 1.8rem; }
       .game-card { padding: .46rem .58rem; gap: .34rem; }
       .game-card[data-game="socks"] { padding: .42rem .62rem; }
-      .totalbar { padding: .52rem .8rem; }
-      .totalbar .amt { font-size: 1.45rem; }
-      .totalbar .btn-white, .totalbar .btn-dark { padding: .48rem .88rem; }
+      .totalbar { padding: .5rem .78rem; }
+      .totalbar .amt { font-size: 1.42rem; }
+      .totalbar .btn-subtle, .totalbar .btn-white, .totalbar .btn-dark { padding: .44rem .72rem; font-size: 13px; }
       dialog { max-height: 94dvh; }
       .dlg-head { padding: .82rem 1.2rem .7rem; }
       .dlg-scroll, .dlg-body { padding: .75rem 1.2rem .95rem; }
@@ -1356,7 +1358,7 @@ FILE: FunZuno_POS.html
         <div>
           <div class="row">
             <h1>FunZuno POS</h1>
-            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.0</span>
+            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.1</span>
             <span class="badge badge-emerald topbar-hw-badge">TVS RP 3200 Lite</span>
             <span id="headerGstBadge" class="badge badge-amber hidden" title="GST Tax Invoicing is active (toggle in Reports &amp; Tracker)">GST INVOICING ON</span>
             <span class="badge badge-subtle mono" title="Computer date (vault key)">
@@ -1429,6 +1431,7 @@ FILE: FunZuno_POS.html
           <span class="key subtle"><kbd class="t-indigo">F2</kbd> Soft Play</span>
           <span class="key subtle"><kbd class="t-amber">F3</kbd> +15m</span>
           <span class="key subtle"><kbd class="t-amber">F4</kbd> +30m</span>
+          <span class="key subtle"><kbd class="t-sky">F8</kbd> Save Only</span>
           <span class="key subtle"><kbd class="t-emerald">F9</kbd> Print</span>
           <span class="key subtle"><kbd class="t-emerald">F10</kbd>/<kbd class="t-emerald">Enter</kbd> Print &amp; Next</span>
         </div>
@@ -1461,7 +1464,7 @@ FILE: FunZuno_POS.html
             </div>
             <div class="row wrap" style="gap:.4rem">
               <button type="button" id="applyReturnDiscountBtn" class="btn btn-emerald btn-sm hidden" data-action="apply-return-discount">Apply Return Discount</button>
-              <button type="button" id="removeReturnDiscountBtn" class="btn btn-subtle btn-sm hidden" data-action="remove-return-discount">Remove Discount</button>
+              <button type="button" id="removeReturnDiscountBtn" class="btn btn-soft-rose btn-sm hidden" data-action="remove-return-discount" title="Void auto-applied return discount if customer cannot verify possession of this mobile number">Void Discount (Unverified)</button>
             </div>
           </div>
         </div>
@@ -1802,10 +1805,13 @@ FILE: FunZuno_POS.html
           <div id="commitStatus" class="commit-status hidden"></div>
         </div>
         <div class="actions">
-          <button type="button" id="printReceiptBtn" class="btn btn-white btn-lg" data-action="print" data-reset="0" title="Print & log receipt (F9) — keeps the bill on screen for a reprint">
+          <button type="button" id="saveOnlyBtn" class="btn btn-subtle btn-lg" data-action="save-only" title="Save receipt &amp; start the 62-min timer without printing paper (F8)">
+            <svg class="ic t-sky"><use href="#i-save"/></svg><span id="saveOnlyBtnLabel">Save Only</span>
+          </button>
+          <button type="button" id="printReceiptBtn" class="btn btn-white btn-lg" data-action="print" data-reset="0" title="Print &amp; log receipt (F9) — keeps the bill on screen for a reprint">
             <svg class="ic t-emerald"><use href="#i-printer"/></svg><span id="printReceiptBtnLabel">Print Receipt</span>
           </button>
-          <button type="button" id="printStartBtn" class="btn btn-dark btn-lg" data-action="print" data-reset="1" title="Print, start the 62-min timer & reset for the next customer (F10 / Enter)">
+          <button type="button" id="printStartBtn" class="btn btn-dark btn-lg" data-action="print" data-reset="1" title="Print, start the 62-min timer &amp; reset for the next customer (F10 / Enter)">
             <svg class="ic"><use href="#i-play"/></svg><span id="printStartBtnLabel">Print &amp; Start</span>
           </button>
         </div>
@@ -2481,7 +2487,7 @@ FILE: FunZuno_POS.html
       <div id="desktopUpdaterSettingsBox" class="panel subtle stack-sm desktop-only">
         <div class="row-between wrap">
           <span class="row fw-800" style="font-size:14px"><svg class="ic t-indigo"><use href="#i-download"/></svg> App Updates (GitHub Releases)</span>
-          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.0 • Offline Ready</span>
+          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.1 • Offline Ready</span>
         </div>
         <p id="updaterStatusText" class="fs-xs muted" style="margin:0">Connect to Wi-Fi/internet only when checking for signed releases. Your encrypted vault and printer setup stay untouched.</p>
         <p id="updaterReleaseNotes" class="fs-xs muted hidden" style="margin:0;white-space:pre-wrap"></p>
@@ -2618,9 +2624,9 @@ FILE: FunZuno_POS.html
     <div class="dlg-body stack">
       <div class="row-between wrap">
         <span class="fs-xs muted fw-800">SIGNED GITHUB RELEASES</span>
-        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.0 • Offline Ready</span>
+        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.1 • Offline Ready</span>
       </div>
-      <p id="updatesModalStatus" class="muted" style="line-height:1.5">Manual-only updates: connect to Wi-Fi/internet when ready and click Check for Updates. Your encrypted vault, receipts, and printer setup stay untouched.</p>
+      <p id="updatesModalStatus" class="muted" style="line-height:1.5">Manual-only updates: connect to Wi-Fi/internet when ready and click Check for Updates. Your encrypted GST invoices, Customer DB, settings, and passwords are always preserved, and an automatic pre-update safety snapshot is created before restart. (Do not manually uninstall with "Delete app data" checked.)</p>
       <div id="updatesModalNotes" class="panel subtle fs-xs muted hidden" style="white-space:pre-wrap"></div>
     </div>
     <div class="dlg-foot wrap">
@@ -2658,7 +2664,7 @@ FILE: FunZuno_POS.html
     const ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_';
     const QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_';
     const STORAGE_SCHEMA_VERSION = 3;
-    const APP_VERSION = 'v0.4.0';
+    const APP_VERSION = 'v0.4.1';
     const MIN_OWNER_PASSWORD_LENGTH = 8;
     const MIN_CASHIER_PASSWORD_LENGTH = 6;
     const MAX_STORAGE_BYTES = 4500000;
@@ -2727,6 +2733,7 @@ FILE: FunZuno_POS.html
       lastSentGstMonth: '',
       autoWeeklyGstBackupEnabled: true,
       lastAutoGstBackupDate: '',
+      v041LaunchResetDone: false,
       taxMode: 'none',
       taxPercent: 18,
       businessDayCutoffHour: 4,
@@ -2767,6 +2774,8 @@ FILE: FunZuno_POS.html
       discountPercent: 0,
       discountSource: 'NONE',
       discountReason: '',
+      returnDiscountVoidedPhone: '',
+      returnDiscountVoidReason: '',
       complimentaryReason: '',
       counterOverrideAuthorizedFingerprint: '',
       paymentMode: 'CASH',
@@ -2778,8 +2787,8 @@ FILE: FunZuno_POS.html
       splitCashTendered: 0,
       sessionFilter: 'all',
       paymentReference: '',
-      receiptSequence: 1001,
-      gstSequence: { fy: '', seq: 1 },
+      receiptSequence: 1,
+      gstSequence: { dateKey: '', fy: '', seq: 1 },
       receiptOverride: '',
       currentBillId: '',
       committedReceiptNo: '',
@@ -3502,7 +3511,7 @@ FILE: FunZuno_POS.html
       value.taxMode = ['none', 'inclusive', 'exclusive'].includes(value.taxMode) ? value.taxMode : 'none';
       value.taxPercent = clampNumber(value.taxPercent, 0, 50, 0);
       value.taxAmount = normNum(value.taxAmount, 0);
-      value.taxLedger = value.taxLedger === 'gst' || /^FZG\//.test(receiptNo) ? 'gst' : 'non_gst';
+      value.taxLedger = value.taxLedger === 'gst' || isGstReceiptNo(receiptNo) ? 'gst' : 'non_gst';
       value.taxableValue = normNum(value.taxableValue, 0);
       value.cgstAmount = normNum(value.cgstAmount, 0);
       value.sgstAmount = normNum(value.sgstAmount, 0);
@@ -3552,8 +3561,12 @@ FILE: FunZuno_POS.html
       return result;
     }
 
+    function isGstReceiptNo(receiptNo) {
+      return /^FZG(?:\/|-)/.test(String(receiptNo || '').trim());
+    }
+
     function isGstRecord(record) {
-      return Boolean(record && (record.taxLedger === 'gst' || /^FZG\//.test(String(record.receiptNo || ''))));
+      return Boolean(record && (record.taxLedger === 'gst' || isGstReceiptNo(record.receiptNo)));
     }
 
     function filterVaultByLedger(vault, ledger = 'gst') {
@@ -3772,6 +3785,7 @@ FILE: FunZuno_POS.html
         lastSentGstMonth: String(legacy.lastSentGstMonth || '').trim(),
         autoWeeklyGstBackupEnabled: legacy.autoWeeklyGstBackupEnabled !== false,
         lastAutoGstBackupDate: /^\d{4}-\d{2}-\d{2}$/.test(String(legacy.lastAutoGstBackupDate || '').trim()) ? String(legacy.lastAutoGstBackupDate).trim() : '',
+        v041LaunchResetDone: Boolean(legacy.v041LaunchResetDone),
         taxPercent: clampNumber(legacy.taxPercent ?? DEFAULT_CONFIG.taxPercent, 0, 50, DEFAULT_CONFIG.taxPercent),
         businessDayCutoffHour: clampNumber(legacy.businessDayCutoffHour ?? DEFAULT_CONFIG.businessDayCutoffHour, 0, 12, DEFAULT_CONFIG.businessDayCutoffHour),
         requireOwnerForCounterOverrides: Boolean(legacy.requireOwnerForCounterOverrides),
@@ -3964,10 +3978,13 @@ FILE: FunZuno_POS.html
       const sessions = normalizeSessions(overrides.sessions ?? liveSessions);
       const customers = normalizeCustomers(overrides.customers ?? defaultCustomers);
       const config = normalizeConfig(overrides.config ?? state.park);
-      const sequence = Math.max(1001, Number(overrides.sequence ?? state.receiptSequence) || 1001);
+      const sequence = Math.max(1, Number(overrides.sequence ?? state.receiptSequence) || 1);
       const rawGstSeq = overrides.gstSequence ?? state.gstSequence;
-      const defaultFy = typeof getIndianFinancialYear === 'function' ? getIndianFinancialYear(getLocalDateKey()) : '26-27';
+      const defaultDateKey = getLocalDateKey(new Date(), true);
+      const gstDateKey = /^\d{4}-\d{2}-\d{2}$/.test(String(rawGstSeq?.dateKey || '')) ? String(rawGstSeq.dateKey) : defaultDateKey;
+      const defaultFy = typeof getIndianFinancialYear === 'function' ? getIndianFinancialYear(gstDateKey) : '26-27';
       const gstSequence = {
+        dateKey: gstDateKey,
         fy: String(rawGstSeq?.fy || defaultFy),
         seq: Math.max(1, Math.floor(Number(rawGstSeq?.seq) || 1))
       };
@@ -4013,7 +4030,7 @@ FILE: FunZuno_POS.html
           customers: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'customers', customers: compactCustomersForStorage(snapshot.customers) }, encryption.key, encryption.salt),
           config: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'config', config: snapshot.config }, encryption.key, encryption.salt),
           sequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'sequence', dateKey: getLocalDateKey(), seq: snapshot.sequence }, encryption.key, encryption.salt),
-          gstSequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'gst-sequence', fy: snapshot.gstSequence.fy, seq: snapshot.gstSequence.seq }, encryption.key, encryption.salt),
+          gstSequence: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, lastWriterVersion: APP_VERSION, kind: 'gst-sequence', dateKey: snapshot.gstSequence.dateKey, fy: snapshot.gstSequence.fy, seq: snapshot.gstSequence.seq }, encryption.key, encryption.salt),
           verifier: await encryptJsonWithKey({ schemaVersion: STORAGE_SCHEMA_VERSION, appVersion: APP_VERSION, kind: 'auth-verifier', verified: true }, encryption.key, encryption.salt)
         };
         const gstSeqKey = typeof GST_SEQ_STORAGE_KEY !== 'undefined' ? GST_SEQ_STORAGE_KEY : 'funzuno_gst_seq_v1';
@@ -4226,6 +4243,9 @@ FILE: FunZuno_POS.html
       }
       if (currentDateKey > lastCheckedBusinessDateKey) {
         lastCheckedBusinessDateKey = currentDateKey;
+        if (typeof reconcileGstSequenceForDate === 'function') {
+          reconcileGstSequenceForDate(currentDateKey, { allowRewind: false });
+        }
         const res = await purgeExpiredNonGstReceipts(currentDateKey);
         if (res.purgedCount > 0) {
           await persistStateBundle();
@@ -4237,7 +4257,9 @@ FILE: FunZuno_POS.html
           }
           showToast(`Date changed — cleared ${res.purgedCount} prior-day Non-GST receipt(s). GST invoices & Customer DB preserved.`);
         } else {
+          await persistStateBundle();
           refreshTimestamp();
+          renderReceipt();
         }
         if (typeof maybeAutoWeeklyGstBackup === 'function') void maybeAutoWeeklyGstBackup(false);
         if (typeof maybeAutoSendPreviousMonthGstReport === 'function') void maybeAutoSendPreviousMonthGstReport();
@@ -4613,13 +4635,46 @@ FILE: FunZuno_POS.html
       ensureNextReceiptSequence();
       ensureNextGstSequence();
       lastCheckedBusinessDateKey = getLocalDateKey(new Date(), true);
+      let startupToastMessage = '';
       if (!vaultReadOnly) {
-        await purgeExpiredNonGstReceipts(lastCheckedBusinessDateKey);
+        if (!options.skipVaultLoad && !state.park?.v041LaunchResetDone) {
+          // One-time v0.4.1 pre-launch clean reset: preserves passwords, settings, and Customer DB while resetting test receipts & counters to #001
+          if (typeof memoryCustomers !== 'undefined' && memoryCustomers && typeof applyRecordToCustomerMap === 'function') {
+            for (const sourceVault of [memoryVault, archiveVault]) {
+              Object.values(sourceVault || {}).forEach((recs) => {
+                if (Array.isArray(recs)) recs.forEach((r) => applyRecordToCustomerMap(memoryCustomers, r));
+              });
+            }
+          }
+          const archiveKeys = listStorageKeys().filter((k) => k.startsWith(ARCHIVE_KEY_PREFIX));
+          for (const archiveKey of archiveKeys) {
+            await removeStorageValue(archiveKey);
+          }
+          memoryVault = {};
+          archiveVault = {};
+          liveSessions = [];
+          state.lastPrintedBill = null;
+          state.receiptSequence = 1;
+          state.gstSequence = {
+            dateKey: lastCheckedBusinessDateKey,
+            fy: getIndianFinancialYear(lastCheckedBusinessDateKey),
+            seq: 1
+          };
+          if (state.park) state.park.v041LaunchResetDone = true;
+          startupToastMessage = 'v0.4.1 launch reset complete — counters reset to #001 (passwords, settings & Customer DB preserved).';
+        } else {
+          if (state.park && !state.park.v041LaunchResetDone) state.park.v041LaunchResetDone = true;
+          const purgeRes = await purgeExpiredNonGstReceipts(lastCheckedBusinessDateKey);
+          if (purgeRes?.purgedCount > 0) {
+            startupToastMessage = `New business day — cleared ${purgeRes.purgedCount} prior-day Non-GST receipt(s). GST invoices, settings & Customer DB preserved.`;
+          }
+        }
       }
       if (!vaultReadOnly && !await persistStateBundle()) return false;
       startupComplete = true;
       closeDialog('vaultAccessModal');
       updateSchemeUI(); setPaymentMode(state.paymentMode); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); renderLiveSessions(); initDefaultReportDates(); updateStorageUsageUI();
+      if (startupToastMessage) showToast(startupToastMessage);
       window.setInterval(renderLiveSessions, 1000);
       window.setInterval(() => { void checkBusinessDateRollover(); }, 60 * 1000);
       if (isTauriDesktop()) {
@@ -4652,7 +4707,8 @@ FILE: FunZuno_POS.html
           const dek = generateRandomDek();
           const envJson = await createAuthEnvelope(dek, password, cashierPassword);
           await writeStorageVerified(envKey, envJson);
-          setVaultPassphrase(dek); vaultReady = true; activeLoginRole = 'owner'; memoryVault = {}; liveSessions = []; memoryCustomers = {}; state.receiptSequence = 1001;
+          setVaultPassphrase(dek); vaultReady = true; activeLoginRole = 'owner'; memoryVault = {}; liveSessions = []; memoryCustomers = {}; state.receiptSequence = 1;
+          if (state.park) state.park.v041LaunchResetDone = true;
           resetFailedAuthAttempts();
           if (!await finishInitialization({ skipVaultLoad: true })) {
             await removeStorageValue(envKey);
@@ -4679,12 +4735,16 @@ FILE: FunZuno_POS.html
           archiveVault = normalizeVault(incoming.archives || {});
           liveSessions = normalizeSessions(incoming.sessions || []);
           memoryCustomers = incoming.customers ? normalizeCustomers(incoming.customers) : seedCustomersFromVaults(memoryVault);
-          if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig(incoming.config));
-          state.receiptSequence = Math.max(1001, Number(incoming.sequence?.seq ?? incoming.sequence) || 1001);
+          if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig({ ...incoming.config, v041LaunchResetDone: true }));
+          else if (state.park) state.park.v041LaunchResetDone = true;
+          state.receiptSequence = Math.max(1, Number(incoming.sequence?.seq ?? incoming.sequence) || 1);
           if (incoming.gstSequence && typeof incoming.gstSequence === 'object') {
+            const todayBiz = getLocalDateKey(new Date(), true);
+            const incDate = /^\d{4}-\d{2}-\d{2}$/.test(String(incoming.gstSequence.dateKey || '')) ? String(incoming.gstSequence.dateKey) : '';
             state.gstSequence = {
-              fy: String(incoming.gstSequence.fy || getIndianFinancialYear()),
-              seq: Math.max(1, Math.floor(Number(incoming.gstSequence.seq) || 1))
+              dateKey: incDate || todayBiz,
+              fy: String(incoming.gstSequence.fy || getIndianFinancialYear(incDate || todayBiz)),
+              seq: incDate === todayBiz ? Math.max(1, Math.floor(Number(incoming.gstSequence.seq) || 1)) : 1
             };
           }
           ensureNextReceiptSequence();
@@ -5391,15 +5451,37 @@ FILE: FunZuno_POS.html
       const rawPhone = String(phoneInput?.value || '').trim();
       const evalRes = evaluateReturnDiscount(rawPhone);
       const nameInput = $('customerNameInput');
+      if (evalRes.phone && state.returnDiscountVoidedPhone && state.returnDiscountVoidedPhone !== evalRes.phone) {
+        state.returnDiscountVoidedPhone = '';
+        state.returnDiscountVoidReason = '';
+      }
+      if (!evalRes.phone) {
+        state.returnDiscountVoidedPhone = '';
+        state.returnDiscountVoidReason = '';
+      }
       if (autoFillName && evalRes.isKnown && evalRes.customer?.name && !/^Guest(?:\s*#\d+)?$/i.test(evalRes.customer.name) && nameInput && !String(nameInput.value || '').trim()) {
         nameInput.value = evalRes.customer.name;
       }
-      const isReturnActive = ['RETURN_7D', 'RETURN_30D', 'RETURN_OTP', 'RETURN_OFFLINE'].includes(String(state.discountSource || ''));
+      let isReturnActive = ['RETURN_7D', 'RETURN_30D', 'RETURN_OTP', 'RETURN_OFFLINE'].includes(String(state.discountSource || ''));
       if (isReturnActive && !evalRes.eligible) {
         state.discountPercent = 0;
         state.discountSource = 'NONE';
         state.discountReason = '';
+        isReturnActive = false;
         updateDiscountButtonsUI();
+      }
+      const isVoidedForPhone = Boolean(evalRes.phone && state.returnDiscountVoidedPhone === evalRes.phone);
+      if (evalRes.eligible && !isVoidedForPhone && !isReturnActive && state.discountSource === 'NONE' && (Number(state.discountPercent) || 0) === 0) {
+        state.discountPercent = evalRes.percent;
+        state.discountSource = evalRes.source;
+        state.discountReason = `Returning customer (${evalRes.daysSince}d ago)`;
+        if ($('customDiscountInput')) $('customDiscountInput').value = '';
+        if ($('discountReasonInput')) $('discountReasonInput').value = '';
+        isReturnActive = true;
+        updateDiscountButtonsUI();
+        if (autoFillName) {
+          showToast(`Returning customer (${evalRes.customer.name}) — auto-applied ${evalRes.percent}% OFF admissions. Verify customer has phone or click Void Discount.`);
+        }
       }
       if (!banner) return evalRes;
       if (!evalRes.isKnown) {
@@ -5413,11 +5495,18 @@ FILE: FunZuno_POS.html
       const applyBtn = $('applyReturnDiscountBtn');
       const removeBtn = $('removeReturnDiscountBtn');
       if (evalRes.eligible) {
-        text('returnCustomerStatusTitle', `${cust.name} — Eligible for ${evalRes.label}`);
         if (isReturnActive) {
+          text('returnCustomerStatusTitle', `${cust.name} — Auto-applied ${evalRes.label}`);
           applyBtn?.classList.add('hidden');
+          if (removeBtn) removeBtn.textContent = 'Void Discount (Unverified)';
           removeBtn?.classList.remove('hidden');
+        } else if (isVoidedForPhone) {
+          text('returnCustomerStatusTitle', `${cust.name} — Return discount voided (${state.returnDiscountVoidReason || 'phone not verified'})`);
+          if (applyBtn) applyBtn.textContent = `Re-Apply ${evalRes.percent}% Discount`;
+          applyBtn?.classList.remove('hidden');
+          removeBtn?.classList.add('hidden');
         } else {
+          text('returnCustomerStatusTitle', `${cust.name} — Eligible for ${evalRes.label}`);
           if (applyBtn) applyBtn.textContent = `Apply ${evalRes.percent}% Return Discount`;
           applyBtn?.classList.remove('hidden');
           removeBtn?.classList.add('hidden');
@@ -5435,6 +5524,8 @@ FILE: FunZuno_POS.html
       if (!evalRes.eligible) {
         return showToast(evalRes.label || 'Enter a known returning customer 10-digit mobile number first.', 'warning');
       }
+      state.returnDiscountVoidedPhone = '';
+      state.returnDiscountVoidReason = '';
       state.discountPercent = evalRes.percent;
       state.discountSource = evalRes.source;
       state.discountReason = `Returning customer (${evalRes.daysSince}d ago)`;
@@ -5447,7 +5538,20 @@ FILE: FunZuno_POS.html
     }
 
     function removeReturnDiscount() {
-      setDiscount(0);
+      const phone = normalizeCustomerPhone(currentCustomer().phone);
+      if (phone) {
+        state.returnDiscountVoidedPhone = phone;
+        state.returnDiscountVoidReason = 'Phone not verified at counter';
+      }
+      state.discountPercent = 0;
+      state.discountSource = 'NONE';
+      state.discountReason = '';
+      if ($('customDiscountInput')) $('customDiscountInput').value = '';
+      if ($('discountReasonInput')) $('discountReasonInput').value = '';
+      updateDiscountButtonsUI();
+      updateReturnCustomerUI(false);
+      renderReceipt();
+      showToast('Return discount voided for this bill (unverified phone). Click Re-Apply if customer verifies.');
     }
 
     function updateDiscountButtonsUI() {
@@ -5471,10 +5575,25 @@ FILE: FunZuno_POS.html
       return `${yy1}-${yy2}`;
     }
 
-    function formatGstInvoiceNo(fy, seq) {
-      const cleanFy = /^\d{2}-\d{2}$/.test(String(fy || '')) ? String(fy) : getIndianFinancialYear();
+    function formatBusinessDateStamp(dateKey = getLocalDateKey(new Date(), true)) {
+      const raw = String(dateKey || '').trim();
+      if (/^\d{6}$/.test(raw)) return raw;
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) return `${m[3]}${m[2]}${m[1].slice(2)}`;
+      const fallback = getLocalDateKey(new Date(), true);
+      const fm = fallback.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return fm ? `${fm[3]}${fm[2]}${fm[1].slice(2)}` : '010126';
+    }
+
+    function formatGstInvoiceNo(dateKeyOrStamp, seq) {
+      const stamp = formatBusinessDateStamp(dateKeyOrStamp || getLocalDateKey(new Date(), true));
       const num = Math.max(1, Math.floor(Number(seq) || 1));
-      return `FZG/${cleanFy}/${String(num).padStart(4, '0')}`;
+      return `FZG-${stamp}-${String(num).padStart(3, '0')}`;
+    }
+
+    function formatNonGstReceiptNo(seq) {
+      const num = Math.max(1, Math.floor(Number(seq) || 1));
+      return `FZ-${num < 1000 ? String(num).padStart(3, '0') : String(num)}`;
     }
 
     function formatGstHalfRate(rate) {
@@ -5516,11 +5635,11 @@ FILE: FunZuno_POS.html
     function getActiveReceiptPreviewNo() {
       if (state.receiptOverride) return state.receiptOverride;
       if (state.park?.gstInvoicingEnabled) {
-        const fy = getIndianFinancialYear();
-        const seq = state.gstSequence?.fy === fy ? Math.max(1, Number(state.gstSequence.seq) || 1) : 1;
-        return formatGstInvoiceNo(fy, seq);
+        const todayKey = getLocalDateKey(new Date(), true);
+        const seq = state.gstSequence?.dateKey === todayKey ? Math.max(1, Number(state.gstSequence.seq) || 1) : 1;
+        return formatGstInvoiceNo(todayKey, seq);
       }
-      return `FZ-${state.receiptSequence}`;
+      return formatNonGstReceiptNo(state.receiptSequence);
     }
 
     function computeTotals() {
@@ -6159,18 +6278,19 @@ FILE: FunZuno_POS.html
     }
 
     async function loadGstSequenceNumber() {
-      const currentFy = getIndianFinancialYear();
-      state.gstSequence = { fy: currentFy, seq: 1 };
+      const todayKey = getLocalDateKey(new Date(), true);
+      const currentFy = getIndianFinancialYear(todayKey);
+      state.gstSequence = { dateKey: todayKey, fy: currentFy, seq: 1 };
       const gstSeqKey = typeof GST_SEQ_STORAGE_KEY !== 'undefined' ? GST_SEQ_STORAGE_KEY : 'funzuno_gst_seq_v1';
       const raw = readStorageValue(gstSeqKey);
       if (!raw) return true;
       try {
         const parsed = await decryptJson(raw);
         if (parsed && typeof parsed === 'object') {
-          const savedFy = String(parsed.fy || '');
+          const savedDateKey = /^\d{4}-\d{2}-\d{2}$/.test(String(parsed.dateKey || '')) ? String(parsed.dateKey) : '';
           const savedSeq = Number(parsed.seq);
-          if (savedFy === currentFy && Number.isSafeInteger(savedSeq) && savedSeq > 0) {
-            state.gstSequence = { fy: currentFy, seq: savedSeq };
+          if (savedDateKey === todayKey && Number.isSafeInteger(savedSeq) && savedSeq > 0) {
+            state.gstSequence = { dateKey: todayKey, fy: currentFy, seq: savedSeq };
           }
         }
         return true;
@@ -6180,11 +6300,14 @@ FILE: FunZuno_POS.html
       }
     }
 
-    function ensureNextGstSequence(dateKey = getLocalDateKey()) {
-      const fy = getIndianFinancialYear(dateKey);
+    function reconcileGstSequenceForDate(dateKey = getLocalDateKey(new Date(), true), options = {}) {
+      const targetDateKey = /^\d{4}-\d{2}-\d{2}$/.test(String(dateKey || '')) ? String(dateKey) : getLocalDateKey(new Date(), true);
+      const fy = getIndianFinancialYear(targetDateKey);
+      const stamp = formatBusinessDateStamp(targetDateKey);
+      const allowRewind = Boolean(options?.allowRewind);
       const used = new Set();
       let maxFound = 0;
-      const re = new RegExp(`^FZG/${fy}/(\\d+)(?:-|$)`);
+      const re = new RegExp(`^FZG-${stamp}-(\\d+)(?:-|$)`);
       const scanNo = (val) => {
         const str = String(val || '');
         if (!str) return;
@@ -6199,18 +6322,24 @@ FILE: FunZuno_POS.html
       if (typeof archiveVault !== 'undefined' && archiveVault) {
         Object.values(archiveVault).forEach((records) => (records || []).forEach((r) => scanNo(r?.receiptNo)));
       }
-      if (Array.isArray(liveSessions)) {
-        liveSessions.forEach((s) => scanNo(s?.receiptNo));
+      let nextSeq;
+      if (allowRewind) {
+        nextSeq = Math.max(1, maxFound + 1);
+      } else {
+        const sameDaySeq = state.gstSequence?.dateKey === targetDateKey ? Math.max(1, Number(state.gstSequence.seq) || 1) : 1;
+        nextSeq = Math.max(1, sameDaySeq, maxFound + 1);
       }
-      const sameFySeq = state.gstSequence?.fy === fy ? Math.max(1, Number(state.gstSequence.seq) || 1) : 1;
-      let nextSeq = Math.max(1, sameFySeq, maxFound + 1);
-      while (used.has(formatGstInvoiceNo(fy, nextSeq))) nextSeq += 1;
-      state.gstSequence = { fy, seq: nextSeq };
+      while (used.has(formatGstInvoiceNo(targetDateKey, nextSeq))) nextSeq += 1;
+      state.gstSequence = { dateKey: targetDateKey, fy, seq: nextSeq };
       return state.gstSequence;
     }
 
+    function ensureNextGstSequence(dateKey = getLocalDateKey(new Date(), true)) {
+      return reconcileGstSequenceForDate(dateKey, { allowRewind: false });
+    }
+
     async function loadSequenceNumber() {
-      state.receiptSequence = 1001;
+      state.receiptSequence = 1;
       const raw = readStorageValue(SEQ_STORAGE_KEY);
       if (!raw) return true;
       try {
@@ -6227,7 +6356,7 @@ FILE: FunZuno_POS.html
       }
     }
 
-    function ensureNextReceiptSequence() {
+    function ensureNextReceiptSequence(allowRewind = false) {
       const used = new Set();
       let maxFound = 0;
       const scanNo = (val) => {
@@ -6244,11 +6373,17 @@ FILE: FunZuno_POS.html
       if (typeof archiveVault !== 'undefined' && archiveVault) {
         Object.values(archiveVault).forEach((records) => (records || []).forEach((r) => scanNo(r?.receiptNo)));
       }
-      if (Array.isArray(liveSessions)) {
+      if (!allowRewind && Array.isArray(liveSessions)) {
         liveSessions.forEach((s) => scanNo(s?.receiptNo));
       }
-      state.receiptSequence = Math.max(1001, Number(state.receiptSequence) || 1001, maxFound + 1);
-      while (used.has(`FZ-${state.receiptSequence}`)) state.receiptSequence += 1;
+      if (allowRewind) {
+        state.receiptSequence = Math.max(1, maxFound + 1);
+      } else {
+        state.receiptSequence = Math.max(1, Number(state.receiptSequence) || 1, maxFound + 1);
+      }
+      while (used.has(formatNonGstReceiptNo(state.receiptSequence)) || used.has(`FZ-${state.receiptSequence}`)) {
+        state.receiptSequence += 1;
+      }
     }
 
     // ---------------------------------------------------------------------
@@ -6360,7 +6495,7 @@ FILE: FunZuno_POS.html
       const splitUpiPaise = isSplit ? split.upiPaise : 0;
       const splitTenderedPaise = isSplit && split.tenderedPaise > 0 ? split.tenderedPaise : splitCashPaise;
       const splitChangePaise = isSplit && split.tenderedPaise > 0 ? Math.max(0, split.tenderedPaise - splitCashPaise) : 0;
-      const isGst = Boolean(totals.isGstInvoice) || /^FZG\//.test(String(receiptNo));
+      const isGst = Boolean(totals.isGstInvoice) || isGstReceiptNo(receiptNo);
       const record = {
         receiptNo, dateKey, billId,
         eventType: 'SALE',
@@ -6506,6 +6641,7 @@ FILE: FunZuno_POS.html
       return {
         quantities: { ...state.quantities }, customItems: state.customItems.map((item) => ({ ...item })),
         discountPercent: state.discountPercent, discountSource: state.discountSource || 'NONE', discountReason: state.discountReason || '',
+        returnDiscountVoidedPhone: state.returnDiscountVoidedPhone || '', returnDiscountVoidReason: state.returnDiscountVoidReason || '',
         complimentaryReason: state.complimentaryReason, counterOverrideAuthorizedFingerprint: state.counterOverrideAuthorizedFingerprint || '',
         paymentMode: state.paymentMode, printQrOnReceipt: state.printQrOnReceipt,
         cashTendered: state.cashTendered, paymentReference: state.paymentReference, receiptOverride: state.receiptOverride,
@@ -6530,6 +6666,8 @@ FILE: FunZuno_POS.html
       state.discountPercent = snapshot.discountPercent;
       state.discountSource = snapshot.discountSource || (state.discountPercent > 0 ? 'MANUAL' : 'NONE');
       state.discountReason = snapshot.discountReason || '';
+      state.returnDiscountVoidedPhone = snapshot.returnDiscountVoidedPhone || '';
+      state.returnDiscountVoidReason = snapshot.returnDiscountVoidReason || '';
       state.complimentaryReason = snapshot.complimentaryReason || '';
       state.counterOverrideAuthorizedFingerprint = snapshot.counterOverrideAuthorizedFingerprint || '';
       state.paymentMode = snapshot.paymentMode;
@@ -6756,9 +6894,10 @@ FILE: FunZuno_POS.html
 
     function setPrintLockUI(locked) {
       printInProgress = Boolean(locked);
-      document.querySelectorAll('[data-action="print"], [data-action="exit-export"]').forEach((button) => {
+      document.querySelectorAll('[data-action="print"], [data-action="save-only"], [data-action="exit-export"]').forEach((button) => {
         button.disabled = printInProgress;
       });
+      text('saveOnlyBtnLabel', printInProgress ? 'Saving...' : 'Save Only');
       text('printReceiptBtnLabel', printInProgress ? 'Printing...' : 'Print Receipt');
       text('printStartBtnLabel', printInProgress ? 'Printing...' : 'Print & Start');
       updateLastReceiptUI();
@@ -6826,7 +6965,7 @@ FILE: FunZuno_POS.html
         dateKey,
         billId: original.billId || state.currentBillId || '',
         eventType: 'VOID',
-        taxLedger: original.taxLedger === 'gst' || /^FZG\//.test(oldReceiptNo) ? 'gst' : 'non_gst',
+        taxLedger: original.taxLedger === 'gst' || isGstReceiptNo(oldReceiptNo) ? 'gst' : 'non_gst',
         gstin: original.gstin || '',
         voidsReceiptNo: oldReceiptNo,
         voidReason: reason,
@@ -6936,7 +7075,7 @@ FILE: FunZuno_POS.html
         dateKey,
         billId: last.billId || '',
         eventType: 'REPRINT',
-        taxLedger: /^FZG\//.test(String(last.receiptNo || '')) ? 'gst' : 'non_gst',
+        taxLedger: isGstReceiptNo(last.receiptNo) ? 'gst' : 'non_gst',
         reprintOf: last.receiptNo,
         revision: Number(last.revision) || 1,
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
@@ -6963,12 +7102,13 @@ FILE: FunZuno_POS.html
       showToast(`Reprinted #${last.receiptNo} (marked DUPLICATE COPY)`);
     }
 
-    async function triggerPrint(andReset) {
-      if (!startupComplete || !storageReady) return showToast('Secure storage is not ready. Receipt printing is blocked.', 'warning');
-      if (printInProgress) return showToast('A print operation is already in progress.', 'warning');
+    async function triggerPrint(andReset, options = {}) {
+      const skipPrint = Boolean(options?.skipPrint);
+      if (!startupComplete || !storageReady) return showToast('Secure storage is not ready. Receipt saving is blocked.', 'warning');
+      if (printInProgress) return showToast('A print or save operation is already in progress.', 'warning');
       const totals = computeTotals();
       const hasItems = Object.values(state.quantities).some((quantity) => quantity > 0) || state.customItems.length > 0;
-      if (!hasItems) return showToast('Please add at least 1 ticket or item to print receipt!', 'warning');
+      if (!hasItems) return showToast('Please add at least 1 ticket or item to continue!', 'warning');
       const compReason = String(state.complimentaryReason || $('complimentaryReasonInput')?.value || '').trim();
       state.complimentaryReason = compReason;
       const manualDiscReason = String(state.discountReason || $('discountReasonInput')?.value || '').trim();
@@ -7021,7 +7161,7 @@ FILE: FunZuno_POS.html
         }
       }
       if (totals.grandTotalPaise > 0) {
-        if ((state.paymentMode === 'UPI / QR' || state.printQrOnReceipt) && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first (or choose UPI on Desk).', 'warning');
+        if ((state.paymentMode === 'UPI / QR' || (!skipPrint && state.printQrOnReceipt)) && !buildQrMarkup(totals.grandTotal)) return showToast('Set a valid UPI ID or upload the business QR in Park & QR Setup first (or choose UPI on Desk).', 'warning');
       }
       const fingerprint = billFingerprint();
       const requiresOverrideForDiscount = Boolean(state.park?.requireOwnerForCounterOverrides)
@@ -7033,7 +7173,7 @@ FILE: FunZuno_POS.html
       if (requiresOverrideForDiscount && typeof openTrackerAuth === 'function') {
         openTrackerAuth('counter-override', async () => {
           state.counterOverrideAuthorizedFingerprint = billFingerprint();
-          await triggerPrint(andReset);
+          await triggerPrint(andReset, options);
         });
         return showToast('Owner password required to authorize manual discount.', 'warning');
       }
@@ -7053,17 +7193,18 @@ FILE: FunZuno_POS.html
         const previousSessions = liveSessions.map((session) => ({ ...session }));
         const previousCustomers = typeof normalizeCustomers === 'function' && typeof memoryCustomers !== 'undefined' ? normalizeCustomers(memoryCustomers) : {};
         const previousSequence = state.receiptSequence;
-        const previousGstSequence = { ...(state.gstSequence || { fy: getIndianFinancialYear(), seq: 1 }) };
+        const todayBizKey = getLocalDateKey(new Date(), true);
+        const previousGstSequence = { ...(state.gstSequence || { dateKey: todayBizKey, fy: getIndianFinancialYear(todayBizKey), seq: 1 }) };
         try {
           if (voidedOldReceipt) appendVoidRecordForCommittedBill(state.voidReason);
           let receiptNo = '';
           if (state.park?.gstInvoicingEnabled) {
-            ensureNextGstSequence();
-            receiptNo = formatGstInvoiceNo(state.gstSequence.fy, state.gstSequence.seq);
+            ensureNextGstSequence(todayBizKey);
+            receiptNo = formatGstInvoiceNo(state.gstSequence.dateKey, state.gstSequence.seq);
             state.gstSequence.seq += 1;
           } else {
             ensureNextReceiptSequence();
-            receiptNo = `FZ-${state.receiptSequence}`;
+            receiptNo = formatNonGstReceiptNo(state.receiptSequence);
             state.receiptSequence += 1;
           }
           const record = recordCurrentBillToVaultAndTimer(receiptNo);
@@ -7097,6 +7238,17 @@ FILE: FunZuno_POS.html
       refreshTimestamp();
       text('commitStatus', 'Receipt safely logged offline');
       setPrintLockUI(false);
+      if (skipPrint) {
+        text('commitStatus', ''); $('commitStatus')?.classList.add('hidden');
+        if (andReset) resetAll(false);
+        showToast(
+          startedTimer ? 'Saved without printing — 62m timer started & ready for next customer!' : 'Receipt saved offline without printing!',
+          'success',
+          'Print Copy',
+          () => reprintLastReceipt()
+        );
+        return;
+      }
       const result = await printWithCleanup((reason) => {
         text('commitStatus', ''); $('commitStatus')?.classList.add('hidden');
         if (andReset && reason === 'afterprint') {
@@ -7119,7 +7271,7 @@ FILE: FunZuno_POS.html
         lastResetSnapshot = snapshotBillState();
       }
       state.quantities = { trampoline: 0, softplay: 0, carRacing: 0, massageChair: 0, airHockey: 0, hammerGame: 0, socks: 0, ext15: 0, ext30: 0 };
-      state.customItems = []; state.discountPercent = 0; state.discountSource = 'NONE'; state.discountReason = ''; state.complimentaryReason = ''; state.counterOverrideAuthorizedFingerprint = ''; state.paymentMode = 'CASH'; state.printQrOnReceipt = false; state.cashTendered = 0; state.splitCash = undefined; state.splitUpi = undefined; state.splitLastEdited = 'cash'; state.splitCashTendered = 0; state.tenderAssumed = false; state.paymentReference = ''; state.receiptOverride = '';
+      state.customItems = []; state.discountPercent = 0; state.discountSource = 'NONE'; state.discountReason = ''; state.returnDiscountVoidedPhone = ''; state.returnDiscountVoidReason = ''; state.complimentaryReason = ''; state.counterOverrideAuthorizedFingerprint = ''; state.paymentMode = 'CASH'; state.printQrOnReceipt = false; state.cashTendered = 0; state.splitCash = undefined; state.splitUpi = undefined; state.splitLastEdited = 'cash'; state.splitCashTendered = 0; state.tenderAssumed = false; state.paymentReference = ''; state.receiptOverride = '';
       state.currentBillId = ''; state.committedReceiptNo = ''; state.committedBillFingerprint = ''; state.committedRevision = 1; state.replacesReceiptNo = ''; state.voidReason = ''; state.isDuplicateReprint = false;
       ['customerNameInput', 'customerPhoneInput', 'cashTenderedInput', 'splitCashInput', 'splitUpiInput', 'splitCashTenderedInput', 'voidReasonInput', 'paymentReferenceInput', 'discountReasonInput', 'complimentaryReasonInput', 'customItemName', 'customItemPrice', 'customDiscountInput'].forEach((id) => { if ($(id)) $(id).value = ''; });
       Object.keys(state.quantities).forEach((key) => text(`qty-${key}`, '0'));
@@ -7222,7 +7374,7 @@ FILE: FunZuno_POS.html
         ? 'GST Tax Invoices (Rule 46 serials) — filter by period, archive months & export Zero-PII CA GST Excel (.xlsx)'
         : 'Today\'s counter sales & customer lookup — export AES-256 protected Excel (.xlsx) reports');
       text('trackerLedgerHint', isGst
-        ? 'Active Book: GST Invoices — Securely preserved with automatic weekly encrypted backups + FZG/FY/#### Rule 46 serials.'
+        ? 'Active Book: GST Invoices — Securely preserved with automatic weekly encrypted backups + FZG-DDMMYY-### daily Rule 46 serials.'
         : 'Active Book: Non-GST Account — Today only; older Non-GST receipts auto-purge on date change while phones remain in Private Customer DB.');
       const custCount = typeof memoryCustomers !== 'undefined' && memoryCustomers ? Object.keys(memoryCustomers).length : 0;
       text('trackerCustomerDbBadge', `Private Customer DB: ${custCount}`);
@@ -7324,7 +7476,7 @@ FILE: FunZuno_POS.html
       const combinedVault = {};
       Object.entries(rawCombined).forEach(([dateKey, list]) => {
         const filtered = (Array.isArray(list) ? list : []).filter((r) => {
-          const recLedger = r?.taxLedger === 'gst' || /^FZG\//.test(String(r?.receiptNo || '')) ? 'gst' : 'non_gst';
+          const recLedger = r?.taxLedger === 'gst' || isGstReceiptNo(r?.receiptNo) ? 'gst' : 'non_gst';
           return recLedger === activeLedger;
         });
         if (filtered.length) combinedVault[dateKey] = filtered;
@@ -7474,6 +7626,9 @@ FILE: FunZuno_POS.html
       const previousVault = normalizeVault(memoryVault);
       const previousArchive = normalizeVault(archiveVault);
       const previousSessions = liveSessions.map((session) => ({ ...session }));
+      const previousSequence = state.receiptSequence;
+      const todayBizKey = getLocalDateKey(new Date(), true);
+      const previousGstSequence = { ...(state.gstSequence || { dateKey: todayBizKey, fy: getIndianFinancialYear(todayBizKey), seq: 1 }) };
       const month = String(dateKey || '').slice(0, 7);
       const archiveKey = month ? `${ARCHIVE_KEY_PREFIX}${month}` : '';
       const previousArchiveRaw = archiveKey ? readStorageValue(archiveKey) : null;
@@ -7514,6 +7669,13 @@ FILE: FunZuno_POS.html
         liveSessions = nextSessions;
       }
 
+      const deletedIsGst = isGstRecord(targetRecord);
+      if (deletedIsGst && dateKey === todayBizKey) {
+        reconcileGstSequenceForDate(todayBizKey, { allowRewind: true });
+      } else if (!deletedIsGst) {
+        ensureNextReceiptSequence(true);
+      }
+
       try {
         if (archiveChanged && archiveKey) {
           const remainingMonth = {};
@@ -7533,6 +7695,8 @@ FILE: FunZuno_POS.html
         memoryVault = previousVault;
         archiveVault = previousArchive;
         liveSessions = previousSessions;
+        state.receiptSequence = previousSequence;
+        state.gstSequence = previousGstSequence;
         if (archiveChanged && archiveKey) {
           try {
             if (previousArchiveRaw) await writeStorageVerified(archiveKey, previousArchiveRaw);
@@ -7553,6 +7717,8 @@ FILE: FunZuno_POS.html
       }
       updateLastReceiptUI();
       renderLiveSessions();
+      refreshTimestamp();
+      renderReceipt();
       return { deleted: true, receiptNo: targetRecord.receiptNo, dateKey, removedSessions: removedSessionsCount, fromArchive: archiveChanged };
     }
 
@@ -7581,9 +7747,12 @@ FILE: FunZuno_POS.html
       if (!window.confirm(`Are you sure you want to permanently delete all ${bookLabel} receipts for ${label}? (Customer mobile numbers in the Private Customer DB and the other accounting book will NOT be deleted.)`)) return;
       const previousVault = normalizeVault(memoryVault);
       const previousArchive = normalizeVault(archiveVault);
+      const previousSequence = state.receiptSequence;
+      const todayBizKey = getLocalDateKey(new Date(), true);
+      const previousGstSequence = { ...(state.gstSequence || { dateKey: todayBizKey, fy: getIndianFinancialYear(todayBizKey), seq: 1 }) };
       const affectedMonths = new Set();
       const keepOtherLedger = (r) => {
-        const recLedger = r?.taxLedger === 'gst' || /^FZG\//.test(String(r?.receiptNo || '')) ? 'gst' : 'non_gst';
+        const recLedger = r?.taxLedger === 'gst' || isGstReceiptNo(r?.receiptNo) ? 'gst' : 'non_gst';
         return recLedger !== activeLedger;
       };
       matchingDateKeys.forEach((key) => {
@@ -7601,6 +7770,11 @@ FILE: FunZuno_POS.html
           }
         }
       });
+      if (activeLedger === 'gst') {
+        reconcileGstSequenceForDate(todayBizKey, { allowRewind: true });
+      } else {
+        ensureNextReceiptSequence(true);
+      }
       try {
         if (affectedMonths.size) {
           const encryption = await createEncryptionContext();
@@ -7620,8 +7794,11 @@ FILE: FunZuno_POS.html
       } catch (error) {
         memoryVault = previousVault;
         archiveVault = previousArchive;
+        state.receiptSequence = previousSequence;
+        state.gstSequence = previousGstSequence;
         return;
       }
+      refreshTimestamp(); renderReceipt();
       renderTrackerDashboard(); showToast(`Cleared ${bookLabel} history for ${label} (Customer DB preserved)`);
     }
 
@@ -9069,15 +9246,18 @@ FILE: FunZuno_POS.html
           }
           summaryText = `Restore merged ${vaultMerge.added} receipt(s) and ${sessionMerge.added} session(s)${vaultMerge.conflicts ? `; skipped ${vaultMerge.conflicts} collision(s)` : ''}.`;
         }
-        if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig(incoming.config));
-        state.receiptSequence = mode === 'replace' ? Math.max(1001, importedSequence) : Math.max(state.receiptSequence, importedSequence);
+        if (incoming.config && typeof incoming.config === 'object') applyParkConfig(normalizeConfig({ ...incoming.config, v041LaunchResetDone: true }));
+        state.receiptSequence = mode === 'replace' ? Math.max(1, importedSequence) : Math.max(state.receiptSequence, importedSequence);
         if (incoming.gstSequence && typeof incoming.gstSequence === 'object') {
-          const incFy = String(incoming.gstSequence.fy || '');
+          const todayBiz = getLocalDateKey(new Date(), true);
+          const incDate = /^\d{4}-\d{2}-\d{2}$/.test(String(incoming.gstSequence.dateKey || '')) ? String(incoming.gstSequence.dateKey) : '';
+          const incFy = String(incoming.gstSequence.fy || getIndianFinancialYear(incDate || todayBiz));
           const incSeq = Math.max(1, Math.floor(Number(incoming.gstSequence.seq) || 1));
           if (mode === 'replace') {
-            state.gstSequence = { fy: incFy || getIndianFinancialYear(), seq: incSeq };
-          } else if (incFy === (state.gstSequence?.fy || getIndianFinancialYear())) {
-            state.gstSequence = { fy: incFy, seq: Math.max(state.gstSequence?.seq || 1, incSeq) };
+            state.gstSequence = { dateKey: incDate || todayBiz, fy: incFy, seq: incDate === todayBiz ? incSeq : 1 };
+          } else if (incDate === todayBiz) {
+            const curSeq = state.gstSequence?.dateKey === todayBiz ? (state.gstSequence.seq || 1) : 1;
+            state.gstSequence = { dateKey: todayBiz, fy: incFy, seq: Math.max(curSeq, incSeq) };
           }
         }
         ensureNextReceiptSequence();
@@ -9264,6 +9444,7 @@ FILE: FunZuno_POS.html
         lastSentGstMonth: String(state.park.lastSentGstMonth || ''),
         autoWeeklyGstBackupEnabled: state.park.autoWeeklyGstBackupEnabled !== false,
         lastAutoGstBackupDate: String(state.park.lastAutoGstBackupDate || ''),
+        v041LaunchResetDone: Boolean(state.park.v041LaunchResetDone),
         taxMode: value('configTaxMode', state.park.taxMode || 'none'),
         taxPercent: clampNumber($('configTaxPercent')?.value ?? state.park.taxPercent ?? 18, 0, 50, 18),
         businessDayCutoffHour: clampNumber($('configCutoffHour')?.value ?? state.park.businessDayCutoffHour ?? 4, 0, 12, 4),
@@ -9528,12 +9709,21 @@ FILE: FunZuno_POS.html
       const combinedVault = {};
       Object.entries(rawCombined).forEach(([dateKey, list]) => {
         if (dateKey < startKey || dateKey > endKey) return;
-        const filtered = (Array.isArray(list) ? list : []).filter((r) => r && (r.taxLedger === 'gst' || /^FZG\//.test(String(r.receiptNo || ''))));
+        const filtered = (Array.isArray(list) ? list : []).filter((r) => r && (r.taxLedger === 'gst' || isGstReceiptNo(r.receiptNo)));
         if (filtered.length) combinedVault[dateKey] = filtered;
       });
       const matchingDateKeys = Object.keys(combinedVault).sort();
       const records = matchingDateKeys.flatMap((key) => combinedVault[key] || []);
       return { startKey, endKey, label: `Month: ${monthKey}`, records, matchingDateKeys, combinedVault, ledger: 'gst' };
+    }
+
+    function formatEmailDisplayShopName(raw) {
+      const trimmed = String(raw || '').trim();
+      if (!trimmed || /^funzuno(?:\s+pos)?$/i.test(trimmed)) return 'FunZuno POS';
+      if (/^[A-Z0-9\s&.,-]+$/.test(trimmed) && /[A-Z]/.test(trimmed)) {
+        return trimmed.toLowerCase().replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+      }
+      return trimmed;
     }
 
     async function testGstEmailSettings() {
@@ -9544,6 +9734,7 @@ FILE: FunZuno_POS.html
         return showToast('Enter your Sender Gmail address and 16-char Gmail App Password first.', 'warning');
       }
       if (!recipients.length) return showToast('Enter at least one recipient email address.', 'warning');
+      const displayShop = formatEmailDisplayShopName(cfg.shop);
       showToast('Sending test email via Rust TLS SMTP...');
       try {
         const res = await tauriInvoke('email_test_smtp', {
@@ -9553,10 +9744,10 @@ FILE: FunZuno_POS.html
               port: 587,
               username: cfg.gstEmailSender,
               appPassword: cfg.smtpAppPassword,
-              fromName: cfg.shop || 'FunZuno POS'
+              fromName: displayShop
             },
             recipients,
-            shopName: cfg.shop || 'FunZuno POS'
+            shopName: displayShop
           }
         });
         showToast(res?.message || 'Test email sent successfully!');
@@ -9590,7 +9781,7 @@ FILE: FunZuno_POS.html
       try {
         const xlsxBytes = buildGstCaWorkbookXlsxBytes(reportData);
         const filename = `FunZuno_GST_CA_Report_${targetMonth}.xlsx`;
-        const shopName = cfg.shop || 'FunZuno';
+        const displayShop = formatEmailDisplayShopName(cfg.shop);
         const firmName = cfg.firmName || DEFAULT_CONFIG.firmName;
         const gstinText = cfg.gstin ? ` (GSTIN: ${cfg.gstin})` : '';
         const res = await tauriInvoke('email_send_gst_report', {
@@ -9600,11 +9791,11 @@ FILE: FunZuno_POS.html
               port: 587,
               username: cfg.gstEmailSender,
               appPassword: cfg.smtpAppPassword,
-              fromName: shopName
+              fromName: displayShop
             },
             recipients,
-            subject: `${shopName} — Monthly CA GST Report (${targetMonth})`,
-            bodyText: `Hello,\n\nAttached is the Zero-PII Monthly CA GST Excel report (.xlsx) for ${shopName} — ${firmName}${gstinText} covering ${targetMonth}.\n\nIncludes:\n- Sheet 1: GST Invoices (Date, Invoice No, Service/Item, HSN/SAC, Qty, Discount, Taxable Value, CGST, SGST, Invoice Value, Payment Mode, Cash Paid, UPI Paid, Status)\n- Sheet 2: Monthly Bank Deposit Summary (GST Cash to deposit + GST UPI in bank = Total GST Invoice Value) & HSN/SAC Summary.\n\nNo customer names or mobile numbers are included.\n\nSent offline-first via FunZuno POS Desktop ${APP_VERSION}.`,
+            subject: `${displayShop} Monthly GST Report (${targetMonth})`,
+            bodyText: `Hello,\n\nPlease find attached the Monthly CA GST Excel workbook (.xlsx) for ${displayShop} — ${firmName}${gstinText} covering ${targetMonth}.\n\nWorkbook sheets:\n- Sheet 1: GST Invoices (Date, Invoice No, Service/Item, HSN/SAC, Qty, Discount, Taxable Value, CGST, SGST, Invoice Value, Payment Mode, Cash Paid, UPI Paid, Status)\n- Sheet 2: Monthly Bank Deposit Summary (GST Cash to deposit + GST UPI in bank = Total GST Invoice Value) & HSN/SAC Summary\n\nNo customer names or mobile numbers are included in this workbook.\n\nRegards,\n${displayShop}`,
             attachmentFilename: filename,
             attachmentBase64: bytesToBase64(xlsxBytes)
           }
@@ -9919,6 +10110,7 @@ FILE: FunZuno_POS.html
         case 'confirm-void': void confirmVoidFromModal(); break;
         case 'filter-sessions': setSessionFilter(target.dataset.filter); break;
         case 'print': triggerPrint(target.dataset.reset === '1'); break;
+        case 'save-only': triggerPrint(true, { skipPrint: true }); break;
         case 'reprint-last': reprintLastReceipt(); break;
         case 'void-reissue': voidAndReissueCommittedBill(); break;
         case 'manual-session': startManualSession(); break;
@@ -10019,6 +10211,7 @@ FILE: FunZuno_POS.html
       if (dialogOpen) return;
       const fastActions = { F1: ['trampoline', 1], F2: ['softplay', 1], F3: ['ext15', 1], F4: ['ext30', 1] };
       if (fastActions[event.key]) { event.preventDefault(); updateQty(...fastActions[event.key]); return; }
+      if (event.key === 'F8') { event.preventDefault(); triggerPrint(true, { skipPrint: true }); return; }
       if (event.key === 'F9') { event.preventDefault(); triggerPrint(false); return; }
       if (event.key === 'F10') { event.preventDefault(); triggerPrint(true); return; }
       if (event.key === 'Enter' && !interactiveFocused && computeTotals().grandTotal > 0) { event.preventDefault(); triggerPrint(true); }
@@ -10145,14 +10338,14 @@ FILE: RELEASE_MANIFEST.json
 --------------------------------------------------------------------------------
 {
   "name": "funzuno-pos",
-  "version": "v0.4.0",
+  "version": "v0.4.1",
   "schemaVersion": 3,
   "supportedBrowser": "Microsoft Edge / Chromium (Windows Kiosk & Desktop)",
   "targetPrinter": "TVS RP 3200 Lite (80mm Thermal Receipt Printer)",
   "files": {
     "FunZuno_POS.html": {
-      "sha256": "e300661e8c75fefa6a5d7f53f37c09fe5dafe8ac5eae276151f7abfdf795d4d5",
-      "bytes": 618816
+      "sha256": "1be21f948fdffbc6cb133b455bc86326ae1f7d5792e791d2167d7a47c0958ca9",
+      "bytes": 630370
     },
     "Start_FunZuno_POS.bat": {
       "sha256": "a1f1e5a9372030b1d135e2ca6e65369b68cce7c06f1debaa9ea575783d3e80de",
@@ -10173,12 +10366,12 @@ The production frontend remains zero-CDN and single-file (`FunZuno_POS.html`). B
 
 ## Domain boundaries and architecture
 
-- **Counter domain:** admission ticket quantities, 4 compact timer-free Games & Arcade steppers (Car Racing, Massage Chair, Air Hockey, Hammer Game) plus timer-free **Fresh Grip Socks (Take-Home)** (`₹49` consumer / `₹50` exact; Use & Throw socks are FREE), custom items, manual discounts with mandatory reason tags + optional Owner override gate, Return Customer lookup & discount engine (admissions only), four-mode payment selector (`Cash`, `UPI on Desk`, `Print UPI QR`, and `Split Cash+UPI` with two-way entry and cash change calculator), password-free `Show QR` / `Print QR on Receipt`, and live receipt preview inside a fixed-viewport (`100dvh`) 3-column desktop cockpit with a docked checkout footer.
+- **Counter domain:** admission ticket quantities, 4 compact timer-free Games & Arcade steppers (Car Racing, Massage Chair, Air Hockey, Hammer Game) plus timer-free **Fresh Grip Socks (Take-Home)** (`₹49` consumer / `₹50` exact; Use & Throw socks are FREE), custom items, manual discounts with mandatory reason tags + optional Owner override gate, Return Customer auto-popup & auto-apply discount engine (admissions only) with 1-click **Void Discount (Unverified)** / **Re-Apply**, four-mode payment selector (`Cash`, `UPI on Desk`, `Print UPI QR`, and `Split Cash+UPI` with two-way entry and cash change calculator), password-free `Show QR` / `Print QR on Receipt`, `Save Only (No Print)` (`F8`) commit mode, and live receipt preview inside a fixed-viewport 3-column desktop cockpit with a docked checkout footer.
 - **Receipt domain:** 1-bit monochrome FunZuno header logo (pre-baked offline + custom upload/reset), editable firm name (`Powered by Kuchaman Indoor Gaming Zone`) directly below the tagline, Hops Bunny mascot + bordered Thank You banner (`GS v 0` ESC/POS), QR payment payloads, Code 39 barcode (auto-scaled for long GST serials), return-visit discount footer promo line, print lifecycle, and extension slips.
 - **Session domain:** 62-minute play timers (admissions only), extensions, expiry alerts, audio chime, and exited sessions.
-- **Vault/reporting domain:** dual-password envelope encryption (`funzuno_auth_envelope_v1`, schema v3: Cashier launch vs. Owner authorization) around AES-256-GCM/PBKDF2 storage, separate persistent Customer DB (`funzuno_customers_v1` preserved across all Non-GST deletions and date rollovers), **Dual-Book Accounting** (`Non-GST Account` `#FZ-XXXX` — same-day only, backup removed, prior-day Non-GST receipts auto-purged on date change while banking customer phones first — vs. `GST Invoices` Indian Financial-Year Rule 46 `#FZG/26-27/0001` persisted in `funzuno_gst_seq_v1` with automatic weekly encrypted GST-only backups via `vault_save_weekly_backup` + Owner-recoverable `envelopeOwnerWrap`), multi-rate all-inclusive GST back-calculation with editable category HSN/SAC & slabs, native offline AES-256 password-protected 4-sheet `.xlsx` exporter (Non-GST), unencrypted **Zero-PII 2-sheet CA GST `.xlsx`** exporter (`GST Invoices` + `Monthly Bank Deposit Summary`), and GST-only `ENC_BACKUP_V2` backup/restore.
-- **Configuration domain:** park identity & firm name, receipt header logo toggle/upload, **Consumer-Friendly vs. Exact** editable pricing presets, editable HSN/SAC codes & GST rates, return discount tier thresholds, optional separate Export Password, Counter Override Owner gate toggle, UPI/image QR settings, **Rust TLS SMTP monthly CA GST email** settings (App Password encrypted in vault, scrubbed from standalone HTML), independent Owner/Cashier password rotation, and scrubbed standalone downloads.
-- **Desktop & Tooling domain:** Tauri v2 Rust backend (`src-tauri/`) providing atomic file-based vault storage with `0o600` Unix permissions & `zeroize` buffer hygiene (`vault.rs`), 80mm/72mm silent ESC/POS printing with header logo & mascot bitmaps (`escpos.rs`, `printer.rs`), controlled export/backup folders (`export.rs`), Rust-side TLS SMTP monthly CA GST emailing (`mailer.rs` via `lettre` + `rustls`), manual-only Ed25519-signed GitHub Releases updates (`updater.rs` + topbar `Updates` button/`#updatesModal`), least-privilege v2 capabilities (`capabilities/default.json`), window-state/close interception, and single-instance enforcement.
+- **Vault/reporting domain:** dual-password envelope encryption (`funzuno_auth_envelope_v1`, schema v3: Cashier launch vs. Owner authorization) around AES-256-GCM/PBKDF2 storage, separate persistent Customer DB (`funzuno_customers_v1` preserved across all Non-GST deletions and date rollovers), **Dual-Book Accounting** (`Non-GST Account` `#FZ-001` — same-day only, backup removed, prior-day Non-GST receipts auto-purged on date change while banking customer phones first — vs. `GST Invoices` daily date-embedded Rule 46 `#FZG-DDMMYY-001` persisted in `funzuno_gst_seq_v1` with automatic rewind when the latest GST invoice is deleted and automatic weekly encrypted GST-only backups via `vault_save_weekly_backup` + Owner-recoverable `envelopeOwnerWrap`), multi-rate all-inclusive GST back-calculation with editable category HSN/SAC & slabs, native offline AES-256 password-protected 4-sheet `.xlsx` exporter (Non-GST), unencrypted **Zero-PII 2-sheet CA GST `.xlsx`** exporter (`GST Invoices` + `Monthly Bank Deposit Summary`), and GST-only `ENC_BACKUP_V2` backup/restore.
+- **Configuration domain:** park identity & firm name, receipt header logo toggle/upload, **Consumer-Friendly vs. Exact** editable pricing presets, editable HSN/SAC codes & GST rates, return discount tier thresholds, optional separate Export Password, Counter Override Owner gate toggle, UPI/image QR settings, **Rust TLS SMTP monthly CA GST email** settings (App Password whitespace-normalized & encrypted in vault, scrubbed from standalone HTML), independent Owner/Cashier password rotation, and scrubbed standalone downloads.
+- **Desktop & Tooling domain:** Tauri v2 Rust backend (`src-tauri/`) providing atomic file-based vault storage with `0o600` Unix permissions, `zeroize` buffer hygiene, and automatic pre-update snapshots (`vault.rs`), 80mm/72mm silent ESC/POS printing with header logo & mascot bitmaps (`escpos.rs`, `printer.rs`), controlled export/backup folders (`export.rs`), Rust-side TLS SMTP monthly CA GST emailing (`mailer.rs` via `lettre` + `rustls`, relay-assigned `Message-ID`, `Reply-To`, mixed-case sender normalization), manual-only Ed25519-signed GitHub Releases updates (`updater.rs` + topbar `Updates` button/`#updatesModal`), least-privilege v2 capabilities (`capabilities/default.json`), window-state clamping/close interception, and single-instance enforcement.
 
 The browser runtime remains one file. `tests/` and `tools/` support development and release work; they are never loaded by the production HTML.
 
@@ -10268,6 +10461,23 @@ FILE: HANDOFF.md
 # FunZuno POS Handoff Log
 
 Newest entries are always added above older entries.
+
+## v0.4.1 — Daily DDMMYY GST Serials, Delete Rewind, Save-Only Mode, Auto Return Discount, Email Deliverability & Pre-Update Snapshots — 2026-12-09
+
+- **Daily Date-Embedded GST Serials & Automatic Rewind on Delete (`FunZuno_POS.html`, `src-tauri/src/escpos.rs`):**
+  - Switched GST invoice serials to **`FZG-DDMMYY-001`** (14 chars `<= 16` per GST Rule 46(b), bold `GS w 2` Code 39 thermal barcode, auto-expanding cleanly up to `99999`/day = 16 chars) so customer receipts never expose cumulative annual volume, while keeping legacy `FZG/26-27/####` records recognized via `isGstReceiptNo()`.
+  - Added `reconcileGstSequenceForDate(..., { allowRewind })` wired into `deleteReceiptById()` and `deleteSelectedPeriodHistory()` (with full rollback on save failure) so deleting the last GST invoice (`003`) rewinds the next serial back to `003`, clearing all GST invoices resets to `001`, and deleting a middle invoice (`002` while `003` exists) safely stays at `004`.
+  - Added a one-time `v0.4.1` pre-launch clean reset (`v041LaunchResetDone`) that preserves passwords, Park & QR settings, and Private Customer DB while clearing pre-launch test receipts/sessions and resetting counters cleanly to `#FZ-001` and `#FZG-DDMMYY-001` (never re-runs on future boots or updates `v0.4.2+`).
+- **Returning Customer Auto-Popup, Auto-Apply & Void Discount (`FunZuno_POS.html`):**
+  - Entering an eligible returning customer's 10-digit mobile number now immediately pops up `#returnCustomerBanner` and auto-applies their return discount (1–7d 15% / 8–30d 10% on admissions only).
+  - Added 1-click **Void Discount (Unverified)** (`removeReturnDiscount()`) to clear the discount and block re-auto-apply for that phone on the current bill when the customer cannot verify phone possession, plus **Re-Apply** (`applyReturnDiscount()`) if they verify afterward.
+- **Save Only (No Print) Checkout Option (`FunZuno_POS.html`):**
+  - Added `#saveOnlyBtn` (`data-action="save-only"`, shortcut `F8`) in `.totalbar .actions` and extended `triggerPrint(andReset, { skipPrint })` to durably log receipts, update Customer DB, start 62-minute timers, and populate `Reprint Last` without firing the printer.
+- **Gmail / Apple Mail Junk-Folder Placement Fix (`src-tauri/src/mailer.rs`, `FunZuno_POS.html`):**
+  - Omitted `.message_id(...)` in `lettre` 0.11 so Gmail SMTP assigns a verified relay `Message-ID` (zero `.local` / `localhost` headers), added `Reply-To`, normalized all-caps `FUNZUNO` → `FunZuno POS`, replaced spam-trigger test wording with natural business copy, stripped whitespace from pasted 16-char Google App Passwords using `Zeroizing<String>`, and added RFC 5322 Rust unit tests.
+- **Update Data-Safety Hardening (`src-tauri/src/vault.rs`, `src-tauri/src/updater.rs`, `FunZuno_POS.html`):**
+  - Added automatic `snapshot_vault_before_update()` in `app_install_update` copying all `*.dat` files into `app_data_dir()/vault/pre-update-backups/` (retaining last 5 snapshots) before installing any update, and surfaced a visible startup toast whenever prior-day Non-GST receipts are auto-purged on a new business day.
+- **Hardware Validation Note:** Physical Windows counter PC, TVS RP 3200 Lite printing, and live Gmail SMTP inbox placement: **Passed automated test suite; real hardware validation pending.**
 
 ## v0.4.0 — Real Tauri WKWebView Top-Gap Root-Cause Fix, Window Clamping, POS Micro-Interactions & Rust Hardening — 2026-12-09
 
@@ -10666,7 +10876,7 @@ Every backlog item must be implemented as a focused change, pass `npm run check`
 
 FILE: VERSION.txt
 --------------------------------------------------------------------------------
-v0.4.0
+v0.4.1
 
 FILE: README.md
 --------------------------------------------------------------------------------
@@ -10683,11 +10893,11 @@ Offline Trampoline Park & Soft Play point-of-sale application for the TVS RP 320
   1. In your existing browser FunZuno POS, open **Reports & Tracker -> Backup Vault (.json)** and save your `ENC_BACKUP_V2` `.json` file.
   2. Launch the **FunZuno POS Desktop** app for the first time. On the setup screen, click **Import Backup (.json)**, choose your backup file, enter your **existing Owner Password**, and set a **Cashier Password**.
   3. All sales history, monthly archives, persistent customer database (`funzuno_customers_v1`), prices, UPI QR settings, and receipt sequence `#FZ-XXXX` transfer atomically into `%APPDATA%\com.funzuno.pos\vault\` (or `~/Library/Application Support/com.funzuno.pos/vault/` on macOS).
-- **TVS RP 3200 Lite Silent Thermal Printing (`v0.4.0`):** Open **Park & QR Setup** (Owner password), scroll to **Silent Thermal Printer (Desktop)**, select **TVS RP 3200 Lite** (or System Default), choose **Universal Bitmap (GS v 0)** QR mode, and click **Test Print**. Receipts print silently over raw ESC/POS (80mm / 72mm) including the 1-bit monochrome **FunZuno Header Logo** (customizable in Settings), **`Powered by Kuchaman Indoor Gaming Zone`** below the tagline, itemized totals (or multi-rate all-inclusive GST breakdown when GST mode is ON), UPI QR, **Hops Bunny Mascot + Thank You box**, Code 39 barcode, and auto-cut with commit-before-print safety.
-- **Dual-Book GST vs. Non-GST Accounting, Auto-Purge & Weekly GST Backups (`v0.4.0`):** At the top of **Reports & Tracker**, toggle between **Non-GST Account** (`#FZ-XXXX` — today-only retention with no backup button; prior-day Non-GST receipts are automatically deleted on date change while keeping customer mobile numbers safely banked inside the separate persistent Customer DB `funzuno_customers_v1`) and **GST Invoices** (Indian Financial-Year Rule 46 `#FZG/26-27/0001`, flat all-inclusive multi-rate GST with editable category HSN/SAC codes — e.g. SAC `999691`/`999694` @ `18%`, Fresh Grip Socks HSN `6115` @ `5%` — securely preserved with **automatic weekly encrypted GST backups** saved to `app_data_dir()/vault/weekly-backups/` + optional Export Folder mirror, plus unencrypted **Zero-PII 2-sheet CA GST `.xlsx`** exports with **GST Invoices** and **Monthly Bank Deposit Summary**).
-- **Automatic Monthly CA GST Email (Rust TLS SMTP — Desktop Only):** In **Park & QR Setup -> Auto Monthly CA GST Email**, enter your Sender Gmail address, a 16-character Google **App Password** (stored AES-256-GCM encrypted in the local vault), send day of month (default `1`), and recipient emails (pre-filled `ktsgst.kct@gmail.com, harshitghotiya3422@gmail.com`). Offline-tolerant catch-up automatically emails the previous month's Zero-PII CA GST `.xlsx` once internet is available (skipping months with 0 GST invoices), with **Send Test Email** and **Send Monthly GST Report Now** buttons.
+- **TVS RP 3200 Lite Silent Thermal Printing (`v0.4.1`):** Open **Park & QR Setup** (Owner password), scroll to **Silent Thermal Printer (Desktop)**, select **TVS RP 3200 Lite** (or System Default), choose **Universal Bitmap (GS v 0)** QR mode, and click **Test Print**. Receipts print silently over raw ESC/POS (80mm / 72mm) including the 1-bit monochrome **FunZuno Header Logo** (customizable in Settings), **`Powered by Kuchaman Indoor Gaming Zone`** below the tagline, itemized totals (or multi-rate all-inclusive GST breakdown when GST mode is ON), UPI QR, **Hops Bunny Mascot + Thank You box**, Code 39 barcode, and auto-cut with commit-before-print safety. You can also click **Save Only (`F8`)** to record a sale and start the 62-minute timer without printing paper (with 1-click **Reprint Last** available later).
+- **Dual-Book GST vs. Non-GST Accounting, Daily Rule 46 Serials, Auto-Purge & Weekly GST Backups (`v0.4.1`):** At the top of **Reports & Tracker**, toggle between **Non-GST Account** (`#FZ-001` — today-only retention with no backup button; prior-day Non-GST receipts are automatically deleted on date change while keeping customer mobile numbers safely banked inside the separate persistent Customer DB `funzuno_customers_v1`) and **GST Invoices** (daily date-embedded Rule 46 `#FZG-DDMMYY-001` serials that reset each business day, automatically rewind when the latest GST invoice is deleted, use flat all-inclusive multi-rate GST with editable category HSN/SAC codes — e.g. SAC `999691`/`999694` @ `18%`, Fresh Grip Socks HSN `6115` @ `5%` — securely preserved with **automatic weekly encrypted GST backups** saved to `app_data_dir()/vault/weekly-backups/` + optional Export Folder mirror, plus unencrypted **Zero-PII 2-sheet CA GST `.xlsx`** exports with **GST Invoices** and **Monthly Bank Deposit Summary**).
+- **Automatic Monthly CA GST Email (Rust TLS SMTP — Desktop Only):** In **Park & QR Setup -> Auto Monthly CA GST Email**, enter your Sender Gmail address, a 16-character Google **App Password** (spaces accepted; stored AES-256-GCM encrypted in the local vault), send day of month (default `1`), and recipient emails (pre-filled `ktsgst.kct@gmail.com, harshitghotiya3422@gmail.com`). Emails omit local-hostname `Message-ID` headers, set `Reply-To`, and normalize display names for clean Inbox delivery. Offline-tolerant catch-up automatically emails the previous month's Zero-PII CA GST `.xlsx` once internet is available (skipping months with 0 GST invoices), with **Send Test Email** and **Send Monthly GST Report Now** buttons.
 - **Controlled Exports & Backups Folder:** In **Park & QR Setup -> Controlled Exports & Backups Folder**, choose a dedicated Owner folder (e.g., `D:\FunZuno_Exports` or a USB backup drive) so `.xlsx` reports and `.json` backups never land in shared counter `Downloads/`.
-- **Signed Manual-Only In-App Updates (GitHub Releases):** Day-to-day billing remains 100% offline with zero startup network traffic. Click the visible **Updates** button on the top bar (or inside **Park & QR Setup**) whenever connected to the internet and click **Check for Updates** to download, Ed25519 signature-verify, and install newer releases in-place while preserving `%APPDATA%\com.funzuno.pos\vault\` and printer configuration.
+- **Signed Manual-Only In-App Updates (GitHub Releases):** Day-to-day billing remains 100% offline with zero startup network traffic. Click the visible **Updates** button on the top bar (or inside **Park & QR Setup**) whenever connected to the internet and click **Check for Updates** to download, Ed25519 signature-verify, create an automatic pre-update safety snapshot in `app_data_dir()/vault/pre-update-backups/`, and install newer releases in-place while preserving `%APPDATA%\com.funzuno.pos\vault\` and printer configuration.
 - **Local macOS Development:** Run `npm ci`, then `npm run tauri:dev` (or `npm run tauri:build`).
 
 ### Option B: Browser Standalone Fallback (`FunZuno_POS.html`)
@@ -10697,7 +10907,7 @@ Offline Trampoline Park & Soft Play point-of-sale application for the TVS RP 320
 - **macOS/Linux:** open `FunZuno_POS.html` in a modern browser. The application does not require a server or internet connection.
 - **First launch (Dual-Password Envelope Security):** Create a private **Owner Password** (min 8 chars — required for Reports, Park Settings, AES-256 Excel exports, single-receipt deletion, and password rotation) and a separate **Cashier Password** (min 6 chars — unlocks the daily billing counter only). Existing `v0.2.0` vaults upgrade smoothly with an automatic pre-migration encrypted backup.
 - **Admission Tickets & Timer-Free Arcade Games:** Add **Trampoline Park (₹500)** and **Soft Play (₹400)** tickets (which auto-start 62-minute timers on print), or bill the 4 compact **Games & Arcade** options (**Car Racing ₹149**, **Massage Chair 15m ₹149**, **Air Hockey 300s ₹149**, **Hammer Game ₹99**) without starting timers. All prices are editable in Owner Settings.
-- **Returning Customer Loyalty (`1–7d` `15%`, `8–30d` `10%`):** Customer mobile numbers persist in a separate encrypted customer database (`funzuno_customers_v1`) even if sales receipts are deleted. Entering a returning customer's 10-digit phone auto-fills their name and offers eligible discounts (Day 0 = 0%, 1–7d = 15%, 8–30d = 10%, 31+d = 0%) applied to Trampoline & Soft Play admissions only, rounded to ₹1. Thresholds are editable in Owner Settings.
+- **Returning Customer Loyalty (`1–7d` `15%`, `8–30d` `10%`):** Customer mobile numbers persist in a separate encrypted customer database (`funzuno_customers_v1`) even if sales receipts are deleted. Entering a returning customer's 10-digit phone auto-fills their name, pops up their loyalty status, and **auto-applies** eligible discounts (Day 0 = 0%, 1–7d = 15%, 8–30d = 10%, 31+d = 0%) to Trampoline & Soft Play admissions only, rounded to ₹1 — with a 1-click **Void Discount (Unverified)** button if the customer cannot verify possession of the phone (and **Re-Apply** if verified). Thresholds are editable in Owner Settings.
 - **Counter Payment Modes (4 options):**
   - **Cash:** opens the cash received / change-to-return calculator (`Exact`, `+100`, `+200`, `+500`, `+1k`) and prints a Cash receipt without QR.
   - **UPI on Desk:** for customers scanning the physical counter UPI standee / soundbox speaker machine. Prints a `UPI RECEIPT` without printing a QR on the thermal roll; UTR / Ref No. is optional.
@@ -10752,7 +10962,7 @@ FILE: package.json
 --------------------------------------------------------------------------------
 {
   "name": "funzuno-pos",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Offline FunZuno trampoline park and soft play POS development tooling",
   "type": "module",
@@ -10780,13 +10990,13 @@ FILE: package-lock.json
 --------------------------------------------------------------------------------
 {
   "name": "funzuno-pos",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "funzuno-pos",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "devDependencies": {
         "@tauri-apps/cli": "^2.13.0",
         "jsqr": "^1.4.0"
@@ -13633,13 +13843,15 @@ test('v0.4.0 upgrades: logo/firmName/mascot rasters, Fresh Grip Socks, Consumer 
   assert.equal(nonGstPayload.footerBannerRaster.width, 540);
   api.resetAll(false);
 
-  // 2e. Rule 46 FY serials & multi-rate all-inclusive GST calculation (18% + 5%)
+  // 2e. Rule 46 daily DDMMYY serials & multi-rate all-inclusive GST calculation (18% + 5%)
   assert.equal(api.getIndianFinancialYear('2026-12-09'), '26-27');
   assert.equal(api.getIndianFinancialYear('2027-03-31'), '26-27');
   assert.equal(api.getIndianFinancialYear('2027-04-01'), '27-28');
-  const inv1 = api.formatGstInvoiceNo('26-27', 1);
-  assert.equal(inv1, 'FZG/26-27/0001');
+  const inv1 = api.formatGstInvoiceNo('2026-12-10', 1);
+  assert.equal(inv1, 'FZG-101226-001');
   assert.ok(inv1.length <= 16, 'Rule 46 serial must stay <= 16 chars');
+  assert.equal(api.formatGstInvoiceNo('2026-12-10', 1000), 'FZG-101226-1000');
+  assert.ok(api.formatGstInvoiceNo('2026-12-10', 99999).length <= 16, 'Rule 46 serial must stay <= 16 chars even at 5-digit daily volume');
 
   api.applyParkConfig({
     ...api.state.park,
@@ -13965,6 +14177,275 @@ test('retention policy: Non-GST backup removed, prior-day Non-GST auto-purged on
   assert.equal(await api.maybeAutoWeeklyGstBackup(false), true);
   assert.equal(weeklySaves.length, 2);
   assert.equal(weeklySaves[1].filename, 'FunZuno_GST_Weekly_Backup_2026-12-17.json');
+});
+
+test('v0.4.1 upgrades: daily FZG-DDMMYY-001 serials, delete/clear rewind, one-time launch reset, auto return discount + Void Discount, and Save Only (F8) mode', async () => {
+  // 1. Static checks for Save Only button, F8 shortcut, Void Discount label, and Rust pre-update snapshot
+  assert.match(html, /id="saveOnlyBtn"[^>]*data-action="save-only"/);
+  assert.match(html, /F8<\/kbd>\s*Save Only/);
+  assert.match(html, /id="removeReturnDiscountBtn"[^>]*>Void Discount \(Unverified\)<\/button>/);
+  const vaultRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'vault.rs'), 'utf8');
+  const updaterRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'updater.rs'), 'utf8');
+  assert.match(vaultRs, /pub fn snapshot_vault_before_update/);
+  assert.match(updaterRs, /snapshot_vault_before_update/);
+
+  // 2. Full runtime sandbox test
+  const elements = new Map();
+  const makeClassList = () => {
+    const set = new Set();
+    return {
+      add: (...c) => c.forEach((x) => set.add(x)),
+      remove: (...c) => c.forEach((x) => set.delete(x)),
+      toggle: (c, f) => { if (f === undefined) { if (set.has(c)) set.delete(c); else set.add(c); } else if (f) set.add(c); else set.delete(c); },
+      contains: (c) => set.has(c)
+    };
+  };
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, open: false, disabled: false,
+        src: '', style: {}, dataset: {}, options: [],
+        classList: makeClassList(),
+        setAttribute(k, v) { this[k] = v; },
+        removeAttribute(k) { delete this[k]; },
+        getAttribute(k) { return this[k] ?? null; },
+        toggleAttribute() {},
+        appendChild() {},
+        append() {},
+        replaceChildren() {},
+        focus() {},
+        showModal() { this.open = true; },
+        close() { this.open = false; },
+        addEventListener() {},
+        querySelector: () => null,
+        querySelectorAll: () => []
+      });
+    }
+    return elements.get(id);
+  };
+
+  const store = new Map();
+  let printInvocations = 0;
+  const toasts = [];
+  const winMock = {
+    crypto: globalThis.crypto,
+    innerWidth: 1440,
+    scrollX: 0,
+    scrollY: 0,
+    scrollTo() {},
+    confirm: () => true,
+    print: () => { printInvocations += 1; },
+    addEventListener() {},
+    setTimeout: () => 1,
+    setInterval: () => 1,
+    clearTimeout() {},
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} }
+  };
+  const ctx = {
+    window: winMock,
+    document: {
+      getElementById: (id) => getEl(id),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => getEl(`el_${Math.random()}`),
+      createElementNS: () => getEl(`svg_${Math.random()}`),
+      documentElement: { outerHTML: '<html></html>', getAttribute: () => null, setAttribute() {}, removeAttribute() {}, classList: makeClassList(), style: { setProperty() {} } },
+      body: { appendChild() {}, scrollTop: 0, classList: makeClassList() },
+      addEventListener() {}
+    },
+    localStorage: {
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null,
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); }
+    },
+    navigator: { userAgent: 'node-test' },
+    crypto: globalThis.crypto,
+    TextEncoder, TextDecoder, Uint8Array, DataView, ArrayBuffer, Blob,
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    toasts,
+    console
+  };
+
+  const start = runtime.indexOf('const PRISTINE_DOCUMENT_HTML');
+  const end = runtime.indexOf("window.addEventListener('load', initializeFunZuno");
+  vm.runInNewContext(`${runtime.slice(start, end)}
+    showToast = (msg, tone) => { toasts.push({ msg, tone }); };
+    this.__api = {
+      state,
+      get memoryVault() { return memoryVault; },
+      set memoryVault(v) { memoryVault = v; },
+      get archiveVault() { return archiveVault; },
+      set archiveVault(v) { archiveVault = v; },
+      get liveSessions() { return liveSessions; },
+      set liveSessions(v) { liveSessions = v; },
+      get memoryCustomers() { return memoryCustomers; },
+      set memoryCustomers(v) { memoryCustomers = v; },
+      setReady(dek) { vaultPassphrase = dek; vaultReady = true; storageReady = true; startupComplete = true; vaultReadOnly = false; activeOwnerPassphrase = 'OwnerSecret#2026'; },
+      setPreInit(dek) { vaultPassphrase = dek; vaultReady = true; storageReady = true; startupComplete = false; vaultReadOnly = false; activeOwnerPassphrase = 'OwnerSecret#2026'; },
+      generateRandomDek,
+      createAuthEnvelope,
+      encryptJsonWithKey,
+      createEncryptionContext,
+      applyParkConfig,
+      normalizeConfig,
+      normalizeRecord,
+      formatBusinessDateStamp,
+      formatGstInvoiceNo,
+      formatNonGstReceiptNo,
+      isGstReceiptNo,
+      loadGstSequenceNumber,
+      reconcileGstSequenceForDate,
+      ensureNextGstSequence,
+      getActiveReceiptPreviewNo,
+      triggerPrint,
+      deleteReceiptById,
+      deleteSelectedPeriodHistory,
+      finishInitialization,
+      updateReturnCustomerUI,
+      applyReturnDiscount,
+      removeReturnDiscount,
+      computeTotals,
+      resetAll,
+      getLocalDateKey,
+      formatEmailDisplayShopName,
+      persistStateBundle
+    };
+  `, ctx);
+
+  const api = ctx.__api;
+  const dek = api.generateRandomDek();
+  store.set('funzuno_auth_envelope_v1', await api.createAuthEnvelope(dek, 'OwnerSecret#2026', 'Cashier#2026'));
+  api.setReady(dek);
+
+  // 2a. Daily DDMMYY GST format + legacy FZG/ recognition + email display-name normalization
+  assert.equal(api.formatBusinessDateStamp('2026-12-10'), '101226');
+  assert.equal(api.formatGstInvoiceNo('2026-12-10', 1), 'FZG-101226-001');
+  assert.equal(api.formatNonGstReceiptNo(1), 'FZ-001');
+  assert.equal(api.formatNonGstReceiptNo(1001), 'FZ-1001');
+  assert.equal(api.isGstReceiptNo('FZG-101226-001'), true);
+  assert.equal(api.isGstReceiptNo('FZG/26-27/0001'), true);
+  assert.equal(api.isGstReceiptNo('FZ-001'), false);
+  assert.equal(api.formatEmailDisplayShopName('FUNZUNO'), 'FunZuno POS');
+  assert.equal(api.formatEmailDisplayShopName('FunZuno Park'), 'FunZuno Park');
+
+  // 2b. Legacy v0.4.0 stale { fy: '26-27', seq: 3 } recovers cleanly to 001 when no today GST invoices exist
+  const encCtx = await api.createEncryptionContext();
+  store.set('funzuno_gst_seq_v1', await api.encryptJsonWithKey({ schemaVersion: 3, appVersion: 'v0.4.0', kind: 'gst-sequence', fy: '26-27', seq: 3 }, encCtx.key, encCtx.salt));
+  api.memoryVault = {};
+  api.archiveVault = {};
+  await api.loadGstSequenceNumber();
+  const todayKey = api.getLocalDateKey(new Date(), true);
+  assert.equal(api.state.gstSequence.dateKey, todayKey);
+  assert.equal(api.state.gstSequence.seq, 1, 'Legacy stale FY counter 0003 must reset to 1 for today');
+
+  // 2c. Save Only (skipPrint: true) logs 3 GST invoices without firing window.print(), starts 62m timer, and rewinds properly on delete
+  api.applyParkConfig({ ...api.state.park, gstInvoicingEnabled: true, gstin: '08AABCF1234A1Z5', trampPrice: 500, socksPrice: 49, v041LaunchResetDone: true });
+  for (let i = 1; i <= 3; i += 1) {
+    api.resetAll(false);
+    getEl('customerNameInput').value = `Guest ${i}`;
+    getEl('customerPhoneInput').value = `987654321${i}`;
+    api.state.quantities.trampoline = 1;
+    await api.triggerPrint(true, { skipPrint: true });
+  }
+  assert.equal(printInvocations, 0, 'Save Only (skipPrint: true) must NEVER call window.print()');
+  assert.equal(api.liveSessions.length, 3, 'Save Only must still auto-start 62-min timers for admissions');
+  assert.equal(api.memoryVault[todayKey].length, 3);
+  const expectedNo = (n) => api.formatGstInvoiceNo(todayKey, n);
+  assert.deepEqual([...api.memoryVault[todayKey].map((r) => r.receiptNo)], [expectedNo(1), expectedNo(2), expectedNo(3)]);
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(4));
+  assert.equal(api.state.lastPrintedBill?.receiptNo, expectedNo(3), 'Save Only must populate lastPrintedBill for Reprint Last');
+
+  // Delete last invoice (#003) -> next serial MUST rewind to #003!
+  const rec3 = api.memoryVault[todayKey][2];
+  const del3 = await api.deleteReceiptById(todayKey, rec3.recordId, rec3.receiptNo, true);
+  assert.equal(del3.deleted, true);
+  assert.equal(api.state.gstSequence.seq, 3, 'Deleting last GST invoice #003 must rewind next serial to #003');
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(3));
+
+  // Re-issue #003, then delete MIDDLE invoice #002 -> next MUST stay #004 (no collision with #003!)
+  api.resetAll(false);
+  api.state.quantities.socks = 1;
+  await api.triggerPrint(true, { skipPrint: true });
+  assert.equal(api.memoryVault[todayKey][2].receiptNo, expectedNo(3), 'Re-issued invoice must reuse rewound #003');
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(4));
+  const rec2 = api.memoryVault[todayKey][1];
+  await api.deleteReceiptById(todayKey, rec2.recordId, rec2.receiptNo, true);
+  assert.equal(api.state.gstSequence.seq, 4, 'Deleting middle invoice #002 while #003 exists must keep next at #004');
+
+  // Clear all GST period history -> next MUST reset to #001!
+  api.liveSessions = [];
+  api.state.reportLedger = 'gst';
+  api.state.reportFilter = { mode: 'today' };
+  await api.deleteSelectedPeriodHistory();
+  assert.equal(api.state.gstSequence.seq, 1, 'Clearing all GST receipts for today must reset next serial to #001');
+  assert.equal(api.getActiveReceiptPreviewNo(), expectedNo(1));
+
+  // 2d. Returning customer auto-popup + auto-apply + Void Discount (Unverified) + Re-Apply
+  const fourDaysAgo = new Date();
+  fourDaysAgo.setDate(fourDaysAgo.getDate() - 4);
+  const priorDateKey = `${fourDaysAgo.getFullYear()}-${String(fourDaysAgo.getMonth() + 1).padStart(2, '0')}-${String(fourDaysAgo.getDate()).padStart(2, '0')}`;
+  api.memoryCustomers = {
+    '9811223344': { phone: '9811223344', name: 'Aarav', firstVisitDate: priorDateKey, lastVisitDate: priorDateKey, visitCount: 2, totalSpend: 1000, lastReturnDiscountDate: '' }
+  };
+  api.resetAll(false);
+  api.state.quantities.trampoline = 1;
+  getEl('customerPhoneInput').value = '9811223344';
+  api.updateReturnCustomerUI(true);
+  assert.equal(getEl('customerNameInput').value, 'Aarav', 'Known returning customer name auto-filled');
+  assert.equal(api.state.discountPercent, 15, 'Eligible 4-day return customer must auto-apply 15% OFF immediately');
+  assert.equal(api.state.discountSource, 'RETURN_7D');
+  assert.equal(getEl('returnCustomerBanner').classList.contains('hidden'), false);
+  assert.equal(getEl('removeReturnDiscountBtn').classList.contains('hidden'), false, 'Void Discount button must be shown');
+
+  // Cashier clicks Void Discount (customer cannot verify phone) -> discount cleared & stays voided on subsequent UI refreshes
+  api.removeReturnDiscount();
+  assert.equal(api.state.discountPercent, 0);
+  assert.equal(api.state.discountSource, 'NONE');
+  assert.equal(api.state.returnDiscountVoidedPhone, '9811223344');
+  api.updateReturnCustomerUI(false);
+  assert.equal(api.state.discountPercent, 0, 'Voided return discount must NOT auto-reapply on the same bill');
+  assert.equal(getEl('applyReturnDiscountBtn').classList.contains('hidden'), false, 'Re-Apply button must be shown after voiding');
+
+  // Cashier clicks Re-Apply after customer verifies phone -> 15% restored!
+  api.applyReturnDiscount();
+  assert.equal(api.state.discountPercent, 15);
+  assert.equal(api.state.discountSource, 'RETURN_7D');
+  assert.equal(api.state.returnDiscountVoidedPhone, '');
+
+  // 2e. One-time v0.4.1 pre-launch clean reset clears old test receipts, resets counters to #001, preserves Customer DB & settings, and never runs twice
+  api.applyParkConfig({ ...api.state.park, shop: 'FUNZUNO', gstin: '08AABCF1234A1Z5', v041LaunchResetDone: false });
+  api.memoryVault = {
+    [todayKey]: [api.normalizeRecord({ receiptNo: 'FZ-1003', taxLedger: 'non_gst', customerName: 'Test Guest', customerPhone: '9800112233', trampolineQty: 1, grandTotal: 500, grandTotalPaise: 50000 }, todayKey, 0)]
+  };
+  api.state.receiptSequence = 1004;
+  api.state.gstSequence = { dateKey: todayKey, fy: '26-27', seq: 9 };
+  await api.persistStateBundle();
+
+  // First boot on v0.4.1 -> one-time reset runs!
+  api.setPreInit(dek);
+  const initOk1 = await api.finishInitialization();
+  assert.equal(initOk1, true);
+  assert.equal(Object.keys(api.memoryVault).length, 0, 'One-time v0.4.1 reset clears pre-launch test receipts');
+  assert.equal(api.state.receiptSequence, 1, 'Non-GST counter resets to 1 (#FZ-001)');
+  assert.equal(api.state.gstSequence.seq, 1, 'GST counter resets to 1 (#FZG-DDMMYY-001)');
+  assert.equal(api.state.park.v041LaunchResetDone, true, 'v041LaunchResetDone flag persisted');
+  assert.equal(api.state.park.gstin, '08AABCF1234A1Z5', 'Park settings preserved across one-time reset');
+  assert.ok(api.memoryCustomers['9800112233'], 'Customer phone banked into Customer DB before clearing test receipts');
+
+  // Add a real post-launch GST receipt and reboot -> reset MUST NOT run a second time!
+  api.resetAll(false);
+  api.state.quantities.socks = 1;
+  await api.triggerPrint(true, { skipPrint: true });
+  assert.equal(api.memoryVault[todayKey].length, 1);
+  api.setPreInit(dek);
+  const initOk2 = await api.finishInitialization();
+  assert.equal(initOk2, true);
+  assert.equal(api.memoryVault[todayKey].length, 1, 'Subsequent boots/updates MUST preserve all receipts once v041LaunchResetDone is true');
+  assert.equal(api.state.gstSequence.seq, 2, 'Subsequent boots MUST keep GST counter intact');
 });
 
 FILE: tools/lint.mjs

@@ -146,9 +146,13 @@ pub async fn app_install_update(
         .await
         .map_err(|e| format!("Update download or signature verification failed: {e}"))?;
 
-    // Wait for any in-flight encrypted vault commit to finish before installing.
+    // Wait for any in-flight encrypted vault commit to finish and take a full
+    // pre-update vault snapshot before launching the installer.
     {
         let _vault_guard = vault_state.lock()?;
+        let vdir = crate::vault::vault_dir(&app)?;
+        crate::vault::snapshot_vault_before_update(&vdir, &update.current_version, &update.version)
+            .map_err(|e| format!("Pre-update vault backup failed; update aborted safely: {e}"))?;
     }
 
     let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED);

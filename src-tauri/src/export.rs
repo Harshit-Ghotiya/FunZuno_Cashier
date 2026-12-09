@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tauri_plugin_dialog::DialogExt;
+use zeroize::{Zeroize, Zeroizing};
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,15 +131,16 @@ pub async fn export_pick_folder(
 #[tauri::command]
 pub async fn export_save_file(
     app: tauri::AppHandle,
-    req: ExportSaveRequest,
+    mut req: ExportSaveRequest,
 ) -> Result<ExportSaveResult, String> {
     let safe_name = sanitize_export_filename(&req.filename)?;
     if req.data_base64.len() > MAX_EXPORT_BASE64_BYTES {
+        req.data_base64.zeroize();
         return Err("Export payload exceeds 50 MB safety limit".to_string());
     }
-    let bytes = BASE64
-        .decode(req.data_base64.as_bytes())
-        .map_err(|e| format!("Invalid export binary payload: {e}"))?;
+    let decoded = BASE64.decode(req.data_base64.as_bytes());
+    req.data_base64.zeroize();
+    let bytes = Zeroizing::new(decoded.map_err(|e| format!("Invalid export binary payload: {e}"))?);
     if bytes.len() > MAX_EXPORT_BYTES {
         return Err("Export payload exceeds 50 MB safety limit".to_string());
     }

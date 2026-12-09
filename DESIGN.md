@@ -1,117 +1,170 @@
 ---
 name: FunZuno POS
-description: Offline Trampoline Park & Soft Play point-of-sale design system
+description: Offline Trampoline Park & Soft Play point-of-sale design system (macOS HIG + Windows WebView2)
 colors:
   primary: "#1d7f36"
   primary-hi: "#28cd41"
+  primary-dark: "#1f8037"
+  primary-dark-hi: "#186b2d"
+  primary-commit-dark: "#30d158"
+  primary-commit-fg: "#052e16"
   primary-text: "#1a7a33"
+  hero-kpi-start: "#197a33"
+  hero-kpi-end: "#115723"
   secondary: "#0066dc"
   secondary-hi: "#0051b3"
+  secondary-dark: "#0068db"
+  secondary-dark-hi: "#0055b8"
   secondary-text: "#005ecb"
+  secondary-text-dark: "#64d2ff"
+  focus-ring-dark: "#0a84ff"
   accent: "#ff9500"
   accent-dark: "#ff9f0a"
+  brand-start: "#ffad29"
+  brand-end: "#ff8a00"
   warning: "#ff9500"
   warning-text: "#b35c00"
   alarm: "#d70015"
-  alarm-hi: "#ff453a"
+  alarm-hi: "#b50011"
+  alarm-dark: "#d9261e"
+  alarm-dark-hi: "#b51d16"
   alarm-text: "#c90014"
+  alarm-text-dark: "#ff8a82"
   neutral-bg: "#f2f2f7"
   neutral-bg-dark: "#1c1c1e"
   neutral-surface: "#ffffff"
   neutral-surface-dark: "#252527"
-  neutral-subtle: "#e9e9ef"
+  neutral-subtle: "#ebebf0"
   neutral-subtle-dark: "#2c2c2e"
   neutral-text: "#1c1c1e"
   neutral-text-dark: "#f5f5f7"
-  neutral-muted: "#5a5a60"
+  neutral-muted: "#58585e"
   neutral-muted-dark: "#a1a1a6"
-  neutral-border: "rgba(0, 0, 0, 0.085)"
+  neutral-border: "rgba(0, 0, 0, 0.08)"
   neutral-track: "#d1d1d6"
-  emerald-subtle: "#ecfdf5"
-  slate-dark: "#475569"
-  slate-text: "#334155"
-  charcoal-text: "#1c1c1e"
-  ink-text: "#1e293b"
+  neutral-track-dark: "#3a3a3c"
+  scrollbar-thumb: "#8e8e93"
+  scrollbar-thumb-hover: "#636366"
+  scrollbar-thumb-dark: "#7c7c82"
+  scrollbar-thumb-dark-hover: "#98989d"
+  tile-tramp-start: "#1868d8"
+  tile-tramp-end: "#0a4ec0"
+  tile-tramp-dark-start: "#1a6ce0"
+  tile-tramp-dark-end: "#0d4ec0"
+  tile-soft-start: "#cf3830"
+  tile-soft-end: "#a8221e"
+  tile-soft-dark-start: "#cf3c34"
+  tile-soft-dark-end: "#a8241e"
+  tile-arcade2-start: "#bd530e"
+  tile-arcade2-end: "#963c04"
+  tile-arcade2-dark-start: "#bf5510"
+  tile-arcade2-dark-end: "#993f05"
+  tile-arcade3-start: "#c72a47"
+  tile-arcade3-end: "#9b1a33"
+  tile-arcade3-dark-start: "#c92d4a"
+  tile-arcade3-dark-end: "#9c1b34"
+  tile-arcade4-start: "#5d6570"
+  tile-arcade4-end: "#444a54"
+  tile-arcade4-dark-start: "#626974"
+  tile-arcade4-dark-end: "#464c56"
+  tile-socks-start: "#178642"
+  tile-socks-end: "#0e632f"
+  tile-socks-dark-start: "#1b8f48"
+  tile-socks-dark-end: "#0f6832"
+  paper-ink: "#0f172a"
+  paper-muted: "#334155"
+  paper-slate: "#475569"
+  paper-rule: "#64748b"
+  paper-dark: "#1e293b"
+  paper-remove: "#e11d48"
 typography:
   display:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
-    fontSize: "1.9rem"
-    fontWeight: 900
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
+    fontSize: "1.6rem"
+    fontWeight: 800
     lineHeight: 1.1
-    letterSpacing: "-0.02em"
+    letterSpacing: "-0.025em"
   display-2:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "2rem"
     fontWeight: 900
     lineHeight: 1.1
   hero-number:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "1.5rem"
     fontWeight: 900
     lineHeight: 1.1
   kpi-value:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "1.45rem"
     fontWeight: 900
-    lineHeight: 1.1
-  stepper:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    lineHeight: 1.15
+  kpi-compact:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "1.3rem"
     fontWeight: 900
+    lineHeight: 1.15
+  stepper:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
+    fontSize: "1.2rem"
+    fontWeight: 900
     lineHeight: 1.1
-  dialog-title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
-    fontSize: "1.6rem"
-    fontWeight: 800
-    lineHeight: 1.2
-  dialog-header:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+  price:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "1.25rem"
-    fontWeight: 800
-    lineHeight: 1.2
-  headline-xl:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
-    fontSize: "22px"
+    fontWeight: 900
+    lineHeight: 1.1
+  price-compact:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
+    fontSize: "1.15rem"
     fontWeight: 900
     lineHeight: 1.1
   headline-lg:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "18px"
+    fontWeight: 900
+    lineHeight: 1.2
+  headline-section:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
+    fontSize: "17px"
     fontWeight: 800
     lineHeight: 1.2
   headline:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 800
     lineHeight: 1.2
-    letterSpacing: "-0.01em"
+    letterSpacing: "-0.015em"
   title-lg:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 800
     lineHeight: 1.2
-  title:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
-    fontSize: "12px"
-    fontWeight: 700
-    lineHeight: 1.2
-    letterSpacing: "0.05em"
   body:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "14px"
     fontWeight: 400
     lineHeight: 1.4
+  body-sm:
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
+    fontSize: "13px"
+    fontWeight: 600
+    lineHeight: 1.35
   label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif"
+    fontSize: "12px"
+    fontWeight: 700
+    lineHeight: 1.25
+  receipt-sub:
+    fontFamily: "'Courier New', Courier, Consolas, monospace"
     fontSize: "11px"
     fontWeight: 700
     lineHeight: 1.3
-    letterSpacing: "0.02em"
-  micro-label:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, system-ui, Roboto, sans-serif"
+  receipt-micro:
+    fontFamily: "'Courier New', Courier, Consolas, monospace"
     fontSize: "10px"
     fontWeight: 700
-    lineHeight: 1.2
+    lineHeight: 1.25
   mono:
     fontFamily: "'Courier New', Courier, Consolas, monospace"
     fontSize: "13px"
@@ -120,19 +173,13 @@ typography:
 rounded:
   xs: "2px"
   sm-fixed: "4px"
-  micro: "0.3rem"
-  sm: "0.4rem"
-  subtle-sm: "0.5rem"
-  subtle: "0.55rem"
-  control: "0.6rem"
-  base: "0.7rem"
-  md: "0.75rem"
-  panel: "0.8rem"
-  panel-lg: "0.85rem"
-  card: "1rem"
-  ticket: "1.1rem"
-  lg: "1.25rem"
-  dialog: "1.5rem"
+  sm: "6px"
+  thumb: "7px"
+  control: "8px"
+  speech: "9px"
+  panel: "10px"
+  card: "14px"
+  dialog: "20px"
   pill: "999px"
 spacing:
   xs: "0.25rem"
@@ -144,26 +191,26 @@ components:
   button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "#ffffff"
-    rounded: "{rounded.md}"
-    padding: "0.45rem 0.85rem"
+    rounded: "{rounded.control}"
+    padding: "0.44rem 0.82rem"
   button-primary-hover:
     backgroundColor: "{colors.primary-hi}"
   button-secondary:
     backgroundColor: "{colors.secondary}"
     textColor: "#ffffff"
-    rounded: "{rounded.md}"
-    padding: "0.45rem 0.85rem"
+    rounded: "{rounded.control}"
+    padding: "0.44rem 0.82rem"
   button-secondary-hover:
     backgroundColor: "{colors.secondary-hi}"
   input:
     backgroundColor: "{colors.neutral-subtle}"
     textColor: "{colors.neutral-text}"
-    rounded: "{rounded.md}"
-    padding: "0.5rem 0.75rem"
+    rounded: "{rounded.control}"
+    padding: "0.48rem 0.72rem"
   card:
     backgroundColor: "{colors.neutral-surface}"
-    rounded: "{rounded.lg}"
-    padding: "1rem"
+    rounded: "{rounded.card}"
+    padding: "0.9rem"
 ---
 
 # Design System: FunZuno POS
@@ -177,9 +224,14 @@ FunZuno POS (`feat/apple-reminders-ui`) pairs macOS Apple Reminders clarity (`#1
 The layout prioritizes standing counter ergonomics: gradient Smart Tiles for primary admissions (`Trampoline Park` Sky Blue, `Soft Play` Coral), interactive Smart Tiles for `Arcade & Quick Games` that illuminate with per-game gradients only when `qty > 0` (`.game-card.is-active` via `syncTileActiveStates()`), macOS segmented payment pills, and unmistakable Apple Red expiry alarms. Visual clutter is eliminated while keeping thermal receipt fidelity 100% untouched.
 
 **Key Characteristics:**
-- **Smart Tiles:** Hero admissions stay brightly tiled; the 4 Arcade cards stay calm neutral when `0` and light up with gradient tiles when added.
-- **Liquid Glass Chrome:** `.topbar-inner` and `.totalbar` float as frosted translucent capsules with specular hairline highlights.
-- **Native Typography:** SF Pro Text / SF Pro Display (`--font-sans`, `--font-display`) on macOS falling back cleanly to Segoe UI Variable / Segoe UI on Windows counter PCs (zero external fonts).
+- **macOS HIG Fixed-Viewport Desktop Cockpit (`v0.4.0`):** On desktop viewports (`>= 1180px`, fluid up to `1680px`), `html` uses `overflow: clip` and `body` locks cleanly via `position: fixed; inset: 0; height: 100%; overflow: clip; overscroll-behavior: none` (preventing even programmatic viewport scroll in WKWebView/WebView2 while `@media print` resets to `position: static`) with a non-sticky `.topbar` flex child, CSP-immune `.icon-sprite` SVG sprite, and 3 independently managed columns (`Catalog | Receipt | Live Sessions`). Column 1 splits into a scrollable `.counter-scroll` area and a docked sticky `.checkout-dock` (`.totalbar` + compact `#lastReceiptBar`) so cashiers never scroll to print. Short-viewport density rules (`max-height: 820px` and `max-height: 740px`) keep Windows 1366×768 and 1280×720 laptops crisp without clipping, and Tauri startup clamps restored window bounds to `monitor.work_area()`.
+- **Authored POS Motion & Micro-Interactions:** Single motion curve `--ease-pos: cubic-bezier(0.2, 0.7, 0.2, 1)` drives tactile tile/control compression, active Smart Tile quantity micro-pop (`fz-qty-pop`), smooth `.sess` state transitions (zero 1-second timer tick flicker), modal sheet + backdrop fades, and semantic HUD toast transitions — all disabled cleanly under `prefers-reduced-motion: reduce` and zero impact on `@media print`.
+- **Concentric Corner Math & Specular Hairlines:** True macOS Sequoia/Tahoe concentric rounding (`R_outer = R_inner + inset`): dialogs `20px`, outer cards/topbar/totalbar `14px`, inset panels/tiles/segmented tracks `10px`, controls/inputs `8px`, segmented thumbs `7px` inside `3px` tracks, pills `999px`. Dark mode carries `inset 0 0.5px 0 rgba(255,255,255,0.12)` top bevel hairlines; light mode uses layered ambient elevation.
+- **Cross-Platform Scroll Physics & Pinned Sheets:** Inner scroll panes (`.counter-scroll`, `.col-receipt`, `.sessions-list`, `.dlg-body`, `.dlg-scroll`, `.table-wrap`) use `overscroll-behavior: contain`, `scrollbar-gutter: stable`, and standard thin translucent scrollbars (`scrollbar-width: thin` + `@supports not (scrollbar-color: auto)` WebKit pill fallback). All `<dialog>` modals use pinned-header / scrollable-body / pinned-footer sheet layouts and focus the dialog container on open so `× Close` never flashes an unintended focus ring.
+- **Smart Tiles & Symmetric 2×2 Arcade + Socks Strip:** Hero admissions stay brightly tiled; the 4 `.arcade-grid` tiles (`Car Racing`, `Massage Chair`, `Air Hockey`, `Hammer Game`) form a symmetric `2×2` grid above a full-width horizontal emerald-teal **Fresh Grip Socks** strip (`Use & Throw FREE` badge, zero orphan cell), staying calm neutral when `0` and lighting up with per-card gradients when added.
+- **Dual-Book Accounting Switcher:** Two-zone `.ledger-bar` inside `#trackerModal` pairs the native segmented switcher (`Non-GST Account | GST Invoices`) with right-aligned status pills (`Weekly GST Backup`, `Private Customer DB`) above a hairline-divided policy caption and dynamic `#trackerModalSubtitle`.
+- **Thermal Receipt Graphics:** `#printable-receipt` renders the crisp 1-bit monochrome FunZuno logo (`#receiptLogoWrap`), editable firm/legal name (`#receiptFirmName`, `Powered by Kuchaman Indoor Gaming Zone`) directly below `Trampoline Park & Soft Play Zone`, dynamic `TAX INVOICE` + per-slab `CGST/SGST` breakdown when GST is enabled, and Hops Bunny mascot + bordered Thank You box matching the ESC/POS `GS v 0` print output.
+- **Native Typography:** SF Pro Text / SF Pro Display (`--font-sans`, `--font-display`) on macOS falling back cleanly to Segoe UI Variable / Segoe UI on Windows counter PCs (zero external fonts; all interactive UI labels `>= 11px`).
 - **Color-Coded Semantic Domains:** Apple Green commits (`#1d7f36` / `#30d158`), Apple Blue secondary/UPI controls (`#0066dc` / `#0068db`), Apple Orange headings & warnings (`#ff9500` / `#ff9f0a`), and Apple Red expiry/delete alarms (`#d70015` / `#d9261e`).
 - **Dual Visual Worlds:** Frosted desktop UI paired with strictly light physical monochrome 80mm thermal paper (`--font-mono`).
 - **Dark Mode Parity:** Seamless automatic and manual switching via `[data-theme="dark"]` maintaining WCAG AA 4.5:1+ contrast compliance.
@@ -258,9 +310,12 @@ FunZuno POS uses subtle ambient card elevation rather than aggressive drop shado
 
 ## Shapes
 
-- **Surface Radius:** Base radius is `1.25rem` (20px) on outer cards and dialog windows, establishing friendly, modern contours.
-- **Control Radius:** Buttons, inputs, and steppers use `.75rem` (12px) to match finger tap targets.
-- **Pills:** Status badges, payment mode toggles, and progress bar tracks use `999px` full pill rounding.
+- **Concentric Corner Scale (`R_outer = R_inner + inset`):**
+  - **Dialogs (`20px`):** Outer modal sheets (`--radius-dialog`).
+  - **Outer Cards & Chrome (`14px`):** `.card`, `.topbar-inner` (pill at `>= 1380px`), `.totalbar` (`--radius-card`).
+  - **Inset Panels & Smart Tiles (`10px`):** `.panel`, `.ledger-bar`, `.filterbar`, `.kpi`, `.table-wrap`, `.ticket`, `.game-card`, `.ext`, `.sess`, `.seg`, `.ledger-seg` (`--radius-panel`).
+  - **Controls & Segmented Thumbs (`8px` / `7px`):** `.btn`, `.input`, `.dlg-close-prominent` use `8px` (`--radius-control`); segmented active thumbs use `7px` (`--radius-thumb`) inside `3px` recessed tracks.
+  - **Compact Controls (`6px`) & Pills (`999px`):** `.btn-sm`, `.btn-icon`, `kbd` use `6px`; badges, pill buttons, steppers, progress tracks, and toast HUDs use `999px`.
 - **Physical Sawtooth Edge:** The bottom of the thermal receipt paper features an authentic physical paper cut-off rendered via CSS linear gradients (`linear-gradient(135deg, transparent 5px, #ffffff 5px), linear-gradient(225deg, transparent 5px, #ffffff 5px)`).
 
 ## Components

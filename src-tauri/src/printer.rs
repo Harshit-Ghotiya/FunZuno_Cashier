@@ -54,12 +54,17 @@ mod os_impl {
             .collect()
     }
 
+    // SAFETY: Caller must provide either a null pointer or a valid NUL-terminated
+    // UTF-16 buffer allocated by Win32 `EnumPrintersW` / `GetPrinterW`. Length is
+    // bounded to MAX_PRINTER_NAME_UTF16 so a corrupted spooler buffer cannot walk
+    // unbounded memory.
     unsafe fn pwstr_to_string(ptr: *const u16) -> String {
+        const MAX_PRINTER_NAME_UTF16: usize = 1024;
         if ptr.is_null() {
             return String::new();
         }
         let mut len = 0usize;
-        while *ptr.add(len) != 0 {
+        while len < MAX_PRINTER_NAME_UTF16 && *ptr.add(len) != 0 {
             len += 1;
         }
         OsString::from_wide(std::slice::from_raw_parts(ptr, len))

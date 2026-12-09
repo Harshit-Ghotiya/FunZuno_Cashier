@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use tauri::{Manager, State};
 use tauri_plugin_dialog::DialogExt;
+use zeroize::Zeroize;
 
 const MAX_KEY_LEN: usize = 128;
 const MAX_BACKUP_BYTES: usize = 10 * 1024 * 1024;
@@ -164,10 +165,14 @@ pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp_path = parent.join(format!(".{file_name}.tmp.{pid}.{seq}"));
 
     let write_res = (|| -> std::io::Result<()> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&tmp_path)?;
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut file = opts.open(&tmp_path)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);
@@ -349,7 +354,11 @@ pub fn save_safety_backup_in_dir(
     filename: &str,
     content: &str,
 ) -> Result<String, String> {
-    let base = Path::new(filename)
+    let trimmed = filename.trim();
+    if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains("..") {
+        return Err("Unsafe safety backup filename".to_string());
+    }
+    let base = Path::new(trimmed)
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| "Invalid safety backup filename".to_string())?;
@@ -379,6 +388,58 @@ pub fn save_safety_backup_in_dir(
         }
     }
     atomic_write_bytes(&target, content.as_bytes())?;
+    Ok(target.to_string_lossy().to_string())
+}
+
+pub fn save_weekly_gst_backup_in_dir(
+    dir: &Path,
+    filename: &str,
+    content: &str,
+    max_keep: usize,
+) -> Result<String, String> {
+    let trimmed = filename.trim();
+    if trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains("..") {
+        return Err("Unsafe weekly backup filename".to_string());
+    }
+    let base = Path::new(trimmed)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "Invalid weekly backup filename".to_string())?;
+    if base.is_empty()
+        || !base.to_ascii_lowercase().ends_with(".json")
+        || !base
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+    {
+        return Err("Unsafe weekly backup filename".to_string());
+    }
+    let weekly_dir = dir.join("weekly-backups");
+    let target = weekly_dir.join(base);
+    atomic_write_bytes(&target, content.as_bytes())?;
+
+    let keep = max_keep.max(1);
+    if let Ok(entries) = fs::read_dir(&weekly_dir) {
+        let mut json_files: Vec<(String, PathBuf)> = entries
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                let path = e.path();
+                let name = e.file_name().to_string_lossy().to_string();
+                if path.is_file() && name.to_ascii_lowercase().ends_with(".json") {
+                    Some((name, path))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        json_files.sort_by(|a, b| a.0.cmp(&b.0));
+        if json_files.len() > keep {
+            let remove_count = json_files.len() - keep;
+            for (_, old_path) in json_files.into_iter().take(remove_count) {
+                let _ = fs::remove_file(old_path);
+            }
+        }
+    }
+
     Ok(target.to_string_lossy().to_string())
 }
 
@@ -432,11 +493,13 @@ pub fn vault_save_safety_backup(
     app: tauri::AppHandle,
     state: State<'_, VaultState>,
     filename: String,
-    content: String,
+    mut content: String,
 ) -> Result<String, String> {
     let _guard = state.lock()?;
     let dir = vault_dir(&app)?;
-    save_safety_backup_in_dir(&dir, &filename, &content)
+    let res = save_safety_backup_in_dir(&dir, &filename, &content);
+    content.zeroize();
+    res
 }
 
 #[tauri::command]
@@ -484,6 +547,20 @@ pub async fn vault_pick_backup_file(
     })
     .await
     .map_err(|e| format!("Backup picker task failed: {e}"))?
+}
+
+#[tauri::command]
+pub fn vault_save_weekly_backup(
+    app: tauri::AppHandle,
+    state: State<'_, VaultState>,
+    filename: String,
+    mut content: String,
+) -> Result<String, String> {
+    let _guard = state.lock()?;
+    let dir = vault_dir(&app)?;
+    let res = save_weekly_gst_backup_in_dir(&dir, &filename, &content, 12);
+    content.zeroize();
+    res
 }
 
 #[cfg(test)]
@@ -621,5 +698,50 @@ mod tests {
 
         let huge = "x".repeat(MAX_BACKUP_BYTES + 1);
         assert!(inspect_backup_json("huge.json", &huge).is_err());
+    }
+
+    #[test]
+    fn weekly_gst_backup_saves_atomically_and_prunes_oldest_beyond_retention() {
+        let dir = temp_test_dir("weekly_gst");
+        assert!(save_weekly_gst_backup_in_dir(&dir, "../evil.json", "{}", 3).is_err());
+        assert!(save_weekly_gst_backup_in_dir(&dir, "bad.txt", "{}", 3).is_err());
+
+        for name in [
+            "FunZuno_GST_Weekly_Backup_2026-10-01.json",
+            "FunZuno_GST_Weekly_Backup_2026-10-08.json",
+            "FunZuno_GST_Weekly_Backup_2026-10-15.json",
+            "FunZuno_GST_Weekly_Backup_2026-10-22.json",
+        ] {
+            let saved = save_weekly_gst_backup_in_dir(&dir, name, r#"{"format":"ENC_BACKUP_V2"}"#, 3).unwrap();
+            assert!(Path::new(&saved).exists());
+        }
+
+        let weekly_dir = dir.join("weekly-backups");
+        let mut remaining: Vec<String> = fs::read_dir(&weekly_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        remaining.sort();
+        assert_eq!(
+            remaining,
+            vec![
+                "FunZuno_GST_Weekly_Backup_2026-10-08.json",
+                "FunZuno_GST_Weekly_Backup_2026-10-15.json",
+                "FunZuno_GST_Weekly_Backup_2026-10-22.json",
+            ]
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn safety_backup_rejects_path_traversal_and_subdirectories() {
+        let dir = temp_test_dir("safety_traversal");
+        assert!(save_safety_backup_in_dir(&dir, "../evil.json", "{}").is_err());
+        assert!(save_safety_backup_in_dir(&dir, "dir/evil.json", "{}").is_err());
+        assert!(save_safety_backup_in_dir(&dir, "dir\\evil.json", "{}").is_err());
+        let saved = save_safety_backup_in_dir(&dir, "pre_restore_2026-12-09.json", "{}").unwrap();
+        assert!(Path::new(&saved).exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

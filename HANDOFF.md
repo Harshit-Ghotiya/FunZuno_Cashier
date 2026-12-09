@@ -2,6 +2,58 @@
 
 Newest entries are always added above older entries.
 
+## v0.4.0 — Real Tauri WKWebView Top-Gap Root-Cause Fix, Window Clamping, POS Micro-Interactions & Rust Hardening — 2026-12-09
+
+- **Real Tauri Production App Top-Gap Root-Cause Fix (`src-tauri/tauri.conf.json`, `FunZuno_POS.html`):**
+  - **Root Cause:** In production `tauri build`, Tauri appends `'sha256-...'` hashes to `style-src`. Per W3C CSP Level 2/3, any hash in `style-src` causes WKWebView and WebView2 to ignore `'unsafe-inline'` on inline `style="..."` attributes unless `style-src-attr 'unsafe-inline'` is explicitly set — blocking `style="display:none"` on the very first `<body>` child (`<svg>` icon sprite) so it rendered as a `150px` tall blank block above `.topbar` (and silently blocking 157 other inline styles).
+  - **Fix:** Added `"style-src-attr": "'unsafe-inline'"` to `app.security.csp` / `devCsp` (preserving strict `<style>` hashing, `default-src 'none'`, and `script-src 'self'`), moved the SVG sprite to CSP-immune `class="icon-sprite hidden" width="0" height="0"`, locked desktop shell (`>= 1180px`) with `html { overflow: clip }` + `body { position: fixed; inset: 0; overflow: clip; overscroll-behavior: none }` (with `@media print` restoring `position: static`) and non-sticky `.topbar`, and added `resetDesktopViewportScroll()` on resize/scroll/unlock.
+- **Monitor Work-Area Clamping (`src-tauri/tauri.conf.json`, `src-tauri/src/lib.rs`):**
+  - Tuned default desktop window to `1280×800` (`minWidth: 1024`, `minHeight: 680`, `center: true`) and added `clamp_main_window_on_startup()` / `clamp_window_to_work_area()` on Tauri startup so restored `tauri-plugin-window-state` bounds never exceed the visible monitor work area on macOS Retina or Windows 125%/150% DPI laptops.
+- **Pure-CSS POS Micro-Interactions (`FunZuno_POS.html`, `DESIGN.md`):**
+  - Ported the single `--ease-pos: cubic-bezier(0.2, 0.7, 0.2, 1)` motion curve, tactile card/button press feedback, active Smart Tile quantity pop (`fz-qty-pop`), smooth `.sess` state transitions (zero 1s timer tick flicker), modal backdrop fade (`dlg-backdrop-in`), and semantic toast borders (respecting `prefers-reduced-motion: reduce`, zero CDN, `@media print` untouched).
+- **Rust Safety, Clippy & Verification Hardening (`src-tauri/src/*.rs`):**
+  - Resolved all 4 `cargo clippy` warnings in `escpos.rs` (`int_plus_one`, `needless_range_loop`), added ISO QR version bounds (`21..=177`) + `checked_mul` allocation guard and `is_finite()` GST rate guard, implemented `Drop` secret zeroization on `SmtpConfig` (`mailer.rs`), wrapped decoded export buffers in `zeroize::Zeroizing` (`export.rs`), tightened `save_safety_backup_in_dir` path traversal rejection (`vault.rs`), bounded Windows `pwstr_to_string` (`printer.rs`), and added unit tests covering window clamping, thermal width/INR/QR/NaN invariants, traversal rejection, and SMTP config validation.
+
+## v0.4.0 — macOS Sequoia/Tahoe HIG & Windows WebView2 UI Polish Pass — 2026-12-09
+
+- **Concentric Corner Math, Specular Hairlines & Native Segmented Controls (`FunZuno_POS.html`, `DESIGN.md`):**
+  - Unified concentric radius hierarchy (`--radius-dialog: 20px`, `--radius-card: 14px`, `--radius-panel: 10px`, `--radius-control: 8px`, `--radius-thumb: 7px` inside `3px` recessed segmented tracks, `--radius-sm: 6px`, `--radius-pill: 999px`).
+  - Added dark-mode specular top bevel hairlines (`inset 0 0.5px 0 rgba(255,255,255,0.12)`), layered light-mode ambient shadows, spring easing (`cubic-bezier(0.22, 1, 0.36, 1)`), and elevated macOS segmented thumbs for `.seg`, `.ledger-seg`, and `.period-btns`.
+- **Modal Sheet Architecture & Focus Management:**
+  - Upgraded `<dialog>` modals to pinned-header / scrollable-body / pinned-footer flex sheets (`dialog[open] { display: flex; flex-direction: column; overflow: hidden; }`) with `overscroll-behavior: contain` on dialogs and backdrops so `#settingsModal` (`Save Settings`) and `#trackerModal` (`× Close`) headers/footers stay reachable while scrolling.
+  - Added `tabindex="-1"` on `<dialog>` elements and focused the dialog container in `openDialog(id)` for non-text-input modals (`dialog:focus { outline: none; }`) so `× Close` never flashes an unintended orange outline on modal open while preserving full keyboard `Tab` / `Escape` accessibility with a System Blue `:focus-visible` ring.
+- **Reports & Tracker Modal & Settings Fixes:**
+  - Redesigned `.ledger-bar` into a balanced two-zone strip (`.ledger-bar-top` with `.ledger-seg` left and `#gstWeeklyBackupBadge` / `#trackerCustomerDbBadge` right-aligned; `.ledger-bar-caption` full-width below a hairline divider — zero orphan badge wrapping).
+  - Added dynamic `#trackerModalSubtitle` updated in `syncTrackerLedgerUI()` for Non-GST vs. GST books, fixed `.kpi .s` specificity so Trampoline/Soft Play/Games revenue sub-labels keep their emerald/indigo domain colors, widened `#settingsModal` (`40rem`), and converted Pricing Mode & Presets buttons to two-line `.preset-btn` controls to eliminate text overflow/collision.
+- **Symmetric 2×2 Arcade Grid + Fresh Grip Socks Strip & Live Resize Hardening:**
+  - Locked `.arcade-grid` to a symmetric `2×2` grid for the 4 arcade games and turned `.game-card[data-game="socks"]` into a full-width horizontal strip (`grid-column: 1 / -1`) with an inline `Use & Throw FREE` badge (zero orphan cell at every width).
+  - Fixed the `.brand p` responsive breakpoint (`max-width: 1380px`) and added short-viewport density media queries (`max-height: 820px` and `max-height: 740px`) for Windows 1366×768 and 1280×720 laptops, plus cross-platform thin translucent scrollbars (`scrollbar-width: thin; scrollbar-gutter: stable` + `@supports not (scrollbar-color: auto)` WebKit pill fallback).
+
+## v0.4.0 — Thermal Logo/Mascot/Firm Name, Dual-Book GST + Zero-PII CA Excel, Rust Monthly SMTP Mailer, Fresh Grip Socks, Consumer/Exact Presets & macOS HIG Cockpit — 2026-12-09
+
+- **Thermal Receipt Graphics & Branding (`src-tauri/src/escpos.rs`, `FunZuno_POS.html`):**
+  - Embedded pre-baked 1-bit monochrome **FunZuno Header Logo** (`384×184` PNG + `GS v 0` raster) and **Hops Bunny Mascot + Thank You Box** (`540×146` `GS v 0` raster) directly offline inside `FunZuno_POS.html`, plus Owner custom logo upload/reset/toggle in **Park & QR Setup**.
+  - Added editable Firm / Legal Name (**`Powered by Kuchaman Indoor Gaming Zone`**) rendered directly below `Trampoline Park & Soft Play Zone` on-screen (`#receiptFirmName`) and on ESC/POS thermal receipts (`firm_name`).
+  - Added Code 39 auto-scaling (`GS w 1` when `len > 14`) so GST serial barcodes fit cleanly inside 576 dots on 80mm/72mm thermal paper.
+- **Dual-Book GST vs. Non-GST Accounting & Rule 46 FY Serials:**
+  - Added a top segmented switcher (`Non-GST Account | GST Invoices`) in `#trackerModal` controlling both Reports/Exports and active counter invoicing (with `#headerGstBadge` indicator and blank-GSTIN warning banner).
+  - Non-GST bills continue `#FZ-XXXX` with zero GST mention; GST bills issue Indian Financial-Year Rule 46 continuous serials (`FZG/26-27/0001`, 14 chars ≤ 16-char cap, persisted in encrypted `funzuno_gst_seq_v1`, auto-rolling on April 1, preserving voided invoices as `VOID / CANCELLED` with `₹0` net).
+  - Implemented multi-rate all-inclusive GST back-calculation per item with editable category HSN/SAC & GST slabs in Owner Settings (Admissions/Extensions SAC `999691` @ `18%`, Arcade Games SAC `999694` @ `18%`, Fresh Grip Socks HSN `6115` @ `5%`, Custom Extras `999691` @ `18%`), while keeping legacy `taxMode` fully backwards-compatible.
+  - Isolated `deleteSelectedPeriodHistory()` per accounting book so clearing Non-GST receipts never touches GST invoices or the separate persistent Customer DB (`funzuno_customers_v1`).
+- **Zero-PII CA GST Excel & Rust Offline-Tolerant Auto-Monthly Email (`src-tauri/src/mailer.rs`):**
+  - Added `buildGstCaWorkbookXlsxBytes` generating an unencrypted standard 2-sheet `.xlsx` (**`GST Invoices`** with all 14 CA columns + **`Monthly Bank Deposit Summary`** reconciling GST Cash to Deposit + GST UPI in Bank = Total GST Invoice Value and GSTR-1 Table 12 HSN/SAC totals) with **zero Customer PII** (no customer names, mobile numbers, or Customers sheet).
+  - Added `src-tauri/src/mailer.rs` (`email_test_smtp`, `email_send_gst_report`) over `lettre` + `rustls` TLS (WebView CSP remains 100% offline), storing the Gmail App Password encrypted inside `funzuno_park_config_v2` (scrubbed from `downloadStandaloneApp()`), pre-filling `ktsgst.kct@gmail.com, harshitghotiya3422@gmail.com`, and catching up automatically when online via `lastSentGstMonth` (skipping months with 0 GST invoices).
+- **Fresh Take-Home Grip Socks, Pricing Presets, Password-Free QR & macOS HIG Cockpit:**
+  - Added timer-free **Fresh Grip Socks (Take-Home)** card (`socks`, `₹49` / `₹50`, Use & Throw FREE, excluded from Return Customer discounts) and Owner **Consumer-Friendly | Exact** editable pricing presets.
+  - Removed Owner password prompt from `Show QR` and `Print QR on Receipt` (replaced with friendly guidance toast).
+  - Upgraded desktop layout (`>= 1180px`, fluid up to `1680px`) to a fixed-viewport (`100dvh`) 3-column cockpit (`Catalog | Receipt | Live Sessions`) with slimmer `.topbar`, `.browser-only` `PC App`, visible `.desktop-only` topbar **Updates** button + `#updatesModal` (manual-only), scrollable `.counter-scroll`, and docked sticky bottom `.checkout-dock`.
+  - Hardened Rust data safety with `zeroize` on temporary sensitive buffers (`vault.rs`, `export.rs`, `mailer.rs`) and Unix `0o600` vault file permissions.
+- **Non-GST Retention & Automatic Weekly GST Encrypted Backups (`src-tauri/src/vault.rs`, `src-tauri/src/lib.rs`, `FunZuno_POS.html`):**
+  - Removed the manual Backup & Archive buttons on the **Non-GST Account** ledger (`#backupVaultBtn`, `#archiveMonthsBtn` shown strictly on **GST Invoices**), and restricted `backupVaultJson()` and pre-restore safety backups to GST-only records (`buildGstOnlyBackupEnvelope`) so Non-GST receipts are never exported into `.json` backups.
+  - Added automatic prior-day Non-GST receipt purging on date change (`purgeExpiredNonGstReceipts` + `checkBusinessDateRollover` on startup and every 60s): banks 100% of prior-day customer phones into `funzuno_customers_v1` first, then deletes prior-day Non-GST receipts from `memoryVault`, `archiveVault`, and `funzuno_archive_v1_*` disk keys while preserving today's Non-GST bills, ALL GST invoices, and ALL Customer DB entries.
+  - Added Rust command `vault_save_weekly_backup` (`app_data_dir()/vault/weekly-backups/`, atomic `0o600` writes with 12-week rolling retention + `zeroize`) and automatic 7-day scheduler `maybeAutoWeeklyGstBackup()` (also mirroring to Owner's configured `exportDir` when set). Auto-backups created during a Cashier shift embed `envelopeOwnerWrap` (from `funzuno_auth_envelope_v1`) so they remain 100% recoverable on a brand-new PC using ONLY the Owner Password via `decodeBackupPayload()`.
+- **Verification:** `npm run check` (`lint` + **28/28** JS tests PASS), `impeccable detect` (0 errors, 0 undersized UI text warnings), `cargo test` (**12/12** Rust tests PASS, 0 warnings), `cargo check --release` (0 warnings), signed macOS `npm run tauri:build -- --bundles app`, and deterministic `npm run build:release`. Physical TVS RP 3200 Lite printing, Windows counter PC testing, and live Gmail SMTP delivery: **Passed automated test suite; real hardware validation pending.**
+
 ## Tauri v2 Audit Fixes, UI Polish & Signed GitHub Auto-Updater — 2026-12-07
 
 - **Security & Correctness Audit Fixes:**

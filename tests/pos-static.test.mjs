@@ -2325,3 +2325,544 @@ test('UI chrome fixes, GitHub signed updater config, and replace-restore archive
   assert.equal(ctx.getMemoryVault()['2026-12-07'], undefined, 'replace restore must remove old primary records');
   assert.deepEqual(removedKeys.sort(), ['funzuno_archive_v1_2026-10', 'funzuno_archive_v1_2026-11'], 'replace restore must delete old archive keys from disk');
 });
+
+test('v0.4.0 upgrades: logo/firmName/mascot rasters, Fresh Grip Socks, Consumer vs Exact presets, Dual-Book GST + Rule 46 FY serials, Zero-PII CA GST Excel, password-free QR, topbar Updates & Rust mailer', async () => {
+  // 1. HTML structure: firmName directly after receiptAddress, Fresh Grip Socks card, topbar Updates button & modal, .browser-only PC App, Rust mailer registration
+  const addrIdx = html.indexOf('id="receiptAddress"');
+  const firmIdx = html.indexOf('id="receiptFirmName"');
+  const phoneIdx = html.indexOf('id="receiptPhone"');
+  assert.ok(addrIdx > 0 && firmIdx > addrIdx && phoneIdx > firmIdx, '#receiptFirmName must sit directly below #receiptAddress');
+  assert.match(html, /Powered by Kuchaman Indoor Gaming Zone/);
+  assert.match(html, /data-game="socks"/);
+  assert.match(html, /id="qty-socks"/);
+  assert.match(html, /data-action="open-updates"/);
+  assert.match(html, /<dialog id="updatesModal"/);
+  assert.match(html, /class="btn btn-subtle btn-pill browser-only"[^>]*data-target="pcAppModal"/);
+
+  const mailerRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'mailer.rs'), 'utf8');
+  const libRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'lib.rs'), 'utf8');
+  assert.match(mailerRs, /pub async fn email_test_smtp/);
+  assert.match(mailerRs, /pub async fn email_send_gst_report/);
+  assert.match(libRs, /mailer::email_test_smtp/);
+  assert.match(libRs, /mailer::email_send_gst_report/);
+
+  // 2. Full runtime sandbox test for v0.4.0 business logic
+  const elements = new Map();
+  const makeEl = (id = '') => {
+    const el = {
+      id, value: '', textContent: '', innerHTML: '', checked: false, disabled: false, open: false, src: '',
+      dataset: {}, options: [], children: [],
+      attributes: new Map(),
+      classList: {
+        set: new Set(),
+        toggle(c, force) { if (force === undefined) { if (this.set.has(c)) this.set.delete(c); else this.set.add(c); } else if (force) this.set.add(c); else this.set.delete(c); },
+        add(...cs) { cs.forEach((c) => this.set.add(c)); },
+        remove(...cs) { cs.forEach((c) => this.set.delete(c)); },
+        contains(c) { return this.set.has(c); }
+      },
+      setAttribute(k, v) { this.attributes.set(k, String(v)); },
+      getAttribute(k) { return this.attributes.get(k) ?? null; },
+      removeAttribute(k) { this.attributes.delete(k); },
+      replaceChildren(...nodes) { this.children = nodes; },
+      append(...nodes) { this.children.push(...nodes); },
+      appendChild(n) { this.children.push(n); return n; },
+      focus() {}, select() {}, click() {}, remove() {},
+      querySelector(sel) {
+        if (sel.startsWith('#')) return getEl(sel.slice(1));
+        return makeEl();
+      },
+      querySelectorAll() { return []; },
+      addEventListener() {}
+    };
+    return el;
+  };
+  const getEl = (id) => {
+    if (!elements.has(id)) elements.set(id, makeEl(id));
+    return elements.get(id);
+  };
+  const store = new Map();
+  const toasts = [];
+  let ownerAuthPrompts = 0;
+
+  const docMock = {
+    getElementById: (id) => getEl(id),
+    createElement: (tag) => makeEl(tag),
+    createElementNS: () => makeEl('svg'),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener: () => {},
+    body: makeEl('body'),
+    documentElement: {
+      outerHTML: html,
+      classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+      setAttribute: () => {},
+      removeAttribute: () => {},
+      style: { setProperty: () => {} },
+      cloneNode: () => ({
+        outerHTML: html,
+        classList: { remove: () => {} },
+        querySelector: (sel) => (sel.startsWith('#') ? getEl(`clone:${sel.slice(1)}`) : null),
+        querySelectorAll: () => []
+      })
+    }
+  };
+  const winMock = {
+    crypto: globalThis.crypto,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setInterval: () => 1,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    confirm: () => true,
+    matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+    URL: { createObjectURL: () => 'blob:test', revokeObjectURL: () => {} }
+  };
+
+  // Evaluate runtime before DOM load wiring
+  const bootIdx = runtime.indexOf('async function initializeFunZuno()');
+  assert.ok(bootIdx > 0, 'missing initializeFunZuno anchor');
+  const ctx = {
+    window: winMock,
+    document: docMock,
+    navigator: { userAgent: 'node-test' },
+    crypto: globalThis.crypto,
+    TextEncoder, TextDecoder, atob, btoa, Blob, URL: winMock.URL,
+    localStorage: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(String(k), String(v)),
+      removeItem: (k) => store.delete(String(k)),
+      get length() { return store.size; },
+      key: (i) => Array.from(store.keys())[i] ?? null
+    },
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {}
+  };
+  vm.runInNewContext(
+    `${runtime.slice(0, bootIdx)}
+    showToast = (msg, type = 'success') => { __toasts.push({ msg, type }); };
+    const __origOpenAuth = openTrackerAuth;
+    openTrackerAuth = (...args) => { __incAuth(); return __origOpenAuth(...args); };
+    this.__api = {
+      DEFAULT_RECEIPT_LOGO_DATA_URL,
+      DEFAULT_RECEIPT_LOGO_RASTER,
+      DEFAULT_RECEIPT_FOOTER_RASTER,
+      state,
+      get memoryVault() { return memoryVault; },
+      set memoryVault(v) { memoryVault = v; },
+      get archiveVault() { return archiveVault; },
+      set archiveVault(v) { archiveVault = v; },
+      get liveSessions() { return liveSessions; },
+      set liveSessions(v) { liveSessions = v; },
+      get memoryCustomers() { return memoryCustomers; },
+      set memoryCustomers(v) { memoryCustomers = v; },
+      setVaultReady(pass) { vaultPassphrase = pass; activeOwnerPassphrase = pass; vaultReady = true; startupComplete = true; storageReady = true; vaultReadOnly = false; },
+      applyParkConfig,
+      getParkConfigSnapshot,
+      switchPricingModeDraft,
+      computeTotals,
+      getIndianFinancialYear,
+      formatGstInvoiceNo,
+      ensureNextGstSequence,
+      recordCurrentBillToVaultAndTimer,
+      appendVoidRecordForCommittedBill,
+      buildThermalReceiptPayload,
+      getFilteredReportData,
+      computeReportAggregates,
+      deleteSelectedPeriodHistory,
+      buildGstCaWorkbookXlsxBytes,
+      togglePrintQrOnReceipt,
+      openScreenQrModal,
+      downloadStandaloneApp,
+      resetAll
+    };`,
+    Object.assign(ctx, { __toasts: toasts, __incAuth: () => { ownerAuthPrompts += 1; } })
+  );
+
+  const api = ctx.__api;
+  api.setVaultReady('OwnerSecret#2026');
+
+  // 2a. Pre-baked offline monochrome thermal assets
+  assert.match(api.DEFAULT_RECEIPT_LOGO_DATA_URL, /^data:image\/png;base64,/);
+  assert.equal(api.DEFAULT_RECEIPT_LOGO_RASTER.width, 384);
+  assert.equal(api.DEFAULT_RECEIPT_LOGO_RASTER.height, 184);
+  assert.ok(api.DEFAULT_RECEIPT_LOGO_RASTER.bitsB64.length > 100);
+  assert.equal(api.DEFAULT_RECEIPT_FOOTER_RASTER.width, 540);
+  assert.equal(api.DEFAULT_RECEIPT_FOOTER_RASTER.height, 146);
+  assert.ok(api.DEFAULT_RECEIPT_FOOTER_RASTER.bitsB64.length > 100);
+
+  // 2b. Fresh Grip Socks: ₹49 default, timer-free, excluded from Return Discount
+  api.applyParkConfig(api.state.park);
+  api.state.quantities.socks = 2;
+  const socksOnlyTotals = api.computeTotals();
+  assert.equal(socksOnlyTotals.grandTotalPaise, 9800);
+  api.recordCurrentBillToVaultAndTimer('FZ-1001');
+  assert.equal(api.liveSessions.length, 0, 'Fresh Grip Socks must be timer-free');
+  api.resetAll(false);
+
+  api.state.quantities.trampoline = 1; // ₹500
+  api.state.quantities.socks = 1; // ₹49
+  api.state.discountPercent = 15;
+  api.state.discountSource = 'RETURN_7D';
+  const retTotals = api.computeTotals();
+  assert.equal(retTotals.discountPaise, 7500, 'Return 15% discount applies to Trampoline ₹500 only (₹75), NOT Fresh Grip Socks');
+  assert.equal(retTotals.grandTotalPaise, 47400);
+  api.resetAll(false);
+
+  // 2c. Consumer-Friendly vs Exact pricing presets
+  api.switchPricingModeDraft('consumer');
+  assert.equal(Number(getEl('configTrampolinePrice').value), 499);
+  assert.equal(Number(getEl('configSoftplayPrice').value), 399);
+  assert.equal(Number(getEl('configSocksPrice').value), 49);
+  assert.equal(Number(getEl('configExt15Price').value), 99);
+  assert.equal(Number(getEl('configExt30Price').value), 199);
+  api.switchPricingModeDraft('exact');
+  assert.equal(Number(getEl('configTrampolinePrice').value), 500);
+  assert.equal(Number(getEl('configSoftplayPrice').value), 400);
+  assert.equal(Number(getEl('configSocksPrice').value), 50);
+  assert.equal(Number(getEl('configExt15Price').value), 100);
+  assert.equal(Number(getEl('configExt30Price').value), 200);
+
+  // 2d. Non-GST thermal payload has firmName, logo, mascot footer, and ZERO GST info
+  api.state.quantities.trampoline = 1;
+  const nonGstPayload = await api.buildThermalReceiptPayload();
+  assert.equal(nonGstPayload.firmName, 'Powered by Kuchaman Indoor Gaming Zone');
+  assert.equal(nonGstPayload.isGstInvoice, false);
+  assert.equal(nonGstPayload.gstin, null);
+  assert.equal(nonGstPayload.taxLines, null);
+  assert.equal(nonGstPayload.headerLogoRaster.width, 384);
+  assert.equal(nonGstPayload.footerBannerRaster.width, 540);
+  api.resetAll(false);
+
+  // 2e. Rule 46 FY serials & multi-rate all-inclusive GST calculation (18% + 5%)
+  assert.equal(api.getIndianFinancialYear('2026-12-09'), '26-27');
+  assert.equal(api.getIndianFinancialYear('2027-03-31'), '26-27');
+  assert.equal(api.getIndianFinancialYear('2027-04-01'), '27-28');
+  const inv1 = api.formatGstInvoiceNo('26-27', 1);
+  assert.equal(inv1, 'FZG/26-27/0001');
+  assert.ok(inv1.length <= 16, 'Rule 46 serial must stay <= 16 chars');
+
+  api.applyParkConfig({
+    ...api.state.park,
+    gstInvoicingEnabled: true,
+    gstin: '08AABCF1234A1Z5',
+    trampPrice: 499,
+    socksPrice: 49
+  });
+  api.state.quantities.trampoline = 1; // ₹499 @ 18% SAC 999691
+  api.state.quantities.socks = 1; // ₹49 @ 5% HSN 6115
+  const gstTotals = api.computeTotals();
+  assert.equal(gstTotals.isGstInvoice, true);
+  assert.equal(gstTotals.grandTotalPaise, 54800, 'All-inclusive flat total must stay exactly ₹548.00');
+  assert.equal(gstTotals.taxableValuePaise + gstTotals.cgstPaise + gstTotals.sgstPaise, 54800, 'Taxable + CGST + SGST must reconcile to exact paise');
+  assert.equal(gstTotals.taxSlabs.length, 2, 'Must produce separate 5% and 18% tax slabs');
+  assert.equal(gstTotals.gstLines.length, 2);
+  assert.equal(gstTotals.gstLines[0].hsnSac, '999691');
+  assert.equal(gstTotals.gstLines[1].hsnSac, '6115');
+
+  // 2f. Dual-Book isolation + Persistent Customer DB survives Non-GST deletion
+  api.memoryVault = {};
+  api.archiveVault = {};
+  api.liveSessions = [];
+  api.memoryCustomers = {};
+  // Cut 1 Non-GST bill for Riya (9876543210)
+  api.applyParkConfig({ ...api.state.park, gstInvoicingEnabled: false, trampPrice: 499, socksPrice: 49 });
+  api.resetAll(false);
+  getEl('customerNameInput').value = 'Riya';
+  getEl('customerPhoneInput').value = '9876543210';
+  api.state.quantities.socks = 1;
+  api.recordCurrentBillToVaultAndTimer('FZ-1010');
+  // Cut 1 GST Split-payment bill for Secret Customer (9999888877) + 1 Voided GST bill
+  api.applyParkConfig({ ...api.state.park, gstInvoicingEnabled: true, gstin: '08AABCF1234A1Z5', trampPrice: 499, socksPrice: 49 });
+  api.resetAll(false);
+  getEl('customerNameInput').value = 'Secret Customer';
+  getEl('customerPhoneInput').value = '9999888877';
+  api.state.quantities.trampoline = 1;
+  api.state.quantities.socks = 1;
+  api.state.paymentMode = 'SPLIT';
+  api.state.splitCash = 300;
+  api.state.splitUpi = 248;
+  getEl('splitCashInput').value = '300';
+  getEl('splitUpiInput').value = '248';
+  api.recordCurrentBillToVaultAndTimer('FZG/26-27/0001');
+  api.liveSessions = []; // clear active timer so period delete is permitted
+
+  // Record a second GST invoice and void it for continuity check
+  api.resetAll(false);
+  api.state.quantities.socks = 1;
+  api.recordCurrentBillToVaultAndTimer('FZG/26-27/0002');
+  api.state.committedReceiptNo = 'FZG/26-27/0002';
+  api.appendVoidRecordForCommittedBill('Customer cancellation');
+
+  const nonGstBook = api.getFilteredReportData('non_gst');
+  const gstBook = api.getFilteredReportData('gst');
+  assert.equal(nonGstBook.records.length, 1);
+  assert.equal(nonGstBook.records[0].receiptNo, 'FZ-1010');
+  assert.equal(gstBook.records.length, 3); // 0001 SALE, 0002 SALE, 0002-VOID
+  assert.ok(api.memoryCustomers['9876543210'], 'Non-GST customer mobile stored in persistent Customer DB');
+
+  // Clear Non-GST period history -> must NOT touch GST book or Customer DB!
+  api.state.reportLedger = 'non_gst';
+  await api.deleteSelectedPeriodHistory();
+  assert.equal(api.getFilteredReportData('non_gst').records.length, 0, 'Non-GST history cleared');
+  assert.equal(api.getFilteredReportData('gst').records.length, 3, 'GST book must remain untouched when Non-GST is cleared');
+  assert.ok(api.memoryCustomers['9876543210'], 'Persistent Customer DB mobile must survive Non-GST receipt deletion');
+
+  // 2g. Zero-PII CA GST Excel (.xlsx) verification
+  const xlsxBytes = api.buildGstCaWorkbookXlsxBytes(api.getFilteredReportData('gst'));
+  assert.equal(xlsxBytes[0], 0x50);
+  assert.equal(xlsxBytes[1], 0x4b);
+  assert.equal(xlsxBytes[2], 0x03);
+  assert.equal(xlsxBytes[3], 0x04, 'CA GST Excel must be an unencrypted standard PK-ZIP .xlsx');
+
+  const rawText = new TextDecoder('utf-8', { fatal: false }).decode(xlsxBytes);
+  assert.equal(rawText.includes('Secret Customer'), false, 'CA GST Excel must contain ZERO customer names');
+  assert.equal(rawText.includes('9999888877'), false, 'CA GST Excel must contain ZERO customer mobile numbers');
+  assert.equal(rawText.includes('Customers'), false, 'CA GST Excel must NOT include a Customers sheet');
+  assert.ok(rawText.includes('GST Invoices'));
+  assert.ok(rawText.includes('Monthly Bank Deposit Summary'));
+  for (const col of ['Date', 'Invoice No', 'Service / Item', 'HSN/SAC Code', 'Qty', 'Discount', 'Taxable Value', 'CGST', 'SGST', 'Invoice Value', 'Payment Mode', 'Cash Paid', 'UPI Paid', 'Status']) {
+    assert.ok(rawText.includes(col), `CA GST Excel missing required column: ${col}`);
+  }
+  assert.ok(rawText.includes('FZG/26-27/0001'));
+  assert.ok(rawText.includes('VOID / CANCELLED'), 'Voided GST invoice must appear as VOID / CANCELLED');
+  assert.ok(rawText.includes('GST Cash Collected (To Deposit in Bank)'));
+  assert.ok(rawText.includes('GST UPI Received (Already in Bank)'));
+  assert.ok(rawText.includes('999691'));
+  assert.ok(rawText.includes('6115'));
+
+  // 2h. Password-free QR (never opens Owner password prompt when QR is unconfigured)
+  api.applyParkConfig({ ...api.state.park, qrConfig: { sourceType: 'upi', upiId: '', upiSuffix: '@ybl', includeAmount: true, uploadedImageDataUrl: '' } });
+  const beforePrompts = ownerAuthPrompts;
+  api.togglePrintQrOnReceipt();
+  api.openScreenQrModal();
+  assert.equal(ownerAuthPrompts, beforePrompts, 'QR toggle & Show QR must NEVER prompt Owner password');
+  assert.ok(toasts.some((t) => /Park & QR Setup/i.test(t.msg)), 'QR buttons should show friendly guidance toast when unconfigured');
+
+  // 2i. downloadStandaloneApp must scrub smtpAppPassword
+  getEl('configSmtpAppPassword').value = 'abcd efgh ijkl mnop';
+  api.state.park.smtpAppPassword = 'abcd efgh ijkl mnop';
+  const prevCreate = winMock.URL.createObjectURL;
+  let capturedStandalone = '';
+  winMock.URL.createObjectURL = (blob) => { capturedStandalone = blob; return 'blob:clean'; };
+  api.downloadStandaloneApp();
+  winMock.URL.createObjectURL = prevCreate;
+  const exportedStandaloneText = capturedStandalone && typeof capturedStandalone.text === 'function' ? await capturedStandalone.text() : '';
+  assert.ok(exportedStandaloneText.length > 1000);
+  assert.equal(exportedStandaloneText.includes('abcd efgh ijkl mnop'), false, 'downloadStandaloneApp must scrub smtpAppPassword');
+});
+
+test('retention policy: Non-GST backup removed, prior-day Non-GST auto-purged on date change, GST & Customer DB preserved with automatic weekly encrypted backups', async () => {
+  // 1. Static checks for Rust weekly backup command & UI hooks
+  const vaultRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'vault.rs'), 'utf8');
+  const libRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'lib.rs'), 'utf8');
+  assert.match(vaultRs, /pub fn vault_save_weekly_backup/);
+  assert.match(libRs, /vault::vault_save_weekly_backup/);
+  assert.match(html, /id="backupVaultBtn"/);
+  assert.match(html, /id="archiveMonthsBtn"/);
+  assert.match(html, /id="gstWeeklyBackupBadge"/);
+  assert.match(html, /id="gstWeeklyBackupSettingsLabel"/);
+
+  const elements = new Map();
+  const makeEl = (id = '') => ({
+    id, value: '', textContent: '', innerHTML: '', checked: false, disabled: false, open: false, src: '',
+    dataset: {}, options: [], children: [], attributes: new Map(),
+    classList: {
+      set: new Set(),
+      toggle(c, force) { if (force === undefined) { if (this.set.has(c)) this.set.delete(c); else this.set.add(c); } else if (force) this.set.add(c); else this.set.delete(c); },
+      add(...cs) { cs.forEach((c) => this.set.add(c)); },
+      remove(...cs) { cs.forEach((c) => this.set.delete(c)); },
+      contains(c) { return this.set.has(c); }
+    },
+    setAttribute(k, v) { this.attributes.set(k, String(v)); },
+    getAttribute(k) { return this.attributes.get(k) ?? null; },
+    removeAttribute(k) { this.attributes.delete(k); },
+    replaceChildren(...nodes) { this.children = nodes; },
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(n) { this.children.push(n); return n; },
+    focus() {}, select() {}, click() {}, remove() {},
+    querySelector(sel) { return sel.startsWith('#') ? getEl(sel.slice(1)) : makeEl(); },
+    querySelectorAll() { return []; },
+    addEventListener() {}
+  });
+  const getEl = (id) => { if (!elements.has(id)) elements.set(id, makeEl(id)); return elements.get(id); };
+
+  const diskStore = new Map();
+  const weeklySaves = [];
+  const exportMirrors = [];
+  const removedKeys = [];
+  const toasts = [];
+  let currentToday = '2026-12-10';
+
+  const winMock = {
+    crypto: globalThis.crypto,
+    addEventListener: () => {}, removeEventListener: () => {},
+    setInterval: () => 1, setTimeout: () => 1, clearTimeout: () => {},
+    confirm: () => true,
+    matchMedia: () => ({ matches: false, addEventListener: () => {} }),
+    URL: { createObjectURL: () => 'blob:test', revokeObjectURL: () => {} },
+    __TAURI_INTERNALS__: {
+      invoke: async (cmd, args = {}) => {
+        if (cmd === 'vault_load_all') return { entries: Object.fromEntries(diskStore), totalBytes: 256, vaultDir: '/tmp/vault' };
+        if (cmd === 'vault_write_key') { diskStore.set(args.key, args.value); return 256; }
+        if (cmd === 'vault_write_batch') {
+          for (const entry of args.entries || []) diskStore.set(entry.key, entry.value);
+          for (const rk of args.removeKeys || []) diskStore.delete(rk);
+          return 256;
+        }
+        if (cmd === 'vault_remove_key') { removedKeys.push(args.key); diskStore.delete(args.key); return 256; }
+        if (cmd === 'vault_save_weekly_backup') {
+          weeklySaves.push({ filename: args.filename, content: args.content });
+          return `/tmp/vault/weekly-backups/${args.filename}`;
+        }
+        if (cmd === 'export_save_file') {
+          exportMirrors.push(args.req);
+          return { saved: true, cancelled: false, path: `${args.req.configuredDir || '/tmp'}/${args.req.filename}` };
+        }
+        return null;
+      }
+    }
+  };
+  const docMock = {
+    getElementById: (id) => getEl(id),
+    createElement: (tag) => makeEl(tag),
+    createElementNS: () => makeEl('svg'),
+    querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {},
+    body: makeEl('body'),
+    documentElement: { classList: { add: () => {}, remove: () => {}, toggle: () => {} }, setAttribute: () => {}, removeAttribute: () => {}, style: { setProperty: () => {} } }
+  };
+
+  const bootIdx = runtime.indexOf('async function initializeFunZuno()');
+  const ctx = {
+    window: winMock, document: docMock, navigator: { userAgent: 'node-test' },
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, atob, btoa, Blob, URL: winMock.URL,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {}, get length() { return 0; }, key: () => null },
+    console: { log: () => {}, warn: () => {}, error: () => {} },
+    setTimeout: () => 1, clearTimeout: () => {}, setInterval: () => 1, clearInterval: () => {}
+  };
+  vm.runInNewContext(
+    `${runtime.slice(0, bootIdx)}
+    showToast = (msg, type = 'success') => { __toasts.push({ msg, type }); };
+    getLocalDateKey = () => __getToday();
+    this.__api = {
+      state,
+      get memoryVault() { return memoryVault; },
+      set memoryVault(v) { memoryVault = v; },
+      get archiveVault() { return archiveVault; },
+      set archiveVault(v) { archiveVault = v; },
+      get memoryCustomers() { return memoryCustomers; },
+      set memoryCustomers(v) { memoryCustomers = v; },
+      setAuthContext(dek, ownerPass) {
+        vaultPassphrase = dek;
+        activeOwnerPassphrase = ownerPass;
+        vaultReady = true; startupComplete = true; storageReady = true; vaultReadOnly = false;
+      },
+      hydrateDesktopVault,
+      createAuthEnvelope,
+      generateRandomDek,
+      writeStorageVerified,
+      applyParkConfig,
+      syncTrackerLedgerUI,
+      backupVaultJson,
+      buildGstOnlyBackupEnvelope,
+      decodeBackupPayload,
+      purgeExpiredNonGstReceipts,
+      maybeAutoWeeklyGstBackup,
+      normalizeRecord
+    };`,
+    Object.assign(ctx, { __toasts: toasts, __getToday: () => currentToday })
+  );
+
+  const api = ctx.__api;
+  const dek = api.generateRandomDek();
+  const envJson = await api.createAuthEnvelope(dek, 'OwnerSecret#2026', 'Cashier#2026');
+  diskStore.set('funzuno_auth_envelope_v1', envJson);
+  diskStore.set('funzuno_archive_v1_2026-11', 'ENC_V1:old_nov_archive');
+  await api.hydrateDesktopVault();
+  api.setAuthContext(dek, 'OwnerSecret#2026');
+
+  // 2. Non-GST ledger hides Backup & Archive buttons and blocks backupVaultJson()
+  api.state.reportLedger = 'non_gst';
+  api.syncTrackerLedgerUI();
+  assert.equal(getEl('backupVaultBtn').classList.contains('hidden'), true, 'Backup button must be hidden on Non-GST ledger');
+  assert.equal(getEl('archiveMonthsBtn').classList.contains('hidden'), true, 'Archive button must be hidden on Non-GST ledger');
+  assert.equal(getEl('gstWeeklyBackupBadge').classList.contains('hidden'), true);
+  assert.equal(await api.backupVaultJson(), false, 'backupVaultJson must refuse when on Non-GST ledger');
+
+  api.state.reportLedger = 'gst';
+  api.syncTrackerLedgerUI();
+  assert.equal(getEl('backupVaultBtn').classList.contains('hidden'), false, 'Backup button must be visible on GST ledger');
+  assert.equal(getEl('archiveMonthsBtn').classList.contains('hidden'), false, 'Archive button must be visible on GST ledger');
+  assert.equal(getEl('gstWeeklyBackupBadge').classList.contains('hidden'), false);
+
+  // 3. Seed mixed Non-GST + GST records across prior archived month, yesterday, and today
+  api.memoryCustomers = {};
+  api.archiveVault = {
+    '2026-11-15': [
+      api.normalizeRecord({ receiptNo: 'FZ-0900', taxLedger: 'non_gst', customerName: 'Old Guest', customerPhone: '9811111111', trampolineQty: 1, grandTotal: 500, grandTotalPaise: 50000 }, '2026-11-15', 0)
+    ],
+    '2026-11-20': [
+      api.normalizeRecord({ receiptNo: 'FZG/26-27/0001', taxLedger: 'gst', customerName: 'GST Nov', customerPhone: '9822222222', trampolineQty: 1, grandTotal: 499, grandTotalPaise: 49900 }, '2026-11-20', 0)
+    ]
+  };
+  api.memoryVault = {
+    '2026-12-09': [
+      api.normalizeRecord({ receiptNo: 'FZ-1820', taxLedger: 'non_gst', customerName: 'Yesterday NonGST', customerPhone: '9833333333', trampolineQty: 1, grandTotal: 500, grandTotalPaise: 50000 }, '2026-12-09', 0),
+      api.normalizeRecord({ receiptNo: 'FZG/26-27/0002', taxLedger: 'gst', customerName: 'Yesterday GST', customerPhone: '9844444444', trampolineQty: 1, grandTotal: 499, grandTotalPaise: 49900 }, '2026-12-09', 1)
+    ],
+    '2026-12-10': [
+      api.normalizeRecord({ receiptNo: 'FZ-1821', taxLedger: 'non_gst', customerName: 'Today NonGST', customerPhone: '9855555555', trampolineQty: 1, grandTotal: 500, grandTotalPaise: 50000 }, '2026-12-10', 0),
+      api.normalizeRecord({ receiptNo: 'FZG/26-27/0003', taxLedger: 'gst', customerName: 'Today GST', customerPhone: '9866666666', trampolineQty: 1, grandTotal: 499, grandTotalPaise: 49900 }, '2026-12-10', 1)
+    ]
+  };
+
+  // 4. GST-only backup during Cashier shift (activeOwnerPassphrase = '') excludes ALL Non-GST receipts AND recovers on a fresh PC via Owner password only!
+  api.setAuthContext(dek, ''); // Simulate Cashier login
+  const { backup } = await api.buildGstOnlyBackupEnvelope(api.state.park, 'gst-weekly-auto');
+  assert.equal(backup.format, 'ENC_BACKUP_V2');
+  assert.equal(backup.scope, 'gst-weekly-auto');
+  assert.equal(backup.counts.receipts, 3, 'GST backup must contain ONLY the 3 GST invoices (zero Non-GST receipts)');
+  assert.ok(backup.envelopeOwnerWrap && backup.envelopeOwnerWrap.startsWith('ENC_V1:'), 'Cashier-shift auto-backup must include envelopeOwnerWrap for Owner disaster recovery');
+
+  // Simulate brand-new PC (different DEK in memory, no activeOwnerPassphrase) -> Owner Password MUST unlock it, Cashier Password MUST fail!
+  api.setAuthContext('brand-new-pc-different-dek-999', '');
+  await assert.rejects(
+    () => api.decodeBackupPayload(backup, 'Cashier#2026'),
+    /decryption|failed|OperationError/i,
+    'Cashier password must NOT decrypt GST backup via envelopeOwnerWrap'
+  );
+  const recovered = await api.decodeBackupPayload(backup, 'OwnerSecret#2026');
+  const recoveredReceipts = [
+    ...Object.values(recovered.vault || {}).flat(),
+    ...Object.values(recovered.archives || {}).flat()
+  ].map((r) => r.receiptNo).sort();
+  assert.deepEqual(recoveredReceipts, ['FZG/26-27/0001', 'FZG/26-27/0002', 'FZG/26-27/0003'], 'Recovered backup must contain strictly GST receipts');
+
+  // 5. purgeExpiredNonGstReceipts('2026-12-10') deletes prior-day Non-GST, preserves today's Non-GST, ALL GST, and ALL Customer DB phones!
+  api.setAuthContext(dek, 'OwnerSecret#2026');
+  const purgeRes = await api.purgeExpiredNonGstReceipts('2026-12-10');
+  assert.equal(purgeRes.purgedCount, 2, 'Must purge 2 prior-day Non-GST receipts (2026-11-15 and 2026-12-09)');
+  assert.equal(api.archiveVault['2026-11-15'], undefined, 'Prior-day Non-GST archived date must be purged');
+  assert.equal(api.archiveVault['2026-11-20']?.length, 1, 'Archived GST invoice must be preserved');
+  assert.deepEqual(api.memoryVault['2026-12-09'].map((r) => r.receiptNo), ['FZG/26-27/0002'], 'Yesterday Non-GST purged; yesterday GST preserved');
+  assert.deepEqual(api.memoryVault['2026-12-10'].map((r) => r.receiptNo).sort(), ['FZ-1821', 'FZG/26-27/0003'], 'Today Non-GST & GST both preserved');
+  assert.ok(api.memoryCustomers['9811111111'], 'Customer mobile from purged archived Non-GST receipt must be preserved in Customer DB');
+  assert.ok(api.memoryCustomers['9833333333'], 'Customer mobile from purged yesterday Non-GST receipt must be preserved in Customer DB');
+
+  // 6. Automatic weekly GST backup runs on schedule, mirrors to exportDir, skips within 7 days, and runs again after 7 days
+  api.applyParkConfig({ ...api.state.park, exportDir: '/tmp/funzuno-exports', lastAutoGstBackupDate: '' });
+  const ran1 = await api.maybeAutoWeeklyGstBackup(false);
+  assert.equal(ran1, true);
+  assert.equal(weeklySaves.length, 1);
+  assert.equal(weeklySaves[0].filename, 'FunZuno_GST_Weekly_Backup_2026-12-10.json');
+  assert.equal(exportMirrors.length, 1, 'Weekly GST backup should also mirror to Owner exportDir');
+  assert.equal(api.state.park.lastAutoGstBackupDate, '2026-12-10');
+
+  currentToday = '2026-12-15'; // only 5 days later -> must skip
+  assert.equal(await api.maybeAutoWeeklyGstBackup(false), false);
+  assert.equal(weeklySaves.length, 1);
+
+  currentToday = '2026-12-17'; // 7 days later -> must run again
+  assert.equal(await api.maybeAutoWeeklyGstBackup(false), true);
+  assert.equal(weeklySaves.length, 2);
+  assert.equal(weeklySaves[1].filename, 'FunZuno_GST_Weekly_Backup_2026-12-17.json');
+});

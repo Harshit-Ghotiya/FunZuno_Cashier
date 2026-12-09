@@ -11,6 +11,25 @@ pub struct ReceiptLineItem {
     pub qty: u32,
     pub unit_price_paise: i64,
     pub line_total_paise: i64,
+    #[serde(default)]
+    pub hsn_sac: Option<String>,
+    #[serde(default)]
+    pub gst_rate: Option<f64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RasterBitmapPayload {
+    pub width: u32,
+    pub height: u32,
+    pub bits_b64: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReceiptTaxLine {
+    pub label: String,
+    pub amount_text: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -32,8 +51,16 @@ pub struct ReceiptPrintPayload {
     pub title: String,
     pub shop_name: String,
     pub address: String,
+    #[serde(default)]
+    pub firm_name: Option<String>,
     pub phone: Option<String>,
     pub gstin: Option<String>,
+    #[serde(default)]
+    pub is_gst_invoice: Option<bool>,
+    #[serde(default)]
+    pub header_logo_raster: Option<RasterBitmapPayload>,
+    #[serde(default)]
+    pub footer_banner_raster: Option<RasterBitmapPayload>,
     pub date_text: String,
     pub receipt_no: String,
     pub cashier: String,
@@ -43,6 +70,10 @@ pub struct ReceiptPrintPayload {
     pub subtotal_paise: Option<i64>,
     pub discount_label: Option<String>,
     pub discount_paise: Option<i64>,
+    #[serde(default)]
+    pub taxable_value_paise: Option<i64>,
+    #[serde(default)]
+    pub tax_lines: Option<Vec<ReceiptTaxLine>>,
     pub tax_label: Option<String>,
     pub tax_paise: Option<i64>,
     pub grand_total_paise: i64,
@@ -158,7 +189,7 @@ fn push_line(buf: &mut Vec<u8>, line: &str) {
 fn push_kv_line(buf: &mut Vec<u8>, left: &str, right: &str, cols: usize) {
     let l = sanitize_ascii(left).trim().to_string();
     let r = sanitize_ascii(right).trim().to_string();
-    if l.len() + r.len() + 1 <= cols {
+    if l.len() + r.len() < cols {
         let gap = cols - l.len() - r.len();
         buf.extend_from_slice(l.as_bytes());
         for _ in 0..gap {
@@ -179,7 +210,7 @@ fn push_kv_line(buf: &mut Vec<u8>, left: &str, right: &str, cols: usize) {
             for prev in wrapped {
                 push_line(buf, &prev);
             }
-            if last.len() + r.len() + 1 <= cols {
+            if last.len() + r.len() < cols {
                 let gap = cols - last.len() - r.len();
                 buf.extend_from_slice(last.as_bytes());
                 for _ in 0..gap {
@@ -260,8 +291,8 @@ fn push_raster_bitmap(buf: &mut Vec<u8>, width_px: usize, height_px: usize, row_
 
 fn encode_qr_matrix_to_raster(matrix: &[Vec<u8>]) -> Result<(usize, usize, Vec<u8>), String> {
     let n = matrix.len();
-    if n == 0 || matrix.iter().any(|row| row.len() != n) {
-        return Err("QR matrix must be non-empty and square".to_string());
+    if !(21..=177).contains(&n) || matrix.iter().any(|row| row.len() != n) {
+        return Err("QR matrix must be a valid square ISO version (21..=177)".to_string());
     }
     let quiet = 4usize;
     let total_modules = n + quiet * 2;
@@ -270,11 +301,14 @@ fn encode_qr_matrix_to_raster(matrix: &[Vec<u8>]) -> Result<(usize, usize, Vec<u
     let width_px = total_modules * scale;
     let height_px = width_px;
     let width_bytes = width_px.div_ceil(8);
-    let mut out = vec![0u8; width_bytes * height_px];
+    let total_bytes = width_bytes
+        .checked_mul(height_px)
+        .ok_or_else(|| "QR raster allocation overflow".to_string())?;
+    let mut out = vec![0u8; total_bytes];
 
-    for mr in 0..n {
-        for mc in 0..n {
-            if matrix[mr][mc] == 0 {
+    for (mr, row) in matrix.iter().enumerate() {
+        for (mc, &cell) in row.iter().enumerate() {
+            if cell == 0 {
                 continue;
             }
             let y0 = (mr + quiet) * scale;
@@ -345,8 +379,9 @@ fn push_code39_barcode(buf: &mut Vec<u8>, raw_code: &str) {
     align_center(buf);
     // Barcode height = 56 dots
     buf.extend_from_slice(&[0x1D, 0x68, 56]);
-    // Barcode module width = 2
-    buf.extend_from_slice(&[0x1D, 0x77, 2]);
+    // Barcode module width = 2 (auto-scale to 1 if > 14 chars to stay inside 576 dots)
+    let module_width = if code.len() > 14 { 1 } else { 2 };
+    buf.extend_from_slice(&[0x1D, 0x77, module_width]);
     // HRI characters below barcode
     buf.extend_from_slice(&[0x1D, 0x48, 2]);
     // HRI font A
@@ -359,34 +394,54 @@ fn push_code39_barcode(buf: &mut Vec<u8>, raw_code: &str) {
 
 pub fn build_receipt_escpos(payload: &ReceiptPrintPayload) -> Result<Vec<u8>, String> {
     let cols = payload.paper_columns.unwrap_or(DEFAULT_COLUMNS).clamp(32, 64);
-    let mut buf = Vec::with_capacity(4096);
+    let is_gst = payload.is_gst_invoice.unwrap_or(false);
+    let mut buf = Vec::with_capacity(16384);
 
     // ESC @ (Reset printer state)
     buf.extend_from_slice(&[0x1B, 0x40]);
 
     // Header
     align_center(&mut buf);
+    if let Some(logo) = &payload.header_logo_raster {
+        let raw = BASE64
+            .decode(logo.bits_b64.as_bytes())
+            .map_err(|e| format!("Invalid header logo raster base64: {e}"))?;
+        push_raster_bitmap(&mut buf, logo.width as usize, logo.height as usize, &raw)?;
+    }
     set_bold(&mut buf, true);
     let title = sanitize_ascii(&payload.title);
     push_line(&mut buf, &format!("*** {} ***", title.trim()));
-    set_text_size(&mut buf, 0x11); // Double height + width (cols / 2 printable chars)
-    let dw_cols = (cols / 2).max(16);
-    for line in wrap_text(payload.shop_name.trim(), dw_cols) {
-        push_line(&mut buf, &line);
+    if payload.header_logo_raster.is_none() {
+        set_text_size(&mut buf, 0x11); // Double height + width (cols / 2 printable chars)
+        let dw_cols = (cols / 2).max(16);
+        for line in wrap_text(payload.shop_name.trim(), dw_cols) {
+            push_line(&mut buf, &line);
+        }
+        set_text_size(&mut buf, 0x00);
     }
-    set_text_size(&mut buf, 0x00);
     set_bold(&mut buf, false);
     for line in wrap_text(&payload.address, cols) {
         push_line(&mut buf, &line);
+    }
+    if let Some(firm) = &payload.firm_name {
+        if !firm.trim().is_empty() {
+            for line in wrap_text(firm.trim(), cols) {
+                push_line(&mut buf, &line);
+            }
+        }
     }
     if let Some(phone) = &payload.phone {
         if !phone.trim().is_empty() {
             push_line(&mut buf, phone.trim());
         }
     }
-    if let Some(gstin) = &payload.gstin {
-        if !gstin.trim().is_empty() {
-            push_line(&mut buf, &format!("GSTIN: {}", gstin.trim()));
+    if is_gst {
+        if let Some(gstin) = &payload.gstin {
+            if !gstin.trim().is_empty() {
+                set_bold(&mut buf, true);
+                push_line(&mut buf, &format!("GSTIN: {}", gstin.trim()));
+                set_bold(&mut buf, false);
+            }
         }
     }
 
@@ -396,7 +451,7 @@ pub fn build_receipt_escpos(payload: &ReceiptPrintPayload) -> Result<Vec<u8>, St
     push_kv_line(&mut buf, "Date:", &payload.date_text, cols);
     push_kv_line(
         &mut buf,
-        "Receipt No:",
+        if is_gst { "Invoice No:" } else { "Receipt No:" },
         &format!("#{}", payload.receipt_no.trim().trim_start_matches('#')),
         cols,
     );
@@ -424,14 +479,42 @@ pub fn build_receipt_escpos(payload: &ReceiptPrintPayload) -> Result<Vec<u8>, St
         push_line(&mut buf, "[ No items ]");
     } else {
         for item in &payload.items {
-            for line in wrap_text(&item.name, cols) {
+            let display_name = if is_gst {
+                if let Some(code) = item.hsn_sac.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    let prefix = if code.starts_with("99") { "SAC" } else { "HSN" };
+                    format!("{} [{} {}]", item.name.trim(), prefix, code)
+                } else {
+                    item.name.clone()
+                }
+            } else {
+                item.name.clone()
+            };
+            for line in wrap_text(&display_name, cols) {
                 push_line(&mut buf, &line);
             }
-            let qty_detail = format!(
-                "  Qty: {} x {}",
-                item.qty,
-                format_inr_paise(item.unit_price_paise)
-            );
+            let qty_detail = if is_gst {
+                if let Some(rate) = item.gst_rate.filter(|r| r.is_finite() && *r > 0.0) {
+                    let rate_txt = if (rate - rate.round()).abs() < 0.001 {
+                        format!("{}", rate.round() as i64)
+                    } else {
+                        format!("{rate:.1}")
+                    };
+                    format!(
+                        "  {} x {} (Incl. {}% GST)",
+                        item.qty,
+                        format_inr_paise(item.unit_price_paise),
+                        rate_txt
+                    )
+                } else {
+                    format!("  Qty: {} x {}", item.qty, format_inr_paise(item.unit_price_paise))
+                }
+            } else {
+                format!(
+                    "  Qty: {} x {}",
+                    item.qty,
+                    format_inr_paise(item.unit_price_paise)
+                )
+            };
             let total_str = format_inr_paise(item.line_total_paise);
             push_kv_line(&mut buf, &qty_detail, &total_str, cols);
         }
@@ -453,7 +536,23 @@ pub fn build_receipt_escpos(payload: &ReceiptPrintPayload) -> Result<Vec<u8>, St
             push_kv_line(&mut buf, label, &format!("-{}", format_inr_paise(disc)), cols);
         }
     }
-    if let Some(tax) = payload.tax_paise {
+    if is_gst {
+        if let Some(tv) = payload.taxable_value_paise {
+            if tv > 0 {
+                push_kv_line(&mut buf, "Total Taxable Value:", &format_inr_paise(tv), cols);
+            }
+        }
+        if let Some(lines) = &payload.tax_lines {
+            for tl in lines {
+                push_kv_line(&mut buf, &tl.label, &tl.amount_text, cols);
+            }
+        } else if let Some(tax) = payload.tax_paise {
+            if tax > 0 {
+                let label = payload.tax_label.as_deref().unwrap_or("GST (Incl.):");
+                push_kv_line(&mut buf, label, &format_inr_paise(tax), cols);
+            }
+        }
+    } else if let Some(tax) = payload.tax_paise {
         if tax > 0 {
             let label = payload.tax_label.as_deref().unwrap_or("GST:");
             push_kv_line(&mut buf, label, &format_inr_paise(tax), cols);
@@ -464,7 +563,7 @@ pub fn build_receipt_escpos(payload: &ReceiptPrintPayload) -> Result<Vec<u8>, St
     set_text_size(&mut buf, 0x01); // Double height for grand total
     push_kv_line(
         &mut buf,
-        "TOTAL PAYMENT:",
+        if is_gst { "TOTAL (Incl. GST):" } else { "TOTAL PAYMENT:" },
         &format_inr_paise(payload.grand_total_paise),
         cols,
     );
@@ -548,15 +647,26 @@ pub fn build_receipt_escpos(payload: &ReceiptPrintPayload) -> Result<Vec<u8>, St
     // Footer + Barcode
     align_left(&mut buf);
     push_rule(&mut buf, b'=', cols);
-    align_center(&mut buf);
-    set_bold(&mut buf, true);
-    push_line(&mut buf, "* THANK YOU FOR VISITING! *");
-    set_bold(&mut buf, false);
-    push_line(&mut buf, "Jump * Play * Smile");
+    if let Some(banner) = &payload.footer_banner_raster {
+        let raw = BASE64
+            .decode(banner.bits_b64.as_bytes())
+            .map_err(|e| format!("Invalid footer banner raster base64: {e}"))?;
+        push_raster_bitmap(&mut buf, banner.width as usize, banner.height as usize, &raw)?;
+    } else {
+        align_center(&mut buf);
+        set_bold(&mut buf, true);
+        push_line(&mut buf, "* THANK YOU FOR VISITING! *");
+        set_bold(&mut buf, false);
+        push_line(&mut buf, "Jump * Play * Smile");
+    }
 
     align_left(&mut buf);
-    push_line(&mut buf, "* Entry valid for session duration billed");
-    push_line(&mut buf, "* Non-refundable ticket");
+    for line in wrap_text("* Entry valid for session duration billed", cols) {
+        push_line(&mut buf, &line);
+    }
+    for line in wrap_text("* Non-refundable ticket", cols) {
+        push_line(&mut buf, &line);
+    }
     if let Some(promo) = &payload.return_promo_line {
         for line in wrap_text(promo, cols) {
             push_line(&mut buf, &line);
@@ -586,8 +696,12 @@ pub fn build_test_receipt_escpos(shop_name: &str) -> Result<Vec<u8>, String> {
         title: "TVS RP 3200 LITE TEST SLIP".to_string(),
         shop_name: clean_shop.to_string(),
         address: "80mm Roll * 72mm Printable * 48 Columns".to_string(),
+        firm_name: Some("Powered by Kuchaman Indoor Gaming Zone".to_string()),
         phone: None,
         gstin: None,
+        is_gst_invoice: Some(false),
+        header_logo_raster: None,
+        footer_banner_raster: None,
         date_text: "TEST PRINT".to_string(),
         receipt_no: "FZ-TEST".to_string(),
         cashier: "Owner Setup".to_string(),
@@ -598,10 +712,14 @@ pub fn build_test_receipt_escpos(shop_name: &str) -> Result<Vec<u8>, String> {
             qty: 1,
             unit_price_paise: 50000,
             line_total_paise: 50000,
+            hsn_sac: None,
+            gst_rate: None,
         }],
         subtotal_paise: Some(50000),
         discount_label: None,
         discount_paise: None,
+        taxable_value_paise: None,
+        tax_lines: None,
         tax_label: None,
         tax_paise: None,
         grand_total_paise: 50000,
@@ -640,8 +758,12 @@ mod tests {
             title: "SPLIT PAYMENT RECEIPT".into(),
             shop_name: "FUNZUNO".into(),
             address: "Trampoline Park & Soft Play Zone".into(),
+            firm_name: Some("Powered by Kuchaman Indoor Gaming Zone".into()),
             phone: Some("Ph: +91 9876543210".into()),
             gstin: Some("27AABCF1234A1Z5".into()),
+            is_gst_invoice: Some(false),
+            header_logo_raster: None,
+            footer_banner_raster: None,
             date_text: "07/12/2026 16:30".into(),
             receipt_no: "FZ-1042".into(),
             cashier: "Dinesh".into(),
@@ -653,17 +775,23 @@ mod tests {
                     qty: 2,
                     unit_price_paise: 50000,
                     line_total_paise: 100000,
+                    hsn_sac: Some("999691".into()),
+                    gst_rate: Some(18.0),
                 },
                 ReceiptLineItem {
                     name: "Car Racing Game".into(),
                     qty: 1,
                     unit_price_paise: 14900,
                     line_total_paise: 14900,
+                    hsn_sac: Some("999694".into()),
+                    gst_rate: Some(18.0),
                 },
             ],
             subtotal_paise: Some(114900),
             discount_label: Some("Return Discount (15% Admissions):".into()),
             discount_paise: Some(15000),
+            taxable_value_paise: None,
+            tax_lines: None,
             tax_label: None,
             tax_paise: None,
             grand_total_paise: 99900,
@@ -778,5 +906,151 @@ mod tests {
             build_receipt_escpos(&oversized_qr).is_err(),
             "raster width > 576 dots must be rejected"
         );
+    }
+
+    #[test]
+    fn logo_mascot_rasters_firm_name_and_multirate_gst_invoice_render_cleanly() {
+        let mut p = sample_payload(None);
+        p.title = "TAX INVOICE".into();
+        p.is_gst_invoice = Some(true);
+        p.receipt_no = "FZG/26-27/0001".into();
+        p.barcode_value = "FZG/26-27/0001".into();
+        p.header_logo_raster = Some(RasterBitmapPayload {
+            width: 384,
+            height: 2,
+            bits_b64: BASE64.encode(vec![0xAAu8; 48 * 2]),
+        });
+        p.footer_banner_raster = Some(RasterBitmapPayload {
+            width: 540,
+            height: 2,
+            bits_b64: BASE64.encode(vec![0x55u8; 68 * 2]),
+        });
+        p.items = vec![
+            ReceiptLineItem {
+                name: "Trampoline Park (1 Hr)".into(),
+                qty: 1,
+                unit_price_paise: 49900,
+                line_total_paise: 49900,
+                hsn_sac: Some("999691".into()),
+                gst_rate: Some(18.0),
+            },
+            ReceiptLineItem {
+                name: "Fresh Grip Socks".into(),
+                qty: 1,
+                unit_price_paise: 4900,
+                line_total_paise: 4900,
+                hsn_sac: Some("6115".into()),
+                gst_rate: Some(5.0),
+            },
+        ];
+        p.discount_paise = Some(0);
+        p.taxable_value_paise = Some(46955);
+        p.tax_lines = Some(vec![
+            ReceiptTaxLine {
+                label: "CGST 9% + SGST 9% (18%):".into(),
+                amount_text: "Rs.38.06 + 38.06".into(),
+            },
+            ReceiptTaxLine {
+                label: "CGST 2.5% + SGST 2.5% (5%):".into(),
+                amount_text: "Rs.1.17 + 1.16".into(),
+            },
+        ]);
+        p.grand_total_paise = 54800;
+
+        let bytes = build_receipt_escpos(&p).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("Powered by Kuchaman Indoor Gaming Zone"));
+        assert!(text.contains("GSTIN: 27AABCF1234A1Z5"));
+        assert!(text.contains("Invoice No:"));
+        assert!(text.contains("#FZG/26-27/0001"));
+        assert!(text.contains("[SAC 999691]"));
+        assert!(text.contains("[HSN 6115]"));
+        assert!(text.contains("Total Taxable Value:"));
+        assert!(text.contains("TOTAL (Incl. GST):"));
+        // Header logo (48 bytes wide, 2px tall) + footer mascot banner (68 bytes wide, 2px tall)
+        assert!(bytes.windows(8).any(|w| w == [0x1D, 0x76, 0x30, 0x00, 48, 0, 2, 0]));
+        assert!(bytes.windows(8).any(|w| w == [0x1D, 0x76, 0x30, 0x00, 68, 0, 2, 0]));
+        assert!(bytes.windows(4 + 14).any(|w| w == b"\x1d\x6b\x45\x0eFZG/26-27/0001"));
+    }
+
+    #[test]
+    fn golden_width_invariants_inr_extremes_and_qr_float_bounds() {
+        // INR paise formatting extremes (including Indian grouping & negative values)
+        assert_eq!(format_inr_paise(0), "Rs.0.00");
+        assert_eq!(format_inr_paise(99), "Rs.0.99");
+        assert_eq!(format_inr_paise(-7500), "-Rs.75.00");
+        assert_eq!(format_inr_paise(12_500_000), "Rs.1,25,000.00");
+        assert!(format_inr_paise(i64::MIN + 1).starts_with("-Rs."));
+
+        // Column width invariants across supported thermal widths (32, 42, 48, 64)
+        for cols in [32usize, 42, 48, 64] {
+            let mut p = sample_payload(None);
+            p.paper_columns = Some(cols);
+            p.is_gst_invoice = Some(true);
+            p.items.push(ReceiptLineItem {
+                name: "Super Long Attraction Ticket Name With ₹ Symbol".into(),
+                qty: 2,
+                unit_price_paise: 49900,
+                line_total_paise: 99800,
+                hsn_sac: Some("999691".into()),
+                gst_rate: Some(f64::NAN),
+            });
+            p.items.push(ReceiptLineItem {
+                name: "Infinity Rate Guard Item".into(),
+                qty: 1,
+                unit_price_paise: 9900,
+                line_total_paise: 9900,
+                hsn_sac: None,
+                gst_rate: Some(f64::INFINITY),
+            });
+            let bytes = build_receipt_escpos(&p).unwrap();
+            let raw_text = String::from_utf8_lossy(&bytes);
+            assert!(!raw_text.contains('₹'), "raw UTF-8 rupee must never reach ESC/POS");
+            assert!(!raw_text.contains("NaN") && !raw_text.contains("inf"), "non-finite GST rate leaked");
+            // Strip ESC/POS control sequences (ESC @, ESC a n, ESC E n, GS ! n, GS h/w/H/f/V n, GS k 69 n data)
+            let mut stripped = Vec::with_capacity(bytes.len());
+            let mut i = 0usize;
+            while i < bytes.len() {
+                match bytes[i] {
+                    0x1B => {
+                        let cmd = bytes.get(i + 1).copied().unwrap_or(0);
+                        i += match cmd {
+                            b'@' => 2,
+                            b'a' | b'E' | b'd' => 3,
+                            _ => 2,
+                        };
+                    }
+                    0x1D => {
+                        let cmd = bytes.get(i + 1).copied().unwrap_or(0);
+                        i += match cmd {
+                            b'k' => {
+                                let data_len = bytes.get(i + 3).copied().unwrap_or(0) as usize;
+                                4 + data_len
+                            }
+                            b'V' => 4,
+                            _ => 3,
+                        };
+                    }
+                    b => {
+                        stripped.push(b);
+                        i += 1;
+                    }
+                }
+            }
+            let printable_text = String::from_utf8_lossy(&stripped);
+            for line in printable_text.split('\n') {
+                assert!(
+                    line.len() <= cols,
+                    "line exceeded {cols} cols: '{line}' ({} chars)",
+                    line.len()
+                );
+            }
+        }
+
+        // ISO QR matrix bounds (reject <21, >177, and non-square)
+        assert!(encode_qr_matrix_to_raster(&vec![vec![1u8; 20]; 20]).is_err());
+        assert!(encode_qr_matrix_to_raster(&vec![vec![1u8; 178]; 178]).is_err());
+        assert!(encode_qr_matrix_to_raster(&[vec![1u8; 21], vec![1u8; 20]]).is_err());
+        assert!(encode_qr_matrix_to_raster(&vec![vec![1u8; 21]; 21]).is_ok());
     }
 }

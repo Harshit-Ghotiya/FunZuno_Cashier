@@ -1317,7 +1317,7 @@
         <div>
           <div class="row">
             <h1>FunZuno POS</h1>
-            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.2</span>
+            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.3</span>
             <span class="badge badge-emerald topbar-hw-badge">TVS RP 3200 Lite</span>
             <span id="headerGstBadge" class="badge badge-amber hidden" title="GST Tax Invoicing is active (toggle in Reports &amp; Tracker)">GST INVOICING ON</span>
             <span class="badge badge-subtle mono" title="Computer date (vault key)">
@@ -1685,10 +1685,10 @@
             <div class="change-box subtle">
               <span style="font-size:12px;font-weight:700;text-transform:uppercase" class="muted">Change to Return</span>
               <div>
-                <div id="changeReturnDisplay" class="val">₹0.00</div>
+                <div id="changeReturnDisplay" class="val">₹0</div>
                 <span id="changeStatusHint" class="fs-xs muted">Enter cash received (or tap Exact)</span>
               </div>
-              <div class="foot"><span>Payable:</span><b id="summaryBillAmount">₹0.00</b></div>
+              <div class="foot"><span>Payable:</span><b id="summaryBillAmount">₹0</b></div>
             </div>
           </div>
 
@@ -1723,7 +1723,7 @@
                 </div>
                 <div class="row-between fs-xs">
                   <span id="splitStatusHint" class="muted">Enter Cash or UPI portion</span>
-                  <b id="splitRemainingUpiDisplay" class="t-indigo mono">₹0.00</b>
+                  <b id="splitRemainingUpiDisplay" class="t-indigo mono">₹0</b>
                 </div>
                 <button type="button" class="btn btn-sm btn-subtle grow" data-action="show-split-qr" style="width:100%">
                   <svg class="ic t-indigo"><use href="#i-qr"/></svg> Show UPI QR for Balance
@@ -1740,7 +1740,7 @@
               </div>
               <div class="change-box subtle" style="padding:.55rem .7rem">
                 <span style="font-size:12px;font-weight:700;text-transform:uppercase" class="muted">Change on Cash Portion</span>
-                <div id="splitChangeReturnDisplay" class="val" style="font-size:1.2rem">₹0.00</div>
+                <div id="splitChangeReturnDisplay" class="val" style="font-size:1.2rem">₹0</div>
                 <span id="splitChangeHint" class="fs-xs muted">Leave blank if exact cash given</span>
               </div>
             </div>
@@ -1760,7 +1760,7 @@
       <div class="totalbar">
         <div>
           <div class="lbl">Net Payable</div>
-          <div id="grandTotalBanner" class="amt" aria-live="polite">₹0.00</div>
+          <div id="grandTotalBanner" class="amt" aria-live="polite">₹0</div>
           <div id="commitStatus" class="commit-status hidden"></div>
         </div>
         <div class="actions">
@@ -1831,19 +1831,19 @@
 
           <hr class="rc-rule">
           <div class="rc-totals">
-            <div class="rc-line hidden" id="receiptSubtotalRow"><span>Subtotal:</span><span id="receiptSubtotalAmount">₹0.00</span></div>
-            <div class="rc-line hidden" id="receiptDiscountRow"><span id="receiptDiscountLabel">Special Discount:</span><span id="receiptDiscountAmount">-₹0.00</span></div>
-            <div class="rc-line hidden" id="receiptTaxableRow"><span>Taxable Value:</span><span id="receiptTaxableAmount">₹0.00</span></div>
+            <div class="rc-line hidden" id="receiptSubtotalRow"><span>Subtotal:</span><span id="receiptSubtotalAmount">₹0</span></div>
+            <div class="rc-line hidden" id="receiptDiscountRow"><span id="receiptDiscountLabel">Special Discount:</span><span id="receiptDiscountAmount">-₹0</span></div>
+            <div class="rc-line hidden" id="receiptTaxableRow"><span>Taxable Value:</span><span id="receiptTaxableAmount">₹0</span></div>
             <div id="receiptTaxLinesWrap" class="rc-tax-breakdown hidden"></div>
-            <div class="rc-line hidden" id="receiptTaxRow"><span id="receiptTaxLabel">GST (18%):</span><span id="receiptTaxAmount">₹0.00</span></div>
-            <div class="rc-line rc-grand rc-strong"><span id="receiptTotalLabel">Total Payment:</span><span id="receiptTotalAmount">₹0.00</span></div>
+            <div class="rc-line hidden" id="receiptTaxRow"><span id="receiptTaxLabel">GST (18%):</span><span id="receiptTaxAmount">₹0</span></div>
+            <div class="rc-line rc-grand rc-strong"><span id="receiptTotalLabel">Total Payment:</span><span id="receiptTotalAmount">₹0</span></div>
             <div class="rc-line"><span>Payment Mode:</span><span id="receiptPaymentMode">CASH</span></div>
-            <div class="rc-line hidden" id="receiptSplitCashRow"><span>Cash Paid:</span><span id="receiptSplitCash">₹0.00</span></div>
-            <div class="rc-line hidden" id="receiptSplitUpiRow"><span>UPI Paid:</span><span id="receiptSplitUpi">₹0.00</span></div>
+            <div class="rc-line hidden" id="receiptSplitCashRow"><span>Cash Paid:</span><span id="receiptSplitCash">₹0</span></div>
+            <div class="rc-line hidden" id="receiptSplitUpiRow"><span>UPI Paid:</span><span id="receiptSplitUpi">₹0</span></div>
             <div class="rc-line hidden" id="receiptReferenceRow"><span>UPI Reference:</span><span id="receiptPaymentReference">--</span></div>
             <div class="rc-line hidden" id="receiptCompReasonRow"><span>Complimentary Note:</span><span id="receiptCompReason">--</span></div>
-            <div class="rc-line hidden" id="receiptTenderedRow"><span>Cash Received:</span><span id="receiptCashTendered">₹0.00</span></div>
-            <div class="rc-line hidden" id="receiptChangeRow"><span>Change Returned:</span><span id="receiptChangeDue">₹0.00</span></div>
+            <div class="rc-line hidden" id="receiptTenderedRow"><span>Cash Received:</span><span id="receiptCashTendered">₹0</span></div>
+            <div class="rc-line hidden" id="receiptChangeRow"><span>Change Returned:</span><span id="receiptChangeDue">₹0</span></div>
           </div>
 
           <div id="receiptQrSection" class="rc-qr hidden">
@@ -2446,7 +2446,7 @@
       <div id="desktopUpdaterSettingsBox" class="panel subtle stack-sm desktop-only">
         <div class="row-between wrap">
           <span class="row fw-800" style="font-size:14px"><svg class="ic t-indigo"><use href="#i-download"/></svg> App Updates (GitHub Releases)</span>
-          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.2 • Offline Ready</span>
+          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.3 • Offline Ready</span>
         </div>
         <p id="updaterStatusText" class="fs-xs muted" style="margin:0">Connect to Wi-Fi/internet only when checking for signed releases. Your encrypted vault and printer setup stay untouched.</p>
         <p id="updaterReleaseNotes" class="fs-xs muted hidden" style="margin:0;white-space:pre-wrap"></p>
@@ -2476,7 +2476,7 @@
     </div>
     <div class="dlg-body" style="display:flex;flex-direction:column;align-items:center">
       <div class="fs-sm muted fw-800" style="text-transform:uppercase">Amount Payable</div>
-      <div id="screenQrAmount" class="t-emerald" style="font-size:2rem;font-weight:900;margin:.25rem 0">₹0.00</div>
+      <div id="screenQrAmount" class="t-emerald" style="font-size:2rem;font-weight:900;margin:.25rem 0">₹0</div>
       <div id="screenQrBox" class="screen-qr-box"></div>
       <p id="screenQrSubtext" class="fs-sm muted mono" style="margin-top:.75rem;word-break:break-all"></p>
     </div>
@@ -2583,7 +2583,7 @@
     <div class="dlg-body stack">
       <div class="row-between wrap">
         <span class="fs-xs muted fw-800">SIGNED GITHUB RELEASES</span>
-        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.2 • Offline Ready</span>
+        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.3 • Offline Ready</span>
       </div>
       <p id="updatesModalStatus" class="muted" style="line-height:1.5">Manual-only updates: connect to Wi-Fi/internet when ready and click Check for Updates. Your encrypted GST invoices, Customer DB, settings, and passwords are always preserved, and an automatic pre-update safety snapshot is created before restart. (Do not manually uninstall with "Delete app data" checked.)</p>
       <div id="updatesModalNotes" class="panel subtle fs-xs muted hidden" style="white-space:pre-wrap"></div>
@@ -2623,7 +2623,7 @@
     const ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_';
     const QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_';
     const STORAGE_SCHEMA_VERSION = 3;
-    const APP_VERSION = 'v0.4.2';
+    const APP_VERSION = 'v0.4.3';
     const MIN_OWNER_PASSWORD_LENGTH = 8;
     const MIN_CASHIER_PASSWORD_LENGTH = 6;
     const MAX_STORAGE_BYTES = 4500000;
@@ -3089,10 +3089,14 @@
         ? `* Return in 1-${t1Days}d: ${t1Pct}% OFF | ${t1Days + 1}-${t2Days}d: ${t2Pct}% OFF (Trampoline & Soft Play)`
         : null;
 
+      const formatRsWhole = (paise) => {
+        const rs = Math.round((Number(paise) || 0) / 100);
+        return `${rs < 0 ? '-' : ''}Rs.${Math.abs(rs).toLocaleString('en-IN')}`;
+      };
       const gstTaxLines = isGst && Array.isArray(totals.taxSlabs) && totals.taxSlabs.length
         ? totals.taxSlabs.flatMap((slab) => [
-          { label: `CGST @ ${formatGstHalfRate(slab.rate)}%:`, amountText: `Rs.${fromPaise(slab.cgstPaise).toFixed(2)}` },
-          { label: `SGST @ ${formatGstHalfRate(slab.rate)}%:`, amountText: `Rs.${fromPaise(slab.sgstPaise).toFixed(2)}` }
+          { label: `CGST @ ${formatGstHalfRate(slab.rate)}%:`, amountText: formatRsWhole(slab.cgstDisplayPaise ?? slab.cgstPaise) },
+          { label: `SGST @ ${formatGstHalfRate(slab.rate)}%:`, amountText: formatRsWhole(slab.sgstDisplayPaise ?? slab.sgstPaise) }
         ])
         : null;
 
@@ -3115,7 +3119,7 @@
         subtotalPaise: totals.subtotalPaise,
         discountLabel: totals.isReturnDiscount ? `Return Discount (${state.discountPercent}% Adm):` : `Special Discount (${state.discountPercent}%):`,
         discountPaise: totals.discountPaise,
-        taxableValuePaise: isGst ? totals.taxableValuePaise : null,
+        taxableValuePaise: isGst ? (totals.taxableDisplayPaise ?? totals.taxableValuePaise) : null,
         taxLines: gstTaxLines,
         taxLabel: (!isGst && totals.taxMode !== 'none' && totals.taxPaise > 0) ? `GST (${totals.taxPercent}% ${totals.taxMode === 'inclusive' ? 'Incl.' : 'Excl.'}):` : null,
         taxPaise: (!isGst && totals.taxMode !== 'none') ? totals.taxPaise : 0,
@@ -3151,13 +3155,18 @@
 
     function fromPaise(paise) { return Number(paise || 0) / 100; }
 
+    function roundToRupeePaise(paise) {
+      return Math.round((Number(paise) || 0) / 100) * 100;
+    }
+
     function formatMoney(valueOrPaise, alreadyPaise = false) {
-      const paise = alreadyPaise ? Math.round(Number(valueOrPaise) || 0) : toPaise(valueOrPaise);
-      return `₹${fromPaise(paise).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const rupees = Math.round(alreadyPaise ? (Number(valueOrPaise) || 0) / 100 : (Number(valueOrPaise) || 0));
+      return `${rupees < 0 ? '-' : ''}₹${Math.abs(rupees).toLocaleString('en-IN')}`;
     }
 
     function formatCompactMoney(value) {
-      return `₹${(Number(value) || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+      const rupees = Math.round(Number(value) || 0);
+      return `${rupees < 0 ? '-' : ''}₹${Math.abs(rupees).toLocaleString('en-IN')}`;
     }
 
     function getLocalDateKey(dateObj, applyCutoff = arguments.length === 0) {
@@ -5646,10 +5655,11 @@
       const admissionsSubtotalPaise = Math.max(0, Math.floor(Number(state.quantities.trampoline) || 0)) * toPaise(state.prices.trampoline)
         + Math.max(0, Math.floor(Number(state.quantities.softplay) || 0)) * toPaise(state.prices.softplay);
       const isReturnDiscount = ['RETURN_7D', 'RETURN_30D', 'RETURN_OTP', 'RETURN_OFFLINE'].includes(String(state.discountSource || ''));
-      const discountPaise = isReturnDiscount
-        ? Math.min(admissionsSubtotalPaise, Math.round((admissionsSubtotalPaise * state.discountPercent) / 10000) * 100)
-        : Math.round(subtotalPaise * state.discountPercent / 100);
-      const discountedPaise = Math.max(0, subtotalPaise - discountPaise);
+      const rawDiscountPaise = isReturnDiscount
+        ? Math.min(admissionsSubtotalPaise, roundToRupeePaise((admissionsSubtotalPaise * state.discountPercent) / 100))
+        : Math.min(subtotalPaise, roundToRupeePaise((subtotalPaise * state.discountPercent) / 100));
+      const discountPaise = Math.max(0, rawDiscountPaise);
+      const discountedPaise = Math.max(0, roundToRupeePaise(subtotalPaise - discountPaise));
 
       if (Boolean(state.park?.gstInvoicingEnabled)) {
         const eligibleLines = lineItems.filter((li) => (isReturnDiscount ? li.isAdmission : true));
@@ -5712,7 +5722,15 @@
             invoiceValue: fromPaise(netPaise)
           };
         });
-        const taxSlabs = Array.from(slabMap.values()).sort((a, b) => a.rate - b.rate);
+        const taxSlabs = Array.from(slabMap.values())
+          .sort((a, b) => a.rate - b.rate)
+          .map((slab) => ({
+            ...slab,
+            cgstDisplayPaise: roundToRupeePaise(slab.cgstPaise),
+            sgstDisplayPaise: roundToRupeePaise(slab.sgstPaise)
+          }));
+        const totalDisplayTaxPaise = taxSlabs.reduce((sum, s) => sum + s.cgstDisplayPaise + s.sgstDisplayPaise, 0);
+        const taxableDisplayPaise = Math.max(0, discountedPaise - totalDisplayTaxPaise);
         const taxPaise = cgstPaise + sgstPaise;
         return {
           isGstInvoice: true,
@@ -5721,6 +5739,7 @@
           isReturnDiscount,
           discountPaise,
           taxableValuePaise,
+          taxableDisplayPaise,
           cgstPaise,
           sgstPaise,
           taxPaise,
@@ -5742,11 +5761,11 @@
       const taxMode = state.park?.taxMode || 'none';
       const taxPercent = clampNumber(state.park?.taxPercent ?? 18, 0, 50, 18);
       const taxPaise = taxMode === 'exclusive'
-        ? Math.round(discountedPaise * taxPercent / 100)
+        ? roundToRupeePaise(discountedPaise * taxPercent / 100)
         : taxMode === 'inclusive'
-          ? Math.round(discountedPaise - (discountedPaise * 100 / (100 + taxPercent)))
+          ? roundToRupeePaise(discountedPaise - (discountedPaise * 100 / (100 + taxPercent)))
           : 0;
-      const grandTotalPaise = taxMode === 'exclusive' ? discountedPaise + taxPaise : discountedPaise;
+      const grandTotalPaise = roundToRupeePaise(taxMode === 'exclusive' ? discountedPaise + taxPaise : discountedPaise);
       return {
         isGstInvoice: false,
         subtotalPaise,
@@ -5834,8 +5853,8 @@
     }
 
     function formatSplitInputValue(paise) {
-      const clean = Math.max(0, Math.round(Number(paise) || 0));
-      return clean % 100 === 0 ? String(Math.round(clean / 100)) : fromPaise(clean).toFixed(2);
+      const clean = Math.max(0, roundToRupeePaise(paise));
+      return String(Math.round(clean / 100));
     }
 
     function getSplitAmountsPaise(totalPaise = computeTotals().grandTotalPaise) {
@@ -5915,7 +5934,7 @@
         changeDisplay?.classList.toggle('is-ok', split.changePaise >= 0);
         changeDisplay?.classList.toggle('is-bad', split.changePaise < 0);
       } else {
-        if (changeDisplay) changeDisplay.textContent = '₹0.00';
+        if (changeDisplay) changeDisplay.textContent = '₹0';
         if (changeHint) changeHint.textContent = 'Leave blank if exact cash given';
         changeDisplay?.classList.remove('is-ok', 'is-bad');
       }
@@ -5991,7 +6010,7 @@
       if (!input) return;
       const totals = computeTotals();
       if (value === 'exact') {
-        input.value = totals.grandTotal.toFixed(2);
+        input.value = String(Math.round(totals.grandTotal));
       } else if (value === 'clear') {
         input.value = '';
       } else {
@@ -6041,7 +6060,7 @@
       } else {
         tenderedRow?.classList.add('hidden');
         changeRow?.classList.add('hidden');
-        if (display) display.textContent = '₹0.00';
+        if (display) display.textContent = '₹0';
         if (hint) hint.textContent = 'Enter cash received (or tap Exact)';
         display?.classList.remove('is-ok', 'is-bad');
       }
@@ -6129,7 +6148,7 @@
 
       const showMultiGst = isGst && totals.grandTotalPaise > 0;
       $('receiptTaxableRow')?.classList.toggle('hidden', !showMultiGst);
-      text('receiptTaxableAmount', formatMoney(totals.taxableValuePaise, true));
+      text('receiptTaxableAmount', formatMoney(totals.taxableDisplayPaise ?? totals.taxableValuePaise, true));
       const taxLinesWrap = $('receiptTaxLinesWrap');
       if (taxLinesWrap) {
         taxLinesWrap.replaceChildren();
@@ -6138,10 +6157,10 @@
             const halfLabel = formatGstHalfRate(slab.rate);
             const r1 = document.createElement('div');
             r1.className = 'rc-line';
-            r1.innerHTML = `<span>CGST @ ${escapeHtml(halfLabel)}%:</span><span>${escapeHtml(formatMoney(slab.cgstPaise, true))}</span>`;
+            r1.innerHTML = `<span>CGST @ ${escapeHtml(halfLabel)}%:</span><span>${escapeHtml(formatMoney(slab.cgstDisplayPaise ?? slab.cgstPaise, true))}</span>`;
             const r2 = document.createElement('div');
             r2.className = 'rc-line';
-            r2.innerHTML = `<span>SGST @ ${escapeHtml(halfLabel)}%:</span><span>${escapeHtml(formatMoney(slab.sgstPaise, true))}</span>`;
+            r2.innerHTML = `<span>SGST @ ${escapeHtml(halfLabel)}%:</span><span>${escapeHtml(formatMoney(slab.sgstDisplayPaise ?? slab.sgstPaise, true))}</span>`;
             taxLinesWrap.append(r1, r2);
           });
           taxLinesWrap.classList.remove('hidden');
@@ -7098,15 +7117,15 @@
             return showToast('Enter a complimentary reason / note for a 100% discount bill before printing.', 'warning');
           }
         } else {
-          return showToast('Bill total is ₹0.00. Add priced items or enter a complimentary reason for 100% discount.', 'warning');
+          return showToast('Bill total is ₹0. Add priced items or enter a complimentary reason for 100% discount.', 'warning');
         }
       }
       if (!validateCustomerPhone()) return;
       if (state.paymentMode === 'CASH') {
         if (!state.cashTendered || toPaise(state.cashTendered) === 0) {
-          state.cashTendered = totals.grandTotal;
+          state.cashTendered = Math.round(totals.grandTotal);
           state.tenderAssumed = true;
-          if ($('cashTenderedInput')) $('cashTenderedInput').value = totals.grandTotal.toFixed(2);
+          if ($('cashTenderedInput')) $('cashTenderedInput').value = String(Math.round(totals.grandTotal));
           calculateChange();
           text('changeStatusHint', `Exact ${formatMoney(totals.grandTotalPaise, true)} assumed`);
         } else {
@@ -9933,7 +9952,7 @@
       ['qty-trampoline', 'qty-softplay', 'qty-carRacing', 'qty-massageChair', 'qty-airHockey', 'qty-hammerGame', 'qty-socks', 'qty-ext15', 'qty-ext30'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '0'; });
       clone.querySelectorAll('.game-card.is-active').forEach((el) => el.classList.remove('is-active'));
       ['receiptCustomerName', 'receiptCustomerPhone', 'receiptPaymentReference', 'receiptCompReason', 'receiptCashTendered', 'receiptChangeDue', 'voidModalDetails', 'returnCustomerStatusTitle', 'returnCustomerStatusMeta'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '--'; });
-      ['receiptSplitCash', 'receiptSplitUpi', 'splitRemainingUpiDisplay', 'splitChangeReturnDisplay'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '₹0.00'; });
+      ['receiptSplitCash', 'receiptSplitUpi', 'splitRemainingUpiDisplay', 'splitChangeReturnDisplay'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = '₹0'; });
       ['receiptCustomerRow', 'receiptCustomerPhoneRow', 'receiptReferenceRow', 'receiptCompReasonRow', 'discountReasonWrap', 'complimentaryReasonWrap', 'returnCustomerBanner', 'receiptTenderedRow', 'receiptChangeRow', 'receiptSplitCashRow', 'receiptSplitUpiRow', 'splitCalculatorSection', 'receiptSubtotalRow', 'receiptDiscountRow', 'receiptTaxableRow', 'receiptTaxLinesWrap', 'receiptTaxRow', 'receiptGstin', 'receiptQrSection', 'headerGstBadge', 'expiredAlertBanner', 'storageNotice', 'upiReferenceSection', 'phoneError'].forEach((id) => clone.querySelector(`#${id}`)?.classList.add('hidden'));
       const receiptItems = clone.querySelector('#receiptItemsContainer'); if (receiptItems) receiptItems.replaceChildren();
       const sessions = clone.querySelector('#liveSessionsList'); if (sessions) sessions.replaceChildren();
@@ -9955,7 +9974,7 @@
           : id === 'changeStatusHint' ? 'Enter cash received (or tap Exact)'
           : '';
       });
-      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'receiptTaxAmount', 'screenQrAmount', 'changeReturnDisplay'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0.00' : '₹0.00'; });
+      ['receiptTotalAmount', 'grandTotalBanner', 'summaryBillAmount', 'receiptSubtotalAmount', 'receiptDiscountAmount', 'receiptTaxAmount', 'screenQrAmount', 'changeReturnDisplay'].forEach((id) => { const el = clone.querySelector(`#${id}`); if (el) el.textContent = id === 'receiptDiscountAmount' ? '-₹0' : '₹0'; });
       clone.querySelector('#changeReturnDisplay')?.classList.remove('is-ok', 'is-bad');
       clone.querySelector('#splitChangeReturnDisplay')?.classList.remove('is-ok', 'is-bad');
       const splitChgHint = clone.querySelector('#splitChangeHint');

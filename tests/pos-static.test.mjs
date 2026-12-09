@@ -1195,7 +1195,7 @@ test('cash + UPI split supports two-way entry, cash change, accurate VOID negati
   assert.equal(splitInfo.upiPaise, 50000);
   assert.equal(splitInfo.tenderedPaise, 20000);
   assert.equal(splitInfo.changePaise, 5100);
-  assert.equal(getEl('splitChangeReturnDisplay').textContent, '₹51.00');
+  assert.equal(getEl('splitChangeReturnDisplay').textContent, '₹51');
 
   // 3. Record SPLIT sale, verify breakdown, then VOID and confirm accurate negative split totals
   const saleRec = context.recordCurrentBillToVaultAndTimer('FZ-1001');
@@ -3253,4 +3253,63 @@ test('v0.4.2 regression: async dialog close events never wipe activeOwnerPassphr
   api.closeDialog('vaultAccessModal');
   flushAsyncClose();
   assert.equal(api.getOwnerPass(), '');
+});
+
+test('v0.4.3 whole-rupee rounding: all displayed amounts and thermal payloads omit paise and round to nearest ₹1', async () => {
+  assert.doesNotMatch(html, />-?₹0\.00</, 'No static ₹0.00 placeholders should remain in HTML');
+  const elements = new Map();
+  const makeClassList = () => {
+    const s = new Set();
+    return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), toggle: (c, f) => { if (f === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (f) s.add(c); else s.delete(c); }, contains: (c) => s.has(c) };
+  };
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      elements.set(id, { id, value: '', textContent: '', innerHTML: '', checked: false, open: false, style: {}, dataset: {}, classList: makeClassList(), setAttribute() {}, removeAttribute() {}, getAttribute: () => null, appendChild() {}, append() {}, replaceChildren() {} });
+    }
+    return elements.get(id);
+  };
+  const ctx = {
+    window: { crypto: globalThis.crypto, innerWidth: 1440, scrollX: 0, scrollY: 0, scrollTo() {}, addEventListener() {}, setTimeout: () => 1, setInterval: () => 1, clearTimeout() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    document: { getElementById: (id) => getEl(id), querySelector: () => null, querySelectorAll: () => [], createElement: () => getEl('tmp'), createElementNS: () => getEl('svg'), documentElement: { outerHTML: '<html></html>', getAttribute: () => null, setAttribute() {}, removeAttribute() {}, classList: makeClassList(), style: { setProperty() {} } }, body: { appendChild() {}, scrollTop: 0, classList: makeClassList() }, addEventListener() {} },
+    localStorage: { length: 0, key: () => null, getItem: () => null, setItem() {}, removeItem() {} },
+    navigator: { userAgent: 'node-test' },
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, DataView, ArrayBuffer, Blob,
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    console
+  };
+  const start = runtime.indexOf('const PRISTINE_DOCUMENT_HTML');
+  const end = runtime.indexOf("window.addEventListener('load', initializeFunZuno");
+  vm.runInNewContext(`${runtime.slice(start, end)}
+    this.__api = { state, formatMoney, formatCompactMoney, roundToRupeePaise, computeTotals, buildThermalReceiptPayload, applyParkConfig };
+  `, ctx);
+  const api = ctx.__api;
+
+  assert.equal(api.formatMoney(0), '₹0');
+  assert.equal(api.formatMoney(500), '₹500');
+  assert.equal(api.formatMoney(499.6), '₹500');
+  assert.equal(api.formatMoney(499.4), '₹499');
+  assert.equal(api.formatMoney(12500000, true), '₹1,25,000');
+  assert.equal(api.formatMoney(-7540, true), '-₹75');
+  assert.equal(api.formatCompactMoney(499.6), '₹500');
+
+  // 10% manual discount on ₹499 -> ₹49.90 rounds to ₹50 discount -> ₹449 exact whole-rupee payable
+  api.applyParkConfig({ ...api.state.park, gstInvoicingEnabled: true, trampPrice: 499, socksPrice: 49 });
+  api.state.quantities.trampoline = 1;
+  api.state.discountPercent = 10;
+  api.state.discountSource = 'MANUAL';
+  const totals = api.computeTotals();
+  assert.equal(totals.discountPaise, 5000);
+  assert.equal(totals.grandTotalPaise, 44900);
+  assert.equal(totals.grandTotal, 449);
+
+  // Thermal GST payload has zero .xx decimals in tax lines and balanced whole-rupee taxable + tax === grandTotal
+  const payload = await api.buildThermalReceiptPayload();
+  assert.equal(payload.grandTotalPaise, 44900);
+  assert.equal(payload.taxableValuePaise % 100, 0);
+  const sumSlabRs = payload.taxLines.reduce((sum, l) => {
+    assert.doesNotMatch(l.amountText, /\d\.\d/, `Thermal GST line must not show paise: ${l.amountText}`);
+    return sum + Number(l.amountText.replace(/[^\d-]/g, ''));
+  }, 0);
+  assert.equal(payload.taxableValuePaise / 100 + sumSlabRs, 449, 'Displayed whole-rupee Taxable + CGST + SGST must equal exact rupee total');
 });

@@ -2,6 +2,12 @@
 
 Newest entries are always added above older entries.
 
+## v0.4.3 — Whole-Rupee Rounding & Zero-Paise Display Across Counter, Preview & Thermal Receipts — 2026-12-09
+
+- **Nearest-Rupee Rounding (`FunZuno_POS.html`, `src-tauri/src/escpos.rs`):**
+  - Added `roundToRupeePaise()` and updated `computeTotals()` so all counter discounts (manual, custom, and return), tax-exclusive totals, split inputs, and grand totals always round to exact whole rupees (`grandTotalPaise % 100 === 0`).
+  - Updated `formatMoney()`, `formatCompactMoney()`, static HTML placeholders, GST receipt preview/thermal tax lines (balanced whole-rupee display while preserving exact internal GST calculation for CA GST Excel), and Rust `format_inr_paise()` so no `.00` or paise amounts appear anywhere on screen or on printed 80mm thermal receipts.
+
 ## v0.4.2 — Async `<dialog>` Close-Event Race Fix (Owner/Cashier Password Rotation) & Windows Rust Warning Cleanup — 2026-12-09
 
 - **Password Rotation & Dialog `close`-Event Race Fix (`FunZuno_POS.html`):**

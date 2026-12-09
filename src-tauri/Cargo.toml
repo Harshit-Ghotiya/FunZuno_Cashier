@@ -1,6 +1,6 @@
 [package]
 name = "funzuno-pos"
-version = "0.4.2"
+version = "0.4.3"
 description = "FunZuno POS — Offline Trampoline Park & Soft Play Point of Sale"
 authors = ["FunZuno"]
 edition = "2021"

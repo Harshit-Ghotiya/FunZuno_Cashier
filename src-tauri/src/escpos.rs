@@ -114,12 +114,11 @@ pub fn sanitize_ascii(input: &str) -> String {
     out
 }
 
-/// Format paise using Indian digit grouping (1,25,000.00) with ASCII "Rs." prefix.
+/// Format paise rounded to the nearest whole rupee using Indian digit grouping (Rs.1,25,000) with no paise.
 pub fn format_inr_paise(paise: i64) -> String {
     let neg = paise < 0;
     let abs = paise.unsigned_abs();
-    let rupees = abs / 100;
-    let rem_paise = abs % 100;
+    let rupees = abs.saturating_add(50) / 100;
     let s = rupees.to_string();
     let grouped = if s.len() <= 3 {
         s
@@ -137,10 +136,10 @@ pub fn format_inr_paise(paise: i64) -> String {
         parts.reverse();
         format!("{},{}", parts.join(","), tail)
     };
-    if neg {
-        format!("-Rs.{grouped}.{rem_paise:02}")
+    if neg && rupees > 0 {
+        format!("-Rs.{grouped}")
     } else {
-        format!("Rs.{grouped}.{rem_paise:02}")
+        format!("Rs.{grouped}")
     }
 }
 
@@ -814,9 +813,9 @@ mod tests {
 
     #[test]
     fn indian_currency_and_ascii_sanitization_never_emit_utf8_rupee() {
-        assert_eq!(format_inr_paise(50000), "Rs.500.00");
-        assert_eq!(format_inr_paise(12500000), "Rs.1,25,000.00");
-        assert_eq!(format_inr_paise(-7500), "-Rs.75.00");
+        assert_eq!(format_inr_paise(50000), "Rs.500");
+        assert_eq!(format_inr_paise(12500000), "Rs.1,25,000");
+        assert_eq!(format_inr_paise(-7500), "-Rs.75");
         assert_eq!(sanitize_ascii("₹500 — • × →"), "Rs.500 - * x ->");
 
         let bytes = build_receipt_escpos(&sample_payload(None)).unwrap();
@@ -827,7 +826,7 @@ mod tests {
             "must never emit raw UTF-8 ₹ symbol"
         );
         let text = String::from_utf8_lossy(&bytes);
-        assert!(text.contains("Rs.999.00"));
+        assert!(text.contains("Rs.999"));
         assert!(text.contains("Cash Paid:"));
         assert!(text.contains("UPI Paid:"));
         assert!(text.contains("UTR445566"));
@@ -986,11 +985,13 @@ mod tests {
 
     #[test]
     fn golden_width_invariants_inr_extremes_and_qr_float_bounds() {
-        // INR paise formatting extremes (including Indian grouping & negative values)
-        assert_eq!(format_inr_paise(0), "Rs.0.00");
-        assert_eq!(format_inr_paise(99), "Rs.0.99");
-        assert_eq!(format_inr_paise(-7500), "-Rs.75.00");
-        assert_eq!(format_inr_paise(12_500_000), "Rs.1,25,000.00");
+        // INR paise formatting extremes (whole-rupee rounding, Indian grouping & negative values)
+        assert_eq!(format_inr_paise(0), "Rs.0");
+        assert_eq!(format_inr_paise(49), "Rs.0");
+        assert_eq!(format_inr_paise(50), "Rs.1");
+        assert_eq!(format_inr_paise(99), "Rs.1");
+        assert_eq!(format_inr_paise(-7500), "-Rs.75");
+        assert_eq!(format_inr_paise(12_500_000), "Rs.1,25,000");
         assert!(format_inr_paise(i64::MIN + 1).starts_with("-Rs."));
 
         // Column width invariants across supported thermal widths (32, 42, 48, 64)

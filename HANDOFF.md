@@ -2,6 +2,15 @@
 
 Newest entries are always added above older entries.
 
+## v0.4.2 — Async `<dialog>` Close-Event Race Fix (Owner/Cashier Password Rotation) & Windows Rust Warning Cleanup — 2026-12-09
+
+- **Password Rotation & Dialog `close`-Event Race Fix (`FunZuno_POS.html`):**
+  - Added `shouldKeepOwnerSessionOpen()` and stopped resetting `preserveOwnerSessionForRotate = false` synchronously before `settingsModal`'s async native `<dialog>` `'close'` event fires—preventing `activeOwnerPassphrase` from being wiped before `rotateRolePassword()` runs.
+  - Hardened `closeDialog()`, `trackerModal`, `settingsModal`, `vaultAccessModal`, `authModal`, `deleteReceiptModal`, and `restoreModal` `'close'` listeners with `if (event.target?.open) return;` so queued async `'close'` tasks never clobber newly reopened modal state.
+- **Windows Compiler Cleanliness (`src-tauri/src/vault.rs`):**
+  - Removed unused top-level `File` import and used `fs::File::open(parent)` inside `#[cfg(unix)]` so Windows `x86_64-pc-windows-msvc` compiles with 0 warnings.
+- **Verification:** Added JS unit regression test + real-browser Playwright WebKit & Chrome end-to-end password rotation and receipt-deletion verification.
+
 ## v0.4.1 — Daily DDMMYY GST Serials, Delete Rewind, Save-Only Mode, Auto Return Discount, Email Deliverability & Pre-Update Snapshots — 2026-12-09
 
 - **Daily Date-Embedded GST Serials & Automatic Rewind on Delete (`FunZuno_POS.html`, `src-tauri/src/escpos.rs`):**

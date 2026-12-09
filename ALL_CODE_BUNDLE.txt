@@ -1,6 +1,6 @@
 ================================================================================
 FUNZUNO POS — COMPLETE CODEBASE BUNDLE
-Release: v0.4.1
+Release: v0.4.2
 Target Hardware: TVS RP 3200 Lite (80mm Thermal Receipt Printer)
 ================================================================================
 
@@ -1358,7 +1358,7 @@ FILE: FunZuno_POS.html
         <div>
           <div class="row">
             <h1>FunZuno POS</h1>
-            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.1</span>
+            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.2</span>
             <span class="badge badge-emerald topbar-hw-badge">TVS RP 3200 Lite</span>
             <span id="headerGstBadge" class="badge badge-amber hidden" title="GST Tax Invoicing is active (toggle in Reports &amp; Tracker)">GST INVOICING ON</span>
             <span class="badge badge-subtle mono" title="Computer date (vault key)">
@@ -2487,7 +2487,7 @@ FILE: FunZuno_POS.html
       <div id="desktopUpdaterSettingsBox" class="panel subtle stack-sm desktop-only">
         <div class="row-between wrap">
           <span class="row fw-800" style="font-size:14px"><svg class="ic t-indigo"><use href="#i-download"/></svg> App Updates (GitHub Releases)</span>
-          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.1 • Offline Ready</span>
+          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.2 • Offline Ready</span>
         </div>
         <p id="updaterStatusText" class="fs-xs muted" style="margin:0">Connect to Wi-Fi/internet only when checking for signed releases. Your encrypted vault and printer setup stay untouched.</p>
         <p id="updaterReleaseNotes" class="fs-xs muted hidden" style="margin:0;white-space:pre-wrap"></p>
@@ -2624,7 +2624,7 @@ FILE: FunZuno_POS.html
     <div class="dlg-body stack">
       <div class="row-between wrap">
         <span class="fs-xs muted fw-800">SIGNED GITHUB RELEASES</span>
-        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.1 • Offline Ready</span>
+        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.2 • Offline Ready</span>
       </div>
       <p id="updatesModalStatus" class="muted" style="line-height:1.5">Manual-only updates: connect to Wi-Fi/internet when ready and click Check for Updates. Your encrypted GST invoices, Customer DB, settings, and passwords are always preserved, and an automatic pre-update safety snapshot is created before restart. (Do not manually uninstall with "Delete app data" checked.)</p>
       <div id="updatesModalNotes" class="panel subtle fs-xs muted hidden" style="white-space:pre-wrap"></div>
@@ -2664,7 +2664,7 @@ FILE: FunZuno_POS.html
     const ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_';
     const QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_';
     const STORAGE_SCHEMA_VERSION = 3;
-    const APP_VERSION = 'v0.4.1';
+    const APP_VERSION = 'v0.4.2';
     const MIN_OWNER_PASSWORD_LENGTH = 8;
     const MIN_CASHIER_PASSWORD_LENGTH = 6;
     const MAX_STORAGE_BYTES = 4500000;
@@ -3308,6 +3308,14 @@ FILE: FunZuno_POS.html
       }
     }
 
+    function shouldKeepOwnerSessionOpen() {
+      const keepRotate = typeof preserveOwnerSessionForRotate !== 'undefined' && Boolean(preserveOwnerSessionForRotate);
+      const trackerOpen = Boolean($('trackerModal')?.open);
+      const settingsOpen = Boolean($('settingsModal')?.open);
+      const rotateOpen = Boolean($('vaultAccessModal')?.open && typeof vaultAccessMode === 'string' && ['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode));
+      return keepRotate || trackerOpen || settingsOpen || rotateOpen;
+    }
+
     function closeDialog(id) {
       const dialog = $(id);
       if (!dialog) return;
@@ -3315,11 +3323,14 @@ FILE: FunZuno_POS.html
         if (typeof dialog.close === 'function' && dialog.open) dialog.close();
       } catch (e) { /* fallback below */ }
       dialog.removeAttribute('open');
-      if ((id === 'trackerModal' || id === 'settingsModal') && (typeof preserveOwnerSessionForRotate === 'undefined' || !preserveOwnerSessionForRotate)) {
-        activeOwnerPassphrase = '';
+      if (id === 'trackerModal' || id === 'settingsModal') {
+        if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
       }
-      if (id === 'vaultAccessModal' && ['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) {
-        activeOwnerPassphrase = '';
+      if (id === 'vaultAccessModal') {
+        if (typeof preserveOwnerSessionForRotate !== 'undefined') preserveOwnerSessionForRotate = false;
+        if (typeof vaultAccessMode === 'string' && ['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode) && !shouldKeepOwnerSessionOpen()) {
+          activeOwnerPassphrase = '';
+        }
       }
     }
 
@@ -10141,14 +10152,12 @@ FILE: FunZuno_POS.html
           if (!activeOwnerPassphrase) { closeDialog('settingsModal'); openTrackerAuth('settings'); break; }
           preserveOwnerSessionForRotate = true;
           closeDialog('settingsModal');
-          preserveOwnerSessionForRotate = false;
           openVaultAccessDialog('rotate-owner', 'Enter a new Owner password twice. Existing encrypted sales & settings remain intact.');
           break;
         case 'change-cashier-password':
           if (!activeOwnerPassphrase) { closeDialog('settingsModal'); openTrackerAuth('settings'); break; }
           preserveOwnerSessionForRotate = true;
           closeDialog('settingsModal');
-          preserveOwnerSessionForRotate = false;
           openVaultAccessDialog('rotate-cashier', 'Enter a new Cashier app-launch password twice. Owner access will not change.');
           break;
         case 'save-settings': saveParkSettings(); break;
@@ -10257,16 +10266,39 @@ FILE: FunZuno_POS.html
         if (topbarEl) new ResizeObserver(updateStickyTopOffset).observe(topbarEl);
       }
       ['trackerModal', 'settingsModal'].forEach((id) => {
-        $(id)?.addEventListener('close', () => { if (!preserveOwnerSessionForRotate) activeOwnerPassphrase = ''; });
+        $(id)?.addEventListener('close', (event) => {
+          if (event.target?.open) return;
+          if (id === 'settingsModal' && preserveOwnerSessionForRotate) {
+            preserveOwnerSessionForRotate = false;
+            return;
+          }
+          if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+        });
       });
-      $('authModal')?.addEventListener('close', () => { pendingOwnerAction = null; });
-      $('deleteReceiptModal')?.addEventListener('close', () => { pendingDeleteReceipt = null; });
+      $('authModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        pendingOwnerAction = null;
+      });
+      $('deleteReceiptModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        pendingDeleteReceipt = null;
+      });
+      $('restoreModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        pendingRestorePayload = null;
+        DESKTOP_BRIDGE.pendingRestoreParsed = null;
+      });
       $('vaultAccessModal')?.addEventListener('cancel', (event) => {
         if (!['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) event.preventDefault();
       });
-      $('vaultAccessModal')?.addEventListener('close', () => {
-        if (['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) activeOwnerPassphrase = '';
-        else resetDesktopViewportScroll(true);
+      $('vaultAccessModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        preserveOwnerSessionForRotate = false;
+        if (['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) {
+          if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+        } else {
+          resetDesktopViewportScroll(true);
+        }
       });
 
       updateSchemeUI(); applyParkConfig(DEFAULT_CONFIG); setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); initDefaultReportDates();
@@ -10338,14 +10370,14 @@ FILE: RELEASE_MANIFEST.json
 --------------------------------------------------------------------------------
 {
   "name": "funzuno-pos",
-  "version": "v0.4.1",
+  "version": "v0.4.2",
   "schemaVersion": 3,
   "supportedBrowser": "Microsoft Edge / Chromium (Windows Kiosk & Desktop)",
   "targetPrinter": "TVS RP 3200 Lite (80mm Thermal Receipt Printer)",
   "files": {
     "FunZuno_POS.html": {
-      "sha256": "1be21f948fdffbc6cb133b455bc86326ae1f7d5792e791d2167d7a47c0958ca9",
-      "bytes": 630370
+      "sha256": "e40866f4dba8bb9e408fc5fda0294f6a44e2e118f657d5863d328385ccfab630",
+      "bytes": 631649
     },
     "Start_FunZuno_POS.bat": {
       "sha256": "a1f1e5a9372030b1d135e2ca6e65369b68cce7c06f1debaa9ea575783d3e80de",
@@ -10461,6 +10493,15 @@ FILE: HANDOFF.md
 # FunZuno POS Handoff Log
 
 Newest entries are always added above older entries.
+
+## v0.4.2 — Async `<dialog>` Close-Event Race Fix (Owner/Cashier Password Rotation) & Windows Rust Warning Cleanup — 2026-12-09
+
+- **Password Rotation & Dialog `close`-Event Race Fix (`FunZuno_POS.html`):**
+  - Added `shouldKeepOwnerSessionOpen()` and stopped resetting `preserveOwnerSessionForRotate = false` synchronously before `settingsModal`'s async native `<dialog>` `'close'` event fires—preventing `activeOwnerPassphrase` from being wiped before `rotateRolePassword()` runs.
+  - Hardened `closeDialog()`, `trackerModal`, `settingsModal`, `vaultAccessModal`, `authModal`, `deleteReceiptModal`, and `restoreModal` `'close'` listeners with `if (event.target?.open) return;` so queued async `'close'` tasks never clobber newly reopened modal state.
+- **Windows Compiler Cleanliness (`src-tauri/src/vault.rs`):**
+  - Removed unused top-level `File` import and used `fs::File::open(parent)` inside `#[cfg(unix)]` so Windows `x86_64-pc-windows-msvc` compiles with 0 warnings.
+- **Verification:** Added JS unit regression test + real-browser Playwright WebKit & Chrome end-to-end password rotation and receipt-deletion verification.
 
 ## v0.4.1 — Daily DDMMYY GST Serials, Delete Rewind, Save-Only Mode, Auto Return Discount, Email Deliverability & Pre-Update Snapshots — 2026-12-09
 
@@ -10876,7 +10917,7 @@ Every backlog item must be implemented as a focused change, pass `npm run check`
 
 FILE: VERSION.txt
 --------------------------------------------------------------------------------
-v0.4.1
+v0.4.2
 
 FILE: README.md
 --------------------------------------------------------------------------------
@@ -10962,7 +11003,7 @@ FILE: package.json
 --------------------------------------------------------------------------------
 {
   "name": "funzuno-pos",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Offline FunZuno trampoline park and soft play POS development tooling",
   "type": "module",
@@ -10990,13 +11031,13 @@ FILE: package-lock.json
 --------------------------------------------------------------------------------
 {
   "name": "funzuno-pos",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "lockfileVersion": 3,
   "requires": true,
   "packages": {
     "": {
       "name": "funzuno-pos",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "devDependencies": {
         "@tauri-apps/cli": "^2.13.0",
         "jsqr": "^1.4.0"
@@ -14446,6 +14487,123 @@ test('v0.4.1 upgrades: daily FZG-DDMMYY-001 serials, delete/clear rewind, one-ti
   assert.equal(initOk2, true);
   assert.equal(api.memoryVault[todayKey].length, 1, 'Subsequent boots/updates MUST preserve all receipts once v041LaunchResetDone is true');
   assert.equal(api.state.gstSequence.seq, 2, 'Subsequent boots MUST keep GST counter intact');
+});
+
+test('v0.4.2 regression: async dialog close events never wipe activeOwnerPassphrase during Owner/Cashier password rotation', async () => {
+  assert.match(runtime, /function shouldKeepOwnerSessionOpen\(\)/);
+  assert.doesNotMatch(runtime, /closeDialog\('settingsModal'\);\s*preserveOwnerSessionForRotate\s*=\s*false;/);
+  const vaultRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'vault.rs'), 'utf8');
+  assert.doesNotMatch(vaultRs, /use std::fs::\{self, File, OpenOptions\};/);
+  assert.match(vaultRs, /fs::File::open\(parent\)/);
+
+  // Simulate genuine async HTMLDialogElement.close() dispatching 'close' on the next macrotask
+  const elements = new Map();
+  const makeClassList = () => {
+    const s = new Set();
+    return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), toggle: (c, f) => { if (f === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (f) s.add(c); else s.delete(c); }, contains: (c) => s.has(c) };
+  };
+  const pendingTimers = [];
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      const listeners = {};
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, open: false, disabled: false, style: {}, dataset: {},
+        classList: makeClassList(),
+        setAttribute(k, v) { this[k] = v; if (k === 'open') this.open = true; },
+        removeAttribute(k) { delete this[k]; if (k === 'open') this.open = false; },
+        getAttribute(k) { return this[k] ?? null; },
+        toggleAttribute() {},
+        focus() {},
+        showModal() { this.open = true; },
+        close() {
+          this.open = false;
+          const el = this;
+          pendingTimers.push(() => (listeners.close || []).forEach((fn) => fn({ target: el })));
+        },
+        addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); }
+      });
+    }
+    return elements.get(id);
+  };
+  const flushAsyncClose = () => { while (pendingTimers.length) pendingTimers.shift()(); };
+  const store = new Map();
+  const ctx = {
+    window: { crypto: globalThis.crypto, innerWidth: 1440, scrollX: 0, scrollY: 0, scrollTo() {}, addEventListener() {}, setTimeout: () => 1, setInterval: () => 1, clearTimeout() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    document: {
+      getElementById: (id) => getEl(id),
+      querySelector: () => null, querySelectorAll: () => [],
+      createElement: () => getEl('tmp'), createElementNS: () => getEl('svg'),
+      documentElement: { outerHTML: '<html></html>', getAttribute: () => null, setAttribute() {}, removeAttribute() {}, classList: makeClassList(), style: { setProperty() {} } },
+      body: { appendChild() {}, scrollTop: 0, classList: makeClassList() },
+      addEventListener() {}
+    },
+    localStorage: { get length() { return store.size; }, key: (i) => Array.from(store.keys())[i] ?? null, getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
+    navigator: { userAgent: 'node-test' },
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, DataView, ArrayBuffer, Blob,
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    console
+  };
+  const start = runtime.indexOf('const PRISTINE_DOCUMENT_HTML');
+  const end = runtime.indexOf("window.addEventListener('load', initializeFunZuno");
+  vm.runInNewContext(`${runtime.slice(start, end)}
+    ['trackerModal', 'settingsModal'].forEach((id) => {
+      $(id)?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        if (id === 'settingsModal' && preserveOwnerSessionForRotate) {
+          preserveOwnerSessionForRotate = false;
+          return;
+        }
+        if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+      });
+    });
+    $('vaultAccessModal')?.addEventListener('close', (event) => {
+      if (event.target?.open) return;
+      preserveOwnerSessionForRotate = false;
+      if (['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) {
+        if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+      }
+    });
+    this.__api = {
+      generateRandomDek, createAuthEnvelope, verifyOwnerPassword, rotateRolePassword,
+      openDialog, closeDialog, openVaultAccessDialog, shouldKeepOwnerSessionOpen,
+      setOwnerSession(dek, ownerPass) { vaultPassphrase = dek; vaultReady = true; storageReady = true; startupComplete = true; activeOwnerPassphrase = ownerPass; },
+      getOwnerPass: () => activeOwnerPassphrase,
+      triggerRotateFromSettings(mode) {
+        preserveOwnerSessionForRotate = true;
+        closeDialog('settingsModal');
+        openVaultAccessDialog(mode, 'Rotate');
+      }
+    };
+  `, ctx);
+
+  const api = ctx.__api;
+  const dek = api.generateRandomDek();
+  store.set('funzuno_auth_envelope_v1', await api.createAuthEnvelope(dek, 'OldOwner#123', 'OldCash1'));
+  api.setOwnerSession(dek, 'OldOwner#123');
+  api.openDialog('settingsModal');
+
+  // Trigger Change Owner Password -> flush async settingsModal 'close' event -> activeOwnerPassphrase MUST survive!
+  api.triggerRotateFromSettings('rotate-owner');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), 'OldOwner#123', 'Async settingsModal close must NOT wipe activeOwnerPassphrase');
+  assert.equal(await api.rotateRolePassword('owner', 'NewOwner#456'), true);
+  assert.equal(await api.verifyOwnerPassword('OldOwner#123'), false);
+  assert.equal(await api.verifyOwnerPassword('NewOwner#456'), true);
+  api.closeDialog('vaultAccessModal');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), '', 'Closing vaultAccessModal after rotation must clear activeOwnerPassphrase');
+
+  // Repeat for Change Cashier Password
+  api.setOwnerSession(dek, 'NewOwner#456');
+  api.openDialog('settingsModal');
+  api.triggerRotateFromSettings('rotate-cashier');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), 'NewOwner#456');
+  assert.equal(await api.rotateRolePassword('cashier', 'NewCash2'), true);
+  api.closeDialog('vaultAccessModal');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), '');
 });
 
 FILE: tools/lint.mjs

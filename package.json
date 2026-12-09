@@ -1,6 +1,6 @@
 {
   "name": "funzuno-pos",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "private": true,
   "description": "Offline FunZuno trampoline park and soft play POS development tooling",
   "type": "module",

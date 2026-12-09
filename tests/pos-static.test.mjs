@@ -3137,3 +3137,120 @@ test('v0.4.1 upgrades: daily FZG-DDMMYY-001 serials, delete/clear rewind, one-ti
   assert.equal(api.memoryVault[todayKey].length, 1, 'Subsequent boots/updates MUST preserve all receipts once v041LaunchResetDone is true');
   assert.equal(api.state.gstSequence.seq, 2, 'Subsequent boots MUST keep GST counter intact');
 });
+
+test('v0.4.2 regression: async dialog close events never wipe activeOwnerPassphrase during Owner/Cashier password rotation', async () => {
+  assert.match(runtime, /function shouldKeepOwnerSessionOpen\(\)/);
+  assert.doesNotMatch(runtime, /closeDialog\('settingsModal'\);\s*preserveOwnerSessionForRotate\s*=\s*false;/);
+  const vaultRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'vault.rs'), 'utf8');
+  assert.doesNotMatch(vaultRs, /use std::fs::\{self, File, OpenOptions\};/);
+  assert.match(vaultRs, /fs::File::open\(parent\)/);
+
+  // Simulate genuine async HTMLDialogElement.close() dispatching 'close' on the next macrotask
+  const elements = new Map();
+  const makeClassList = () => {
+    const s = new Set();
+    return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), toggle: (c, f) => { if (f === undefined) { if (s.has(c)) s.delete(c); else s.add(c); } else if (f) s.add(c); else s.delete(c); }, contains: (c) => s.has(c) };
+  };
+  const pendingTimers = [];
+  const getEl = (id) => {
+    if (!elements.has(id)) {
+      const listeners = {};
+      elements.set(id, {
+        id, value: '', textContent: '', innerHTML: '', checked: false, open: false, disabled: false, style: {}, dataset: {},
+        classList: makeClassList(),
+        setAttribute(k, v) { this[k] = v; if (k === 'open') this.open = true; },
+        removeAttribute(k) { delete this[k]; if (k === 'open') this.open = false; },
+        getAttribute(k) { return this[k] ?? null; },
+        toggleAttribute() {},
+        focus() {},
+        showModal() { this.open = true; },
+        close() {
+          this.open = false;
+          const el = this;
+          pendingTimers.push(() => (listeners.close || []).forEach((fn) => fn({ target: el })));
+        },
+        addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); }
+      });
+    }
+    return elements.get(id);
+  };
+  const flushAsyncClose = () => { while (pendingTimers.length) pendingTimers.shift()(); };
+  const store = new Map();
+  const ctx = {
+    window: { crypto: globalThis.crypto, innerWidth: 1440, scrollX: 0, scrollY: 0, scrollTo() {}, addEventListener() {}, setTimeout: () => 1, setInterval: () => 1, clearTimeout() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+    document: {
+      getElementById: (id) => getEl(id),
+      querySelector: () => null, querySelectorAll: () => [],
+      createElement: () => getEl('tmp'), createElementNS: () => getEl('svg'),
+      documentElement: { outerHTML: '<html></html>', getAttribute: () => null, setAttribute() {}, removeAttribute() {}, classList: makeClassList(), style: { setProperty() {} } },
+      body: { appendChild() {}, scrollTop: 0, classList: makeClassList() },
+      addEventListener() {}
+    },
+    localStorage: { get length() { return store.size; }, key: (i) => Array.from(store.keys())[i] ?? null, getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
+    navigator: { userAgent: 'node-test' },
+    crypto: globalThis.crypto, TextEncoder, TextDecoder, Uint8Array, DataView, ArrayBuffer, Blob,
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    console
+  };
+  const start = runtime.indexOf('const PRISTINE_DOCUMENT_HTML');
+  const end = runtime.indexOf("window.addEventListener('load', initializeFunZuno");
+  vm.runInNewContext(`${runtime.slice(start, end)}
+    ['trackerModal', 'settingsModal'].forEach((id) => {
+      $(id)?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        if (id === 'settingsModal' && preserveOwnerSessionForRotate) {
+          preserveOwnerSessionForRotate = false;
+          return;
+        }
+        if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+      });
+    });
+    $('vaultAccessModal')?.addEventListener('close', (event) => {
+      if (event.target?.open) return;
+      preserveOwnerSessionForRotate = false;
+      if (['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) {
+        if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+      }
+    });
+    this.__api = {
+      generateRandomDek, createAuthEnvelope, verifyOwnerPassword, rotateRolePassword,
+      openDialog, closeDialog, openVaultAccessDialog, shouldKeepOwnerSessionOpen,
+      setOwnerSession(dek, ownerPass) { vaultPassphrase = dek; vaultReady = true; storageReady = true; startupComplete = true; activeOwnerPassphrase = ownerPass; },
+      getOwnerPass: () => activeOwnerPassphrase,
+      triggerRotateFromSettings(mode) {
+        preserveOwnerSessionForRotate = true;
+        closeDialog('settingsModal');
+        openVaultAccessDialog(mode, 'Rotate');
+      }
+    };
+  `, ctx);
+
+  const api = ctx.__api;
+  const dek = api.generateRandomDek();
+  store.set('funzuno_auth_envelope_v1', await api.createAuthEnvelope(dek, 'OldOwner#123', 'OldCash1'));
+  api.setOwnerSession(dek, 'OldOwner#123');
+  api.openDialog('settingsModal');
+
+  // Trigger Change Owner Password -> flush async settingsModal 'close' event -> activeOwnerPassphrase MUST survive!
+  api.triggerRotateFromSettings('rotate-owner');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), 'OldOwner#123', 'Async settingsModal close must NOT wipe activeOwnerPassphrase');
+  assert.equal(await api.rotateRolePassword('owner', 'NewOwner#456'), true);
+  assert.equal(await api.verifyOwnerPassword('OldOwner#123'), false);
+  assert.equal(await api.verifyOwnerPassword('NewOwner#456'), true);
+  api.closeDialog('vaultAccessModal');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), '', 'Closing vaultAccessModal after rotation must clear activeOwnerPassphrase');
+
+  // Repeat for Change Cashier Password
+  api.setOwnerSession(dek, 'NewOwner#456');
+  api.openDialog('settingsModal');
+  api.triggerRotateFromSettings('rotate-cashier');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), 'NewOwner#456');
+  assert.equal(await api.rotateRolePassword('cashier', 'NewCash2'), true);
+  api.closeDialog('vaultAccessModal');
+  flushAsyncClose();
+  assert.equal(api.getOwnerPass(), '');
+});

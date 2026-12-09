@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -179,7 +179,7 @@ pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
         rename_with_retry(&tmp_path, target)?;
         #[cfg(unix)]
         {
-            if let Ok(dir_handle) = File::open(parent) {
+            if let Ok(dir_handle) = fs::File::open(parent) {
                 let _ = dir_handle.sync_all();
             }
         }

@@ -1317,7 +1317,7 @@
         <div>
           <div class="row">
             <h1>FunZuno POS</h1>
-            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.1</span>
+            <span id="appVersionBadge" class="badge badge-subtle mono">v0.4.2</span>
             <span class="badge badge-emerald topbar-hw-badge">TVS RP 3200 Lite</span>
             <span id="headerGstBadge" class="badge badge-amber hidden" title="GST Tax Invoicing is active (toggle in Reports &amp; Tracker)">GST INVOICING ON</span>
             <span class="badge badge-subtle mono" title="Computer date (vault key)">
@@ -2446,7 +2446,7 @@
       <div id="desktopUpdaterSettingsBox" class="panel subtle stack-sm desktop-only">
         <div class="row-between wrap">
           <span class="row fw-800" style="font-size:14px"><svg class="ic t-indigo"><use href="#i-download"/></svg> App Updates (GitHub Releases)</span>
-          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.1 • Offline Ready</span>
+          <span id="updaterStatusBadge" class="badge badge-subtle mono" style="font-size:11px">v0.4.2 • Offline Ready</span>
         </div>
         <p id="updaterStatusText" class="fs-xs muted" style="margin:0">Connect to Wi-Fi/internet only when checking for signed releases. Your encrypted vault and printer setup stay untouched.</p>
         <p id="updaterReleaseNotes" class="fs-xs muted hidden" style="margin:0;white-space:pre-wrap"></p>
@@ -2583,7 +2583,7 @@
     <div class="dlg-body stack">
       <div class="row-between wrap">
         <span class="fs-xs muted fw-800">SIGNED GITHUB RELEASES</span>
-        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.1 • Offline Ready</span>
+        <span id="updatesModalBadge" class="badge badge-subtle mono">v0.4.2 • Offline Ready</span>
       </div>
       <p id="updatesModalStatus" class="muted" style="line-height:1.5">Manual-only updates: connect to Wi-Fi/internet when ready and click Check for Updates. Your encrypted GST invoices, Customer DB, settings, and passwords are always preserved, and an automatic pre-update safety snapshot is created before restart. (Do not manually uninstall with "Delete app data" checked.)</p>
       <div id="updatesModalNotes" class="panel subtle fs-xs muted hidden" style="white-space:pre-wrap"></div>
@@ -2623,7 +2623,7 @@
     const ARCHIVE_KEY_PREFIX = 'funzuno_archive_v1_';
     const QUARANTINE_KEY_PREFIX = 'funzuno_quarantine_v1_';
     const STORAGE_SCHEMA_VERSION = 3;
-    const APP_VERSION = 'v0.4.1';
+    const APP_VERSION = 'v0.4.2';
     const MIN_OWNER_PASSWORD_LENGTH = 8;
     const MIN_CASHIER_PASSWORD_LENGTH = 6;
     const MAX_STORAGE_BYTES = 4500000;
@@ -3267,6 +3267,14 @@
       }
     }
 
+    function shouldKeepOwnerSessionOpen() {
+      const keepRotate = typeof preserveOwnerSessionForRotate !== 'undefined' && Boolean(preserveOwnerSessionForRotate);
+      const trackerOpen = Boolean($('trackerModal')?.open);
+      const settingsOpen = Boolean($('settingsModal')?.open);
+      const rotateOpen = Boolean($('vaultAccessModal')?.open && typeof vaultAccessMode === 'string' && ['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode));
+      return keepRotate || trackerOpen || settingsOpen || rotateOpen;
+    }
+
     function closeDialog(id) {
       const dialog = $(id);
       if (!dialog) return;
@@ -3274,11 +3282,14 @@
         if (typeof dialog.close === 'function' && dialog.open) dialog.close();
       } catch (e) { /* fallback below */ }
       dialog.removeAttribute('open');
-      if ((id === 'trackerModal' || id === 'settingsModal') && (typeof preserveOwnerSessionForRotate === 'undefined' || !preserveOwnerSessionForRotate)) {
-        activeOwnerPassphrase = '';
+      if (id === 'trackerModal' || id === 'settingsModal') {
+        if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
       }
-      if (id === 'vaultAccessModal' && ['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) {
-        activeOwnerPassphrase = '';
+      if (id === 'vaultAccessModal') {
+        if (typeof preserveOwnerSessionForRotate !== 'undefined') preserveOwnerSessionForRotate = false;
+        if (typeof vaultAccessMode === 'string' && ['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode) && !shouldKeepOwnerSessionOpen()) {
+          activeOwnerPassphrase = '';
+        }
       }
     }
 
@@ -10100,14 +10111,12 @@
           if (!activeOwnerPassphrase) { closeDialog('settingsModal'); openTrackerAuth('settings'); break; }
           preserveOwnerSessionForRotate = true;
           closeDialog('settingsModal');
-          preserveOwnerSessionForRotate = false;
           openVaultAccessDialog('rotate-owner', 'Enter a new Owner password twice. Existing encrypted sales & settings remain intact.');
           break;
         case 'change-cashier-password':
           if (!activeOwnerPassphrase) { closeDialog('settingsModal'); openTrackerAuth('settings'); break; }
           preserveOwnerSessionForRotate = true;
           closeDialog('settingsModal');
-          preserveOwnerSessionForRotate = false;
           openVaultAccessDialog('rotate-cashier', 'Enter a new Cashier app-launch password twice. Owner access will not change.');
           break;
         case 'save-settings': saveParkSettings(); break;
@@ -10216,16 +10225,39 @@
         if (topbarEl) new ResizeObserver(updateStickyTopOffset).observe(topbarEl);
       }
       ['trackerModal', 'settingsModal'].forEach((id) => {
-        $(id)?.addEventListener('close', () => { if (!preserveOwnerSessionForRotate) activeOwnerPassphrase = ''; });
+        $(id)?.addEventListener('close', (event) => {
+          if (event.target?.open) return;
+          if (id === 'settingsModal' && preserveOwnerSessionForRotate) {
+            preserveOwnerSessionForRotate = false;
+            return;
+          }
+          if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+        });
       });
-      $('authModal')?.addEventListener('close', () => { pendingOwnerAction = null; });
-      $('deleteReceiptModal')?.addEventListener('close', () => { pendingDeleteReceipt = null; });
+      $('authModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        pendingOwnerAction = null;
+      });
+      $('deleteReceiptModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        pendingDeleteReceipt = null;
+      });
+      $('restoreModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        pendingRestorePayload = null;
+        DESKTOP_BRIDGE.pendingRestoreParsed = null;
+      });
       $('vaultAccessModal')?.addEventListener('cancel', (event) => {
         if (!['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) event.preventDefault();
       });
-      $('vaultAccessModal')?.addEventListener('close', () => {
-        if (['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) activeOwnerPassphrase = '';
-        else resetDesktopViewportScroll(true);
+      $('vaultAccessModal')?.addEventListener('close', (event) => {
+        if (event.target?.open) return;
+        preserveOwnerSessionForRotate = false;
+        if (['rotate-owner', 'rotate-cashier'].includes(vaultAccessMode)) {
+          if (!shouldKeepOwnerSessionOpen()) activeOwnerPassphrase = '';
+        } else {
+          resetDesktopViewportScroll(true);
+        }
       });
 
       updateSchemeUI(); applyParkConfig(DEFAULT_CONFIG); setPaymentMode('CASH'); updateQrToggleBtnUI(); updateDiscountButtonsUI(); refreshTimestamp(); renderReceipt(); initDefaultReportDates();

@@ -72,10 +72,9 @@ export function MenuView({
   // Item Form fields
   const [formName, setFormName] = useState('');
   const [formCode, setFormCode] = useState('');
-  const [formCategory, setFormCategory] = useState<string>('mains');
-  const [formPriceDollars, setFormPriceDollars] = useState('0.00');
-  const [formStation, setFormStation] = useState<Station>('grill');
-  const [formTaxRate, setFormTaxRate] = useState<'standard' | 'exempt'>('standard');
+  const [formCategory, setFormCategory] = useState<string>('cold-coffee');
+  const [formPriceRupees, setFormPriceRupees] = useState('0');
+  const [formStation, setFormStation] = useState<Station>('bar');
   const [formDescription, setFormDescription] = useState('');
   const [formModifierGroupIds, setFormModifierGroupIds] = useState<string[]>([]);
   const [formAvailable, setFormAvailable] = useState(true);
@@ -143,9 +142,12 @@ export function MenuView({
       setFormName(item.name);
       setFormCode(item.code);
       setFormCategory(item.category);
-      setFormPriceDollars((item.priceCents / 100).toFixed(2));
-      setFormStation(item.station || DEFAULT_STATION_BY_CATEGORY[item.category] || 'grill');
-      setFormTaxRate(item.taxCategory === 'exempt' ? 'exempt' : 'standard');
+      setFormPriceRupees(
+        item.priceCents % 100 === 0
+          ? String(item.priceCents / 100)
+          : (item.priceCents / 100).toFixed(2)
+      );
+      setFormStation(item.station || DEFAULT_STATION_BY_CATEGORY[item.category] || 'bar');
       setFormDescription(item.description);
       setFormModifierGroupIds([...item.modifierGroupIds]);
       setFormAvailable(item.available);
@@ -156,14 +158,16 @@ export function MenuView({
       setFormParLevel(String(item.parLevel));
       setFormLowStockAt(String(item.lowStockAt));
     } else {
-      const cat = selectedCategory !== 'all' ? selectedCategory : 'mains';
+      const cat =
+        selectedCategory !== 'all'
+          ? selectedCategory
+          : categories[0]?.id || 'cold-coffee';
       setEditingItem(null);
       setFormName('');
       setFormCode('');
       setFormCategory(cat);
-      setFormPriceDollars('12.00');
-      setFormStation(DEFAULT_STATION_BY_CATEGORY[cat] || 'grill');
-      setFormTaxRate('standard');
+      setFormPriceRupees('100');
+      setFormStation(DEFAULT_STATION_BY_CATEGORY[cat] || 'bar');
       setFormDescription('');
       setFormModifierGroupIds([]);
       setFormAvailable(true);
@@ -183,7 +187,7 @@ export function MenuView({
       onShowToast('Item name is required', 'error');
       return;
     }
-    const parsedCents = Math.round(parseFloat(formPriceDollars || '0') * 100);
+    const parsedCents = Math.round(parseFloat(formPriceRupees || '0') * 100);
     if (isNaN(parsedCents) || parsedCents < 0) {
       onShowToast('Invalid price entered', 'error');
       return;
@@ -211,7 +215,7 @@ export function MenuView({
       description: formDescription.trim(),
       available: formTrackStock && onHand === 0 ? false : formAvailable,
       station: formStation,
-      taxCategory: formTaxRate,
+      taxCategory: 'exempt',
       ingredientsAllergens: editingItem?.ingredientsAllergens || '',
       modifierGroupIds: formModifierGroupIds,
       archived: false,
@@ -585,7 +589,6 @@ export function MenuView({
                       <th className="p-3">Category</th>
                       <th className="p-3">Base Price</th>
                       <th className="p-3">Station</th>
-                      <th className="p-3">Tax</th>
                       <th className="p-3 text-center">Modifiers</th>
                       <th className="p-3">Availability (86)</th>
                       <th className="p-3 text-right">Actions</th>
@@ -594,7 +597,7 @@ export function MenuView({
                   <tbody className="divide-y divide-[#DEDFD8]">
                     {filteredItems.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="p-8 text-center text-[#63635D]">
+                        <td colSpan={7} className="p-8 text-center text-[#63635D]">
                           No menu items match the current filter.
                         </td>
                       </tr>
@@ -626,8 +629,8 @@ export function MenuView({
                             </div>
                           </td>
 
-                          <td className="p-3 capitalize text-[#63635D]">
-                            {item.category}
+                          <td className="p-3 text-[#63635D]">
+                            {categories.find((c) => c.id === item.category)?.name || item.category}
                           </td>
 
                           <td className="p-3 font-bold tabular-nums text-[#282824]">
@@ -636,18 +639,6 @@ export function MenuView({
 
                           <td className="p-3 text-[#63635D]">
                             {stationLabel(item.station)}
-                          </td>
-
-                          <td className="p-3">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${
-                                item.taxCategory === 'standard'
-                                  ? 'bg-[#EAF5EE] text-[#256044]'
-                                  : 'bg-[#F7F6F3] text-[#63635D] border border-[#DEDFD8]'
-                              }`}
-                            >
-                              {item.taxCategory === 'standard' ? 'Standard 8.25%' : 'Tax exempt'}
-                            </span>
                           </td>
 
                           <td className="p-3 text-center tabular-nums font-semibold">
@@ -849,7 +840,7 @@ export function MenuView({
                     type="text"
                     value={formCode}
                     onChange={(e) => setFormCode(e.target.value)}
-                    placeholder="e.g. STR-01"
+                    placeholder="e.g. CC01"
                     className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                   />
                 </div>
@@ -874,48 +865,34 @@ export function MenuView({
                 </div>
                 <div>
                   <label className="font-medium text-[#282824] block mb-1">
-                    Base Price ($) *
+                    Base Price (₹) *
                   </label>
                   <input
                     type="number"
-                    step="0.01"
-                    value={formPriceDollars}
-                    onChange={(e) => setFormPriceDollars(e.target.value)}
+                    step="1"
+                    min="0"
+                    value={formPriceRupees}
+                    onChange={(e) => setFormPriceRupees(e.target.value)}
                     className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px] font-bold tabular-nums"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-medium text-[#282824] block mb-1">
-                    Preparation Station
-                  </label>
-                  <select
-                    value={formStation}
-                    onChange={(e) => setFormStation(e.target.value as Station)}
-                    className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] bg-white"
-                  >
-                    {STATIONS.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="font-medium text-[#282824] block mb-1">
-                    Tax Treatment
-                  </label>
-                  <select
-                    value={formTaxRate}
-                    onChange={(e) => setFormTaxRate(e.target.value as 'standard' | 'exempt')}
-                    className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] bg-white"
-                  >
-                    <option value="standard">Standard 8.25%</option>
-                    <option value="exempt">Tax exempt</option>
-                  </select>
-                </div>
+              <div>
+                <label className="font-medium text-[#282824] block mb-1">
+                  Preparation Station
+                </label>
+                <select
+                  value={formStation}
+                  onChange={(e) => setFormStation(e.target.value as Station)}
+                  className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] bg-white"
+                >
+                  {STATIONS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {/* Stock fieldset */}
@@ -1181,13 +1158,17 @@ export function MenuView({
                     />
                     <div className="relative w-24">
                       <span className="absolute left-2 top-2 text-[#63635D] text-[12px]">
-                        +$
+                        +₹
                       </span>
                       <input
                         type="number"
-                        step="0.01"
-                        placeholder="0.00"
-                        value={(opt.priceDeltaCents / 100).toFixed(2)}
+                        step="1"
+                        placeholder="0"
+                        value={
+                          opt.priceDeltaCents % 100 === 0
+                            ? String(opt.priceDeltaCents / 100)
+                            : (opt.priceDeltaCents / 100).toFixed(2)
+                        }
                         onChange={(e) => {
                           const val = Math.round(parseFloat(e.target.value || '0') * 100);
                           const updated = [...groupOptions];

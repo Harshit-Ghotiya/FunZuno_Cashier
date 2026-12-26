@@ -70,7 +70,7 @@ export function LineChart({ data, height = 220, title, desc }: LineChartProps) {
             <g key={idx}>
               <line x1={padLeft} x2={width - padRight} y1={y} y2={y} stroke="#DEDFD8" strokeWidth={1} />
               <text x={padLeft - 8} y={y + 4} textAnchor="end" fill="#63635D" fontSize={12}>
-                ${Math.round(val / 100).toLocaleString('en-US')}
+                ₹{Math.round(val / 100).toLocaleString('en-IN')}
               </text>
             </g>
           );

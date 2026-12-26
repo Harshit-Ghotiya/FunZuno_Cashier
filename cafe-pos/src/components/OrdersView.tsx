@@ -9,6 +9,7 @@ import {
   RefundRecord
 } from '../types';
 import { formatCents, formatDateTime, formatTime } from '../storage';
+import { formatPaymentMethodLabel } from '../lib/printer';
 import { OrderTotals } from './OrderTotals';
 import { 
   Search, 
@@ -193,7 +194,11 @@ export function OrdersView({
   // Record Refund
   const handleOpenRefundModal = (order: Order) => {
     const remainingRefundableCents = order.amountPaidCents - order.refundedAmountCents;
-    setRefundAmountInput((remainingRefundableCents / 100).toFixed(2));
+    setRefundAmountInput(
+      remainingRefundableCents % 100 === 0
+        ? String(remainingRefundableCents / 100)
+        : (remainingRefundableCents / 100).toFixed(2)
+    );
     setRefundReason('');
     setRefundMethod('cash');
     setIsRefundModalOpen(true);
@@ -246,7 +251,7 @@ export function OrdersView({
         ...selectedOrder.timeline,
         {
           timestamp: now,
-          description: `Recorded ${refundMethod === 'cash' ? 'cash' : 'simulated card'} refund of ${formatCents(parsedAmountCents)}: ${refundReason.trim()}`,
+          description: `Recorded ${formatPaymentMethodLabel(refundMethod)} refund of ${formatCents(parsedAmountCents)}: ${refundReason.trim()}`,
           operatorName: activeOperator.name,
         },
       ],
@@ -980,7 +985,7 @@ export function OrdersView({
                           className="p-2.5 rounded border border-[#DEDFD8] bg-white text-[12px] flex flex-col gap-0.5"
                         >
                           <div className="flex justify-between font-semibold">
-                            <span>{p.method === 'cash' ? 'Cash' : 'Card demo'}</span>
+                            <span>{formatPaymentMethodLabel(p.method)}</span>
                             <span className="tabular-nums">{formatCents(p.amountCents)}</span>
                           </div>
                           <span className="text-[11px] text-[#63635D]">
@@ -1003,7 +1008,7 @@ export function OrdersView({
                           className="p-2.5 rounded border border-[#AD3030]/20 bg-[#FDECEC] text-[12px] flex flex-col gap-0.5"
                         >
                           <div className="flex justify-between font-semibold text-[#AD3030]">
-                            <span>{r.method === 'cash' ? 'Cash' : 'Card demo'}</span>
+                            <span>{formatPaymentMethodLabel(r.method)}</span>
                             <span className="tabular-nums">-{formatCents(r.amountCents)}</span>
                           </div>
                           <p className="text-[11px] text-[#63635D] italic">"{r.reason}"</p>
@@ -1068,11 +1073,11 @@ export function OrdersView({
 
             <div className="flex flex-col gap-1.5">
               <label className="text-[13px] font-medium text-[#282824]">
-                Refund Amount ($)
+                Refund Amount (₹)
               </label>
               <input
                 type="number"
-                step="0.01"
+                step="1"
                 value={refundAmountInput}
                 onChange={(e) => setRefundAmountInput(e.target.value)}
                 className="h-[44px] px-3 rounded-md border border-[#DEDFD8] text-[15px] font-bold tabular-nums"
@@ -1093,7 +1098,7 @@ export function OrdersView({
                 <option value="card">Card Refund</option>
               </select>
               <span className="text-[11px] text-[#63635D]">
-                Card refunds are simulated locally without connecting to payment hardware.
+                Logged locally in Zuno Café POS order audit history.
               </span>
             </div>
 

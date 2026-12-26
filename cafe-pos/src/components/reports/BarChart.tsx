@@ -65,7 +65,7 @@ export function BarChart({ data, height = 240, title, desc }: BarChartProps) {
         {[0, 1, 2, 3, 4].map((tick) => {
           const val = tick * step;
           const y = padTop + plotH - (val / yMax) * plotH;
-          const label = `$${Math.round(val / 100).toLocaleString('en-US')}`;
+          const label = `₹${Math.round(val / 100).toLocaleString('en-IN')}`;
           return (
             <g key={tick}>
               <line

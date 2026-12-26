@@ -31,6 +31,11 @@ interface PaymentDialogProps {
 type PaymentTab = 'cash' | 'upi' | 'card' | 'split';
 type SingleMethod = 'cash' | 'upi' | 'card';
 
+function formatPaiseInput(cents: number): string {
+  const rounded = Math.round(cents);
+  return rounded % 100 === 0 ? String(rounded / 100) : (rounded / 100).toFixed(2);
+}
+
 export function PaymentDialog({
   isOpen,
   order,
@@ -43,6 +48,7 @@ export function PaymentDialog({
 }: PaymentDialogProps) {
   const [activeTab, setActiveTab] = useState<PaymentTab>('cash');
   const [tenderedCents, setTenderedCents] = useState<number>(0);
+  const [tenderedInput, setTenderedInput] = useState<string>('');
   const [splitMethod, setSplitMethod] = useState<SingleMethod>('upi');
   const [splitAmountInput, setSplitAmountInput] = useState<string>('');
   const [pendingPayments, setPendingPayments] = useState<PaymentRecord[]>([]);
@@ -63,7 +69,8 @@ export function PaymentDialog({
     if (isOpen && order) {
       setActiveTab('cash');
       setTenderedCents(remainingBalanceCents);
-      setSplitAmountInput((remainingBalanceCents / 100).toFixed(2));
+      setTenderedInput(formatPaiseInput(remainingBalanceCents));
+      setSplitAmountInput(formatPaiseInput(remainingBalanceCents));
       setPendingPayments([]);
       setIsCompleted(false);
       setCompletedOrder(null);
@@ -187,7 +194,7 @@ export function PaymentDialog({
     setPendingPayments(updated);
 
     const nextRemaining = currentRemainingCents - parsedAmount;
-    setSplitAmountInput((nextRemaining / 100).toFixed(2));
+    setSplitAmountInput(formatPaiseInput(nextRemaining));
   };
 
   const handleCommitSplitPayments = () => {
@@ -296,7 +303,10 @@ export function PaymentDialog({
                     {printing ? 'Printing...' : 'Print Receipt'}
                   </button>
                   <button
-                    onClick={() => onOpenReceipt(receiptTarget)}
+                    onClick={() => {
+                      onClose();
+                      onOpenReceipt(receiptTarget);
+                    }}
                     className="h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[13px] font-medium text-[#282824] hover:bg-[#F7F6F3]"
                   >
                     Preview
@@ -304,7 +314,10 @@ export function PaymentDialog({
                 </>
               ) : (
                 <button
-                  onClick={() => onOpenReceipt(receiptTarget)}
+                  onClick={() => {
+                    onClose();
+                    onOpenReceipt(receiptTarget);
+                  }}
                   className="flex-1 h-[44px] rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] font-medium text-[#282824] flex items-center justify-center gap-2 hover:bg-[#F7F6F3] transition-colors"
                 >
                   <Printer className="w-4 h-4" />
@@ -405,8 +418,10 @@ export function PaymentDialog({
                     <input
                       type="number"
                       step="1"
-                      value={(tenderedCents / 100).toFixed(2)}
+                      min="0"
+                      value={tenderedInput}
                       onChange={(e) => {
+                        setTenderedInput(e.target.value);
                         const val = Math.round(parseFloat(e.target.value || '0') * 100);
                         setTenderedCents(isNaN(val) ? 0 : val);
                       }}
@@ -420,7 +435,10 @@ export function PaymentDialog({
                     <button
                       key={idx}
                       type="button"
-                      onClick={() => setTenderedCents(q.value)}
+                      onClick={() => {
+                        setTenderedCents(q.value);
+                        setTenderedInput(formatPaiseInput(q.value));
+                      }}
                       className="h-[36px] px-3 rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[13px] font-medium hover:bg-[#e8e7e1] transition-colors"
                     >
                       {q.label}

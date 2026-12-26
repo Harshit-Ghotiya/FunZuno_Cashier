@@ -16,14 +16,14 @@ export function OrderTotals({
 }: OrderTotalsProps) {
   const isReceipt = variant === 'receipt';
   const rowCls = isReceipt
-    ? 'flex items-center justify-between text-[13px] leading-snug tabular-nums'
+    ? 'flex items-center justify-between text-[12px] leading-snug tabular-nums'
     : 'flex items-center justify-between text-[13px] leading-snug tabular-nums';
 
   const itemDiscountOnlyCents = Math.max(0, order.lineDiscountCents - order.happyHourCents);
   const remainingBalance = Math.max(0, order.totalDueCents - order.amountPaidCents);
 
   return (
-    <div className="space-y-1.5">
+    <div className={isReceipt ? 'space-y-1' : 'space-y-1.5'}>
       <div className={rowCls}>
         <span className="text-[#63635D]">Subtotal</span>
         <span className="font-medium text-[#282824]">{formatCents(order.subtotalCents)}</span>
@@ -60,7 +60,7 @@ export function OrderTotals({
             {od.note ? ` · ${od.note}` : ''}
           </span>
           <span className={`font-medium shrink-0 ${od.amountCents > 0 ? 'text-[#AD3030]' : 'text-[#825400]'}`}>
-            {od.amountCents > 0 ? `−${formatCents(od.amountCents)}` : '₹0.00'}
+            {od.amountCents > 0 ? `−${formatCents(od.amountCents)}` : formatCents(0)}
           </span>
         </div>
       ))}
@@ -76,18 +76,11 @@ export function OrderTotals({
         </div>
       )}
 
-      {(settings.taxRatePercent > 0 || order.taxCents > 0) && (
-        <div className={rowCls}>
-          <span className="text-[#63635D]">Tax ({settings.taxRatePercent}%)</span>
-          <span className="font-medium text-[#282824]">{formatCents(order.taxCents)}</span>
-        </div>
-      )}
-
       <div
-        className={`flex items-center justify-between pt-2 mt-1.5 tabular-nums ${
+        className={`flex items-center justify-between tabular-nums ${
           isReceipt
-            ? 'border-t border-dashed border-[#DEDFD8] text-[15px] font-bold text-[#282824]'
-            : 'border-t border-[#DEDFD8] text-[16px] font-bold text-[#282824]'
+            ? 'pt-1.5 mt-1 border-t border-dashed border-[#282824]/40 text-[14px] font-bold text-[#111111]'
+            : 'pt-2 mt-1.5 border-t border-[#DEDFD8] text-[16px] font-bold text-[#282824]'
         }`}
       >
         <span>Total due</span>

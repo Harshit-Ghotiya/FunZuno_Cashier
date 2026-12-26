@@ -8,7 +8,6 @@ import {
   Phone, 
   Mail, 
   Calendar, 
-  DollarSign, 
   ShoppingBag, 
   FileText, 
   Pencil, 
@@ -390,7 +389,7 @@ export function CustomersView({
                   type="text"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="e.g. Clara Oswald"
+                  placeholder="e.g. Aarav Verma"
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                 />
               </div>
@@ -403,7 +402,7 @@ export function CustomersView({
                   type="text"
                   value={formPhone}
                   onChange={(e) => setFormPhone(e.target.value)}
-                  placeholder="e.g. (555) 342-1982"
+                  placeholder="e.g. 98765 43210"
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                 />
               </div>
@@ -416,7 +415,7 @@ export function CustomersView({
                   type="email"
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
-                  placeholder="e.g. clara@neighborhood.com"
+                  placeholder="e.g. aarav@example.com"
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                 />
               </div>
@@ -429,7 +428,7 @@ export function CustomersView({
                   rows={3}
                   value={formNotes}
                   onChange={(e) => setFormNotes(e.target.value)}
-                  placeholder="e.g. Allergic to pine nuts, prefers Booth 4"
+                  placeholder="e.g. Prefers less sugar, loves Cold Coffee"
                   className="p-2.5 w-full rounded border border-[#DEDFD8] text-[13px]"
                 />
               </div>

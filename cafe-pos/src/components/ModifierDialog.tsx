@@ -52,10 +52,10 @@ export function ModifierDialog({
     } else {
       setQuantity(1);
       setLineNote('');
-      // Pre-select first option for required single-choice groups if desired
+      // Pre-select the default (first) option for single-choice groups for 1-tap ordering
       const map = new Map<string, Set<string>>();
       for (const grp of itemGroups) {
-        if (grp.minRequired > 0 && grp.selectionType === 'single' && grp.options.length > 0) {
+        if (grp.selectionType === 'single' && grp.options.length > 0) {
           map.set(grp.id, new Set([grp.options[0].id]));
         } else {
           map.set(grp.id, new Set());
@@ -229,33 +229,42 @@ export function ModifierDialog({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {group.options.map((option) => {
                     const isChecked = selectedIds.has(option.id);
+                    const totalOptionPrice = item.priceCents + option.priceDeltaCents;
                     return (
                       <label
                         key={option.id}
-                        className={`flex items-center justify-between p-3 rounded-md border cursor-pointer transition-colors ${
+                        className={`flex items-center justify-between gap-2 p-3.5 rounded-lg border-2 cursor-pointer transition-colors ${
                           isChecked
                             ? 'bg-[#EDF3E4] border-[#3D580B] text-[#282824]'
                             : 'bg-[#FFFFFF] border-[#DEDFD8] text-[#282824] hover:bg-[#F7F6F3]'
                         }`}
                       >
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
                           <input
                             type={group.selectionType === 'single' ? 'radio' : 'checkbox'}
                             name={`group-${group.id}`}
                             checked={isChecked}
                             onChange={() => handleToggleOption(group, option.id)}
-                            className="text-[#3D580B] focus:ring-[#3D580B] h-4 w-4 rounded"
+                            className="accent-[#3D580B] focus:ring-[#3D580B] h-4 w-4 rounded shrink-0"
                           />
-                          <span className="text-[14px] font-medium">{option.name}</span>
-                        </div>
-                        {option.priceDeltaCents > 0 && (
-                          <span className="text-[13px] font-semibold text-[#63635D] tabular-nums">
-                            +{formatCents(option.priceDeltaCents)}
+                          <span className="text-[14px] font-semibold leading-tight">
+                            {option.name}
                           </span>
-                        )}
+                        </div>
+                        <span
+                          className={`text-[13px] font-bold tabular-nums shrink-0 ${
+                            option.priceDeltaCents > 0 ? 'text-[#3D580B]' : 'text-[#63635D]'
+                          }`}
+                        >
+                          {option.priceDeltaCents > 0
+                            ? `+${formatCents(option.priceDeltaCents)}`
+                            : group.selectionType === 'single'
+                              ? formatCents(totalOptionPrice)
+                              : 'Included'}
+                        </span>
                       </label>
                     );
                   })}
@@ -273,7 +282,7 @@ export function ModifierDialog({
               type="text"
               value={lineNote}
               onChange={(e) => setLineNote(e.target.value)}
-              placeholder="e.g. Dressing on side, extra napkins"
+              placeholder="e.g. Less sugar, no ice, extra spicy"
               className="h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
             />
           </div>

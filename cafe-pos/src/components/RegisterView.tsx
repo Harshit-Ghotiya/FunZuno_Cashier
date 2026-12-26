@@ -15,6 +15,7 @@ import {
   DiscountRule,
 } from '../types';
 import { formatCents, recalculateOrderTotals } from '../storage';
+import { formatPaymentMethodLabel } from '../lib/printer';
 import { useNow } from '../hooks/useNow';
 import {
   activeScheduledRules,
@@ -572,7 +573,7 @@ export function RegisterView({
     const desc = newPayments
       .map(
         (p) =>
-          `${p.method === 'cash' ? 'Cash' : 'Card (demo)'} payment of ${formatCents(p.amountCents)}`
+          `${formatPaymentMethodLabel(p.method)} payment of ${formatCents(p.amountCents)}`
       )
       .join(', ');
 
@@ -680,7 +681,7 @@ export function RegisterView({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search item name or code (e.g. STR-01)..."
+              placeholder="Search item name or code (e.g. CC01, Cold Coffee)..."
               className="w-full h-[44px] pl-10 pr-10 rounded-lg border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] text-[#282824] placeholder:text-[#63635D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
             />
             {searchQuery && (
@@ -730,11 +731,11 @@ export function RegisterView({
         </div>
 
         {/* Category Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar md:flex-wrap pb-2.5 shrink-0">
           <button
             type="button"
             onClick={() => setSelectedCategoryId('all')}
-            className={`h-[44px] px-4 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors border ${
+            className={`h-[36px] px-3 rounded-lg text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors border ${
               selectedCategoryId === 'all'
                 ? 'bg-[#282824] text-white border-[#282824]'
                 : 'bg-[#FFFFFF] text-[#282824] border-[#DEDFD8] hover:bg-[#ecebe6]'
@@ -750,7 +751,7 @@ export function RegisterView({
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedCategoryId(cat.id)}
-                className={`h-[44px] px-4 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors border ${
+                className={`h-[36px] px-3 rounded-lg text-[13px] font-semibold whitespace-nowrap shrink-0 transition-colors border ${
                   selectedCategoryId === cat.id
                     ? 'bg-[#282824] text-white border-[#282824]'
                     : 'bg-[#FFFFFF] text-[#282824] border-[#DEDFD8] hover:bg-[#ecebe6]'
@@ -829,7 +830,7 @@ export function RegisterView({
                 badgeAria = ', happy hour price';
               } else if (hasMods) {
                 badgeNode = (
-                  <span className="text-[11px] text-[#63635D] font-medium">
+                  <span className="px-1.5 py-0.5 rounded bg-[#EDF3E4] text-[#3D580B] text-[11px] font-semibold">
                     Options
                   </span>
                 );
@@ -1275,7 +1276,7 @@ export function RegisterView({
               onChange={(e) =>
                 onUpdateOrder({ ...currentOrder, prepNote: e.target.value })
               }
-              placeholder="e.g. Nut allergy, bring sauce on side..."
+              placeholder="e.g. Less ice, extra cheese, pack separately..."
               className="w-full h-11 px-2.5 rounded border border-[#DEDFD8] bg-[#FFFFFF] text-[13px]"
             />
           </div>
@@ -1518,7 +1519,7 @@ export function RegisterView({
                 itemDiscKind === 'amount' ? 'bg-[#282824] text-white' : 'border-[#DEDFD8]'
               }`}
             >
-              Fixed $ per item
+              Fixed ₹ per item
             </button>
           </div>
           {itemDiscKind === 'percent' && (
@@ -1537,7 +1538,7 @@ export function RegisterView({
           )}
           <input
             type="number"
-            step={itemDiscKind === 'percent' ? '1' : '0.50'}
+            step="1"
             value={itemDiscVal}
             onChange={(e) => setItemDiscVal(e.target.value)}
             className="w-full h-11 px-3 rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"

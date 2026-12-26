@@ -1,4 +1,5 @@
 use crate::escpos::{build_receipt_escpos, build_test_receipt_escpos, CafeReceiptPayload};
+use crate::receipt_rasters::DEFAULT_CAFE_NAME;
 use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
@@ -54,6 +55,10 @@ mod os_impl {
             .collect()
     }
 
+    // SAFETY: Caller must provide either a null pointer or a valid NUL-terminated
+    // UTF-16 buffer allocated by Win32 `EnumPrintersW` / `GetPrinterW`. Length is
+    // bounded to MAX_PRINTER_NAME_UTF16 so a corrupted spooler buffer cannot walk
+    // unbounded memory.
     unsafe fn pwstr_to_string(ptr: *const u16) -> String {
         const MAX_PRINTER_NAME_UTF16: usize = 1024;
         if ptr.is_null() {
@@ -103,17 +108,24 @@ mod os_impl {
             return (
                 "PAUSED".to_string(),
                 false,
-                Some("Windows print queue is paused. Resume printer in Devices & Printers.".to_string()),
+                Some(
+                    "Windows print queue is paused. Resume printer in Devices & Printers."
+                        .to_string(),
+                ),
             );
         }
         if (status
-            & (PRINTER_STATUS_ERROR | PRINTER_STATUS_PAPER_PROBLEM | PRINTER_STATUS_USER_INTERVENTION))
+            & (PRINTER_STATUS_ERROR
+                | PRINTER_STATUS_PAPER_PROBLEM
+                | PRINTER_STATUS_USER_INTERVENTION))
             != 0
         {
             return (
                 "ERROR".to_string(),
                 false,
-                Some("Printer reported a hardware error. Check power and paper roll.".to_string()),
+                Some(
+                    "Printer reported a hardware error. Check power and paper roll.".to_string(),
+                ),
             );
         }
         ("READY".to_string(), true, None)
@@ -162,10 +174,6 @@ mod os_impl {
             if needed == 0 {
                 return Ok(Vec::new());
             }
-            let err = GetLastError();
-            if err != ERROR_INSUFFICIENT_BUFFER && err != 0 {
-                return Err(format!("Failed querying Windows printers (code {err})"));
-            }
 
             let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
             let buf_bytes = buf.len().saturating_mul(std::mem::size_of::<u64>());
@@ -179,13 +187,37 @@ mod os_impl {
                 &mut returned,
             );
             if ok == 0 {
-                return Err(format!(
-                    "Failed enumerating Windows printers (code {})",
-                    GetLastError()
-                ));
+                let err = GetLastError();
+                if err == ERROR_INSUFFICIENT_BUFFER && needed > 0 {
+                    buf.resize((needed as usize).div_ceil(8), 0);
+                    let retry_bytes = buf.len().saturating_mul(std::mem::size_of::<u64>());
+                    let ok2 = EnumPrintersW(
+                        flags,
+                        std::ptr::null(),
+                        2,
+                        buf.as_mut_ptr() as *mut u8,
+                        retry_bytes.min(u32::MAX as usize) as u32,
+                        &mut needed,
+                        &mut returned,
+                    );
+                    if ok2 == 0 {
+                        return Err(format!(
+                            "EnumPrintersW failed (Win32 error {})",
+                            GetLastError()
+                        ));
+                    }
+                } else {
+                    return Err(format!("EnumPrintersW failed (Win32 error {err})"));
+                }
             }
 
-            let max_entries = buf_bytes / std::mem::size_of::<PRINTER_INFO_2W>();
+            let actual_bytes = buf.len().saturating_mul(std::mem::size_of::<u64>());
+            let struct_size = std::mem::size_of::<PRINTER_INFO_2W>();
+            let max_entries = if struct_size > 0 {
+                actual_bytes / struct_size
+            } else {
+                0
+            };
             let count = (returned as usize).min(max_entries);
             let slice = std::slice::from_raw_parts(buf.as_ptr() as *const PRINTER_INFO_2W, count);
 
@@ -269,7 +301,7 @@ mod os_impl {
                 }
             }
 
-            let mut doc_name = to_wide_null("Cafe POS Receipt");
+            let mut doc_name = to_wide_null("Zuno Cafe POS Receipt");
             let mut datatype = to_wide_null("RAW");
             let doc_info = DOC_INFO_1W {
                 pDocName: doc_name.as_mut_ptr(),
@@ -323,6 +355,7 @@ mod os_impl {
             EndPagePrinter(handle.0);
             EndDocPrinter(handle.0);
 
+            // Keep wide_name alive until ClosePrinter drops
             let _ = &wide_name;
 
             Ok(PrintResult {
@@ -407,7 +440,7 @@ mod os_impl {
         };
 
         let mut child = Command::new("lp")
-            .args(["-d", &target, "-o", "raw", "-t", "Cafe POS Receipt"])
+            .args(["-d", &target, "-o", "raw", "-t", "Zuno Cafe POS Receipt"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -465,7 +498,7 @@ pub async fn printer_test_print(
     printer_name: Option<String>,
     shop_name: Option<String>,
 ) -> Result<PrintResult, String> {
-    let bytes = build_test_receipt_escpos(shop_name.as_deref().unwrap_or("CAFE POS"))?;
+    let bytes = build_test_receipt_escpos(shop_name.as_deref().unwrap_or(DEFAULT_CAFE_NAME))?;
     tauri::async_runtime::spawn_blocking(move || os_impl::send_raw(printer_name.as_deref(), &bytes))
         .await
         .map_err(|e| format!("Test print task failed: {e}"))?

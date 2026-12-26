@@ -184,7 +184,7 @@ export function ManagerPinDialog({
         </div>
 
         <p className="mt-4 text-center text-[12px] text-[#63635D]">
-          Demo PINs: Elena 1234, Marcus 5678
+          Default manager PIN: 1234
         </p>
       </div>
     </Modal>

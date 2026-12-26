@@ -53,28 +53,30 @@ h1, h2, h3, .font-serif, .font-display, .font-fraunces {
 }
 
 /* Native <dialog> modal support & scroll containment */
-dialog.cafe-dialog {
-  padding: 0;
-  margin: auto;
-  border: 0;
-  background: transparent;
-  max-width: calc(100vw - 2rem);
-  max-height: 90vh;
-  overflow: visible;
-}
+@layer components {
+  dialog.cafe-dialog {
+    padding: 0;
+    margin: auto;
+    border: 0;
+    background: transparent;
+    max-width: calc(100vw - 2rem);
+    max-height: 90vh;
+    overflow: visible;
+  }
 
-dialog.cafe-dialog[open] {
-  display: flex;
-}
+  dialog.cafe-dialog[open] {
+    display: flex;
+  }
 
-dialog:modal {
-  overscroll-behavior: contain;
-}
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
 
-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-  overscroll-behavior: contain;
+  dialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }
 
 /* 80mm Thermal Printer Styles (TVS RP 3200 Lite / 72mm printable width) */
@@ -103,11 +105,21 @@ dialog::backdrop {
     left: 0;
     top: 0;
     width: 72mm;
+    max-height: none !important;
+    overflow: visible !important;
     margin: 0 !important;
     padding: 2mm 1mm !important;
     background: #fff !important;
     box-shadow: none !important;
     border: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .print-root img {
+    max-width: 100% !important;
+    height: auto !important;
+    image-rendering: pixelated;
+    filter: contrast(125%);
   }
   .no-print {
     display: none !important;

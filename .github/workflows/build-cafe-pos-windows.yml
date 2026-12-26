@@ -64,11 +64,12 @@ jobs:
             console.log(`Verified Cafe POS version ${tagVer} across package.json, tauri.conf.json, and Cargo.toml.`);
           ' "$TAG_VER"
 
-      - name: Run Cafe POS TypeScript lint and unit tests
+      - name: Run Cafe POS TypeScript lint, unit tests, and production build
         working-directory: cafe-pos
         run: |
           npm run lint
           npm test
+          npm run build
 
       - name: Run Cafe POS Rust backend tests
         run: cargo test --manifest-path cafe-pos/src-tauri/Cargo.toml
@@ -116,10 +117,15 @@ jobs:
           rm -rf "$STAGE_DIR"
           mkdir -p "$STAGE_DIR"
 
-          NSIS_EXE=$(find cafe-pos/src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' | head -n 1)
-          NSIS_SIG=$(find cafe-pos/src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe.sig' | head -n 1)
-          MSI_FILE=$(find cafe-pos/src-tauri/target/release/bundle/msi -maxdepth 1 -name '*.msi' | head -n 1 || true)
-          MSI_SIG=$(find cafe-pos/src-tauri/target/release/bundle/msi -maxdepth 1 -name '*.msi.sig' | head -n 1 || true)
+          shopt -s nullglob
+          nsis_exes=(cafe-pos/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          nsis_sigs=(cafe-pos/src-tauri/target/release/bundle/nsis/*-setup.exe.sig)
+          msi_files=(cafe-pos/src-tauri/target/release/bundle/msi/*.msi)
+          msi_sigs=(cafe-pos/src-tauri/target/release/bundle/msi/*.msi.sig)
+          NSIS_EXE="${nsis_exes[0]:-}"
+          NSIS_SIG="${nsis_sigs[0]:-}"
+          MSI_FILE="${msi_files[0]:-}"
+          MSI_SIG="${msi_sigs[0]:-}"
 
           if [ -z "$NSIS_EXE" ] || [ -z "$NSIS_SIG" ]; then
             echo "::error::Expected signed NSIS installer and .sig file were not produced."
@@ -151,36 +157,44 @@ jobs:
           if [ -z "$TAG_NOTES" ]; then
             TAG_NOTES="FunZuno Cafe POS v${VERSION} — signed Windows desktop release with automatic menu & dish photo sync."
           fi
+          NOTES_FILE="${STAGE_DIR}/release-notes.txt"
+          printf '%s\n' "$TAG_NOTES" > "$NOTES_FILE"
 
           # Create or update the versioned Cafe POS release with --latest=false so main FunZuno POS releases/latest is NEVER affected.
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "${UPLOAD_FILES[@]}" --clobber
             gh release edit "$TAG_NAME" \
               --title "FunZuno Cafe POS v${VERSION}" \
-              --notes "$TAG_NOTES" \
+              --notes-file "$NOTES_FILE" \
               --latest=false
           else
             gh release create "$TAG_NAME" "${UPLOAD_FILES[@]}" \
               --title "FunZuno Cafe POS v${VERSION}" \
-              --notes "$TAG_NOTES" \
+              --notes-file "$NOTES_FILE" \
               --latest=false
           fi
 
           # Build Tauri v2 static updater manifest (latest.json) using exact uploaded asset URLs.
-          ASSETS_JSON=$(gh release view "$TAG_NAME" --json assets)
+          ASSETS_FILE="${STAGE_DIR}/assets.json"
+          gh release view "$TAG_NAME" --json assets > "$ASSETS_FILE"
           NSIS_SIG_PATH="${STAGE_DIR}/${NSIS_SIG_ASSET}"
           MSI_SIG_PATH="${MSI_SIG_ASSET:+${STAGE_DIR}/${MSI_SIG_ASSET}}"
           node -e '
             const fs = require("fs");
-            const [version, notes, nsisAsset, nsisSigPath, msiAsset, msiSigPath, assetsJson, outPath] = process.argv.slice(1);
-            const parsed = JSON.parse(assetsJson);
+            const [repo, tag, version, notesPath, nsisAsset, nsisSigPath, msiAsset, msiSigPath, assetsPath, outPath] = process.argv.slice(1);
+            const notes = fs.readFileSync(notesPath, "utf8").trim();
+            const parsed = JSON.parse(fs.readFileSync(assetsPath, "utf8"));
             const findUrl = (name) => {
               const found = (parsed.assets || []).find((a) => a.name === name);
-              const url = found && (found.url || found.browser_download_url);
-              if (!url) throw new Error(`Uploaded asset URL not found for ${name}`);
-              return url;
+              if (!found) throw new Error(`Uploaded asset not found on release ${tag}: ${name}`);
+              return (
+                found.browser_download_url ||
+                (typeof found.url === "string" && found.url.startsWith("https://github.com/") ? found.url : "") ||
+                `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`
+              );
             };
             const nsisSig = fs.readFileSync(nsisSigPath, "utf8").trim();
+            if (!nsisSig) throw new Error(`Empty signature file: ${nsisSigPath}`);
             const nsisUrl = findUrl(nsisAsset);
             const platforms = {
               "windows-x86_64": { signature: nsisSig, url: nsisUrl },
@@ -188,7 +202,9 @@ jobs:
             };
             if (msiAsset && msiSigPath && fs.existsSync(msiSigPath)) {
               const msiSig = fs.readFileSync(msiSigPath, "utf8").trim();
-              platforms["windows-x86_64-msi"] = { signature: msiSig, url: findUrl(msiAsset) };
+              if (msiSig) {
+                platforms["windows-x86_64-msi"] = { signature: msiSig, url: findUrl(msiAsset) };
+              }
             }
             const manifest = {
               version,
@@ -198,21 +214,22 @@ jobs:
             };
             fs.writeFileSync(outPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
             console.log("Generated Cafe POS updater manifest:\n" + fs.readFileSync(outPath, "utf8"));
-          ' "$VERSION" "$TAG_NOTES" "$NSIS_ASSET" "$NSIS_SIG_PATH" "$MSI_ASSET" "$MSI_SIG_PATH" "$ASSETS_JSON" "${STAGE_DIR}/latest.json"
+          ' "$GITHUB_REPOSITORY" "$TAG_NAME" "$VERSION" "$NOTES_FILE" "$NSIS_ASSET" "$NSIS_SIG_PATH" "$MSI_ASSET" "$MSI_SIG_PATH" "$ASSETS_FILE" "${STAGE_DIR}/latest.json"
 
           # Upload latest.json to the dedicated rolling release cafe-pos-latest (also --latest=false).
           ROLLING_TAG="cafe-pos-latest"
-          ROLLING_NOTES="Rolling signed updater manifest for FunZuno Cafe POS desktop app (do not delete). Currently points to ${TAG_NAME}."
+          ROLLING_NOTES_FILE="${STAGE_DIR}/rolling-notes.txt"
+          printf '%s\n' "Rolling signed updater manifest for FunZuno Cafe POS desktop app (do not delete). Currently points to ${TAG_NAME}." > "$ROLLING_NOTES_FILE"
           if gh release view "$ROLLING_TAG" >/dev/null 2>&1; then
             gh release upload "$ROLLING_TAG" "${STAGE_DIR}/latest.json" --clobber
             gh release edit "$ROLLING_TAG" \
               --title "FunZuno Cafe POS — Latest Update Manifest" \
-              --notes "$ROLLING_NOTES" \
+              --notes-file "$ROLLING_NOTES_FILE" \
               --latest=false
           else
             gh release create "$ROLLING_TAG" "${STAGE_DIR}/latest.json" \
               --target "$COMMIT_SHA" \
               --title "FunZuno Cafe POS — Latest Update Manifest" \
-              --notes "$ROLLING_NOTES" \
+              --notes-file "$ROLLING_NOTES_FILE" \
               --latest=false
           fi

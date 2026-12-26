@@ -8,6 +8,7 @@ interface UpdatesModalProps {
   updater: AppUpdaterController;
   menuItemCount: number;
   photoCount: number;
+  onSyncBundledMenu?: () => void;
 }
 
 function badgeClasses(tone: AppUpdaterController['badgeTone']): string {
@@ -31,6 +32,7 @@ export function UpdatesModal({
   updater,
   menuItemCount,
   photoCount,
+  onSyncBundledMenu,
 }: UpdatesModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const {
@@ -106,7 +108,7 @@ export function UpdatesModal({
     <dialog
       ref={dialogRef}
       aria-labelledby="updates-modal-title"
-      className="cafe-dialog w-full max-w-[520px] no-print"
+      className="cafe-dialog w-[calc(100vw-2rem)] max-w-[520px] no-print"
       {...({ closedby: isInstalling ? 'none' : 'any' } as Record<string, string>)}
       onCancel={(e) => {
         if (isInstalling) {
@@ -135,7 +137,7 @@ export function UpdatesModal({
               id="updates-modal-title"
               className="font-serif font-semibold text-[19px] leading-tight text-[#282824] truncate"
             >
-              Cafe POS Updates
+              Zuno Café POS Updates
             </h1>
           </div>
           <button
@@ -183,7 +185,7 @@ export function UpdatesModal({
                     ? 'Downloading signed installer — please wait until finished...'
                     : status === 'installing'
                       ? 'Verifying signature & saving safety backup — do not close...'
-                      : 'Restarting Cafe POS...'}
+                      : 'Restarting Zuno Café POS...'}
                 </span>
                 {progressPercent !== null && <span>{progressPercent}%</span>}
               </div>
@@ -212,6 +214,18 @@ export function UpdatesModal({
 
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-[#DEDFD8] bg-[#F7F6F3]/60 flex items-center justify-end gap-2 flex-wrap">
+          {onSyncBundledMenu && (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={onSyncBundledMenu}
+              className="h-[42px] px-4 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] disabled:opacity-40 flex items-center gap-1.5 mr-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
+            >
+              <RefreshCw className="w-4 h-4 text-[#3D580B]" />
+              Re-sync Bundled Menu
+            </button>
+          )}
+
           <button
             type="button"
             disabled={isInstalling}

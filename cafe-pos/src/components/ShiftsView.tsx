@@ -3,7 +3,7 @@ import { Shift, Operator, Order, CashMovement } from '../types';
 import { formatCents, formatDateTime, formatTime } from '../storage';
 import { 
   Clock, 
-  DollarSign, 
+  IndianRupee, 
   AlertTriangle, 
   CheckCircle2, 
   PlusCircle, 
@@ -39,16 +39,16 @@ export function ShiftsView({
 }: ShiftsViewProps) {
   // Modal states
   const [isOpenShiftModalOpen, setIsOpenShiftModalOpen] = useState(false);
-  const [openingFloatDollars, setOpeningFloatDollars] = useState('200.00');
+  const [openingFloatRupees, setOpeningFloatRupees] = useState('2000');
   const [openingNotes, setOpeningNotes] = useState('');
 
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
-  const [countedCashDollars, setCountedCashDollars] = useState('');
+  const [countedCashRupees, setCountedCashRupees] = useState('');
   const [closingNotes, setClosingNotes] = useState('');
 
   const [isMovementModalOpen, setIsMovementModalOpen] = useState(false);
   const [movementType, setMovementType] = useState<'paid_in' | 'paid_out'>('paid_out');
-  const [movementAmountDollars, setMovementAmountDollars] = useState('20.00');
+  const [movementAmountRupees, setMovementAmountRupees] = useState('100');
   const [movementReason, setMovementReason] = useState('');
 
   // Selected archived shift for detail view
@@ -106,7 +106,7 @@ export function ShiftsView({
 
   // Handle Open Shift
   const handleConfirmOpenShift = () => {
-    const parsed = Math.round(parseFloat(openingFloatDollars || '0') * 100);
+    const parsed = Math.round(parseFloat(openingFloatRupees || '0') * 100);
     if (isNaN(parsed) || parsed < 0) {
       onShowToast('Enter a valid starting cash float', 'error');
       return;
@@ -119,7 +119,7 @@ export function ShiftsView({
   // Handle Close Shift
   const handleConfirmCloseShift = () => {
     if (!currentShift || !shiftMetrics) return;
-    const parsedCounted = Math.round(parseFloat(countedCashDollars || '0') * 100);
+    const parsedCounted = Math.round(parseFloat(countedCashRupees || '0') * 100);
     if (isNaN(parsedCounted) || parsedCounted < 0) {
       onShowToast('Enter valid counted cash amount', 'error');
       return;
@@ -138,7 +138,7 @@ export function ShiftsView({
 
   // Handle Cash Movement
   const handleConfirmCashMovement = () => {
-    const parsed = Math.round(parseFloat(movementAmountDollars || '0') * 100);
+    const parsed = Math.round(parseFloat(movementAmountRupees || '0') * 100);
     if (isNaN(parsed) || parsed <= 0) {
       onShowToast('Enter a valid positive amount', 'error');
       return;
@@ -176,21 +176,23 @@ export function ShiftsView({
             <button
               onClick={() => {
                 setMovementType('paid_out');
-                setMovementAmountDollars('20.00');
+                setMovementAmountRupees('100');
                 setMovementReason('');
                 setIsMovementModalOpen(true);
               }}
               className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5"
             >
-              <DollarSign className="w-4 h-4 text-[#63635D]" />
+              <IndianRupee className="w-4 h-4 text-[#63635D]" />
               Cash Movement
             </button>
             <button
               onClick={() => {
-                setCountedCashDollars(
+                setCountedCashRupees(
                   shiftMetrics
-                    ? (shiftMetrics.expectedDrawerCashCents / 100).toFixed(2)
-                    : '0.00'
+                    ? shiftMetrics.expectedDrawerCashCents % 100 === 0
+                      ? String(shiftMetrics.expectedDrawerCashCents / 100)
+                      : (shiftMetrics.expectedDrawerCashCents / 100).toFixed(2)
+                    : '0'
                 );
                 setClosingNotes('');
                 setIsCloseShiftModalOpen(true);
@@ -203,7 +205,7 @@ export function ShiftsView({
         ) : (
           <button
             onClick={() => {
-              setOpeningFloatDollars('200.00');
+              setOpeningFloatRupees('2000');
               setOpeningNotes('');
               setIsOpenShiftModalOpen(true);
             }}
@@ -258,7 +260,7 @@ export function ShiftsView({
 
             <div className="p-3 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8]">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#63635D] block">
-                Card Demo Sales
+                UPI / Card Sales
               </span>
               <span className="text-[18px] font-bold text-[#282824] tabular-nums">
                 {formatCents(shiftMetrics.cardSalesCents)}
@@ -326,7 +328,7 @@ export function ShiftsView({
           </div>
           <button
             onClick={() => {
-              setOpeningFloatDollars('200.00');
+              setOpeningFloatRupees('2000');
               setOpeningNotes('');
               setIsOpenShiftModalOpen(true);
             }}
@@ -468,13 +470,13 @@ export function ShiftsView({
 
               <div>
                 <label className="font-medium text-[#282824] block mb-1">
-                  Starting Cash Float ($) *
+                  Starting Cash Float (₹) *
                 </label>
                 <input
                   type="number"
-                  step="0.01"
-                  value={openingFloatDollars}
-                  onChange={(e) => setOpeningFloatDollars(e.target.value)}
+                  step="1"
+                  value={openingFloatRupees}
+                  onChange={(e) => setOpeningFloatRupees(e.target.value)}
                   className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] text-[16px] font-bold tabular-nums"
                 />
                 <span className="text-[11px] text-[#63635D] mt-1 block">
@@ -548,7 +550,7 @@ export function ShiftsView({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#63635D]">Card Demo Sales:</span>
+                <span className="text-[#63635D]">UPI / Card Sales:</span>
                 <span className="tabular-nums font-semibold">
                   {formatCents(shiftMetrics.cardSalesCents)}
                 </span>
@@ -570,22 +572,22 @@ export function ShiftsView({
             {/* Counted Cash Input */}
             <div className="flex flex-col gap-1.5 text-[13px]">
               <label className="font-medium text-[#282824]">
-                Actual Counted Cash in Drawer ($) *
+                Actual Counted Cash in Drawer (₹) *
               </label>
               <input
                 type="number"
-                step="0.01"
-                value={countedCashDollars}
-                onChange={(e) => setCountedCashDollars(e.target.value)}
+                step="1"
+                value={countedCashRupees}
+                onChange={(e) => setCountedCashRupees(e.target.value)}
                 className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] text-[16px] font-bold tabular-nums"
               />
 
               {/* Dynamic Variance calculation */}
-              {countedCashDollars && (
+              {countedCashRupees && (
                 <div className="p-3 rounded-lg border flex justify-between items-center text-[14px]">
                   <span>Variance (Counted vs Expected):</span>
                   {(() => {
-                    const parsed = Math.round(parseFloat(countedCashDollars || '0') * 100);
+                    const parsed = Math.round(parseFloat(countedCashRupees || '0') * 100);
                     const diff = parsed - shiftMetrics.expectedDrawerCashCents;
                     return (
                       <span
@@ -598,10 +600,10 @@ export function ShiftsView({
                         }`}
                       >
                         {diff === 0
-                          ? 'Exact match ($0.00)'
+                          ? `Exact match (${formatCents(0)})`
                           : diff > 0
-                          ? `+$${(diff / 100).toFixed(2)} (Over)`
-                          : `-$${(Math.abs(diff) / 100).toFixed(2)} (Short)`}
+                          ? `+${formatCents(diff)} (Over)`
+                          : `-${formatCents(Math.abs(diff))} (Short)`}
                       </span>
                     );
                   })()}
@@ -687,13 +689,13 @@ export function ShiftsView({
             <div className="flex flex-col gap-3 text-[13px]">
               <div>
                 <label className="font-medium text-[#282824] block mb-1">
-                  Amount ($) *
+                  Amount (₹) *
                 </label>
                 <input
                   type="number"
-                  step="0.01"
-                  value={movementAmountDollars}
-                  onChange={(e) => setMovementAmountDollars(e.target.value)}
+                  step="1"
+                  value={movementAmountRupees}
+                  onChange={(e) => setMovementAmountRupees(e.target.value)}
                   className="h-[44px] px-3 w-full rounded border border-[#DEDFD8] text-[16px] font-bold tabular-nums"
                 />
               </div>
@@ -777,16 +779,12 @@ export function ShiftsView({
                 <span className="tabular-nums">{formatCents(selectedShift.cashSalesCents)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#63635D]">Card Demo Sales:</span>
+                <span className="text-[#63635D]">UPI / Card Sales:</span>
                 <span className="tabular-nums">{formatCents(selectedShift.cardSalesCents || 0)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#63635D]">Total Sales:</span>
                 <span className="tabular-nums font-bold text-[#282824]">{formatCents(selectedShift.totalSalesCents ?? selectedShift.cashSalesCents)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Taxes Collected:</span>
-                <span className="tabular-nums">{formatCents(selectedShift.totalTaxCents || 0)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#63635D]">Discounts Given:</span>

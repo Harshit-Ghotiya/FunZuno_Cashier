@@ -67,7 +67,7 @@ const INDEX_ITEMS: Array<{
   { nav: 'customers', label: 'Customers', desc: 'Guest notes, visits and spend.', icon: Users },
   { nav: 'reports', label: 'Reports', desc: 'Sales by hour, item mix, tenders, Z-report.', icon: ChartColumn },
   { nav: 'shifts', label: 'Shifts', desc: 'Cash drawer float, paid in and out, variance.', icon: Clock },
-  { nav: 'settings', label: 'Settings', desc: 'Tax, service charge, receipts, staff, data.', icon: Settings },
+  { nav: 'settings', label: 'Settings', desc: 'Printer, updates, receipts, staff, data.', icon: Settings },
 ];
 
 function LandingPhoto({
@@ -548,7 +548,7 @@ export function Landing({
                 <span className="block">Close the night.</span>
               </h1>
               <p className="mt-5 text-[18px] leading-[28px] text-[#63635D] max-w-[44ch]">
-                Counter is a restaurant point of sale that runs in a browser tab. It has a photo register, a kitchen display, reservations, inventory that 86s itself, happy-hour rules and a Z-report at close. It opens on Counter Bistro, a sample restaurant with two weeks of service already on the books.
+                Zuno Café POS is a point of sale built for Shakes, Coffee &amp; More. It includes a photo register, kitchen display, table tracking, menu management, and 80mm thermal receipts.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -629,12 +629,12 @@ export function Landing({
                   fragment: (
                     <div className="p-2.5 rounded-lg border border-[#DEDFD8] bg-white text-[12px] space-y-1 tabular-nums">
                       <div className="flex justify-between gap-2 font-medium text-[#282824]">
-                        <span className="truncate">1 × Local Hazy IPA (Draft)</span>
-                        <span>$8.00</span>
+                        <span className="truncate">1 × Cold Coffee</span>
+                        <span>₹80</span>
                       </div>
                       <div className="flex justify-between gap-2 text-[#3D580B] font-semibold text-[11px]">
                         <span>Happy hour 25%</span>
-                        <span>−$2.00</span>
+                        <span>−₹20</span>
                       </div>
                     </div>
                   ),
@@ -660,16 +660,16 @@ export function Landing({
                   fragment: (
                     <div className="p-2.5 rounded-lg border border-[#DEDFD8] bg-white text-[12px] space-y-1 tabular-nums">
                       <div className="flex justify-between text-[#282824]">
-                        <span>Card (demo)</span>
-                        <span>$44.41</span>
+                        <span>UPI</span>
+                        <span>₹240</span>
                       </div>
                       <div className="flex justify-between text-[#282824]">
                         <span>Cash</span>
-                        <span>$20.00</span>
+                        <span>₹200</span>
                       </div>
                       <div className="flex justify-between pt-1 border-t border-[#DEDFD8] font-semibold text-[#63635D]">
                         <span>Change</span>
-                        <span>$0.00</span>
+                        <span>₹0</span>
                       </div>
                     </div>
                   ),
@@ -730,7 +730,7 @@ export function Landing({
                 <LandingPhoto
                   src="https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-pass.jpg"
                   srcSet="https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-pass-800.jpg 800w, https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-pass.jpg 1376w"
-                  alt="Five Counter Bistro dishes lined up on the pass: tagliatelle, smash burger, mushroom risotto, king salmon and burrata, seen from above."
+                  alt="Zuno Café menu dishes plated for service."
                   aspectClass="aspect-[4/3] md:aspect-[16/9]"
                   sizes="(min-width: 1024px) 680px, 100vw"
                   width={1376}
@@ -941,7 +941,7 @@ export function Landing({
               <LandingPhoto
                 src="https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-end-of-night.jpg"
                 srcSet="https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-end-of-night-480.jpg 480w, https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-end-of-night.jpg 840w"
-                alt="End of the night at Counter Bistro: chocolate cake, panna cotta, lemon tart, an espresso and a drip coffee, seen from above."
+                alt="Zuno Café desserts and coffee."
                 aspectClass="aspect-[3/4]"
                 sizes="380px"
                 width={840}
@@ -993,7 +993,7 @@ export function Landing({
               <LandingPhoto
                 src="https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-table-spread.jpg"
                 srcSet="https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-table-spread-700.jpg 700w, https://www.gstatic.com/aistudio/starter-apps/counter-pos/landing/landing-table-spread.jpg 1200w"
-                alt="A shared table for four at Counter Bistro: focaccia, charcuterie, calamari, burrata, two glasses of pinot noir and sparkling water, seen from above."
+                alt="Zuno Café table spread."
                 aspectClass="aspect-[3/2]"
                 sizes="(min-width: 1024px) 580px, 100vw"
                 width={1200}
@@ -1002,7 +1002,7 @@ export function Landing({
             </div>
             <div className="lg:col-span-6">
               <h2 className={`${h2Cls} max-w-[16ch]`}>
-                Counter Bistro is open. Take the first order.
+                Zuno Café is open. Take the first order.
               </h2>
               <p className="mt-3 text-[16px] leading-[24px] text-[#63635D] max-w-[44ch]">
                 Table 3 is already seated with focaccia on the way. Open the register and finish their order.
@@ -1024,10 +1024,10 @@ export function Landing({
       <footer className="bg-white border-t border-[#DEDFD8] py-8 px-5 md:px-6 lg:px-8 xl:px-10">
         <div className="max-w-[1200px] mx-auto text-[13px] text-[#63635D] space-y-1">
           <p>
-            Runs entirely in this browser. Orders, menu and settings are saved to localStorage on this device; nothing is sent anywhere.
+            Runs offline on this device. Orders, menu, and settings are stored locally.
           </p>
           <p>
-            Counter is a template. Counter Bistro, its guests and its numbers are fictional sample data.
+            Zuno Café POS · Powered by Kuchaman Indoor Gaming Zone.
           </p>
         </div>
       </footer>

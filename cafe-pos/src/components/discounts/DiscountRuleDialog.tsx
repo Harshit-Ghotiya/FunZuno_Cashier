@@ -130,8 +130,8 @@ export function DiscountRuleDialog({
         nextErrs.value = 'Enter a percent between 1 and 100.';
       }
     } else {
-      if (!Number.isFinite(numVal) || numVal < 0.5 || numVal > 500) {
-        nextErrs.value = 'Enter an amount between $0.50 and $500.00.';
+      if (!Number.isFinite(numVal) || numVal < 1 || numVal > 5000) {
+        nextErrs.value = 'Enter an amount between ₹1 and ₹5,000.';
       }
     }
 
@@ -314,19 +314,19 @@ export function DiscountRuleDialog({
                     : 'bg-white border-[#DEDFD8] text-[#282824]'
                 }`}
               >
-                Fixed $
+                Fixed ₹
               </button>
             </div>
           </div>
 
           <div>
             <label htmlFor="rule-field-value" className="block text-[13px] font-semibold text-[#282824] mb-1">
-              {kind === 'percent' ? 'Percent (1–100)' : 'Dollars ($0.50–$500)'}
+              {kind === 'percent' ? 'Percent (1–100)' : 'Rupees (₹1–₹5,000)'}
             </label>
             <input
               id="rule-field-value"
               type="number"
-              step={kind === 'percent' ? '1' : '0.50'}
+              step="1"
               value={valueInput}
               onChange={(e) => {
                 setValueInput(e.target.value);
@@ -590,7 +590,7 @@ export function DiscountRuleDialog({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="rule-min" className="block text-[13px] font-semibold text-[#282824] mb-1">
-                  Minimum check ($, optional)
+                  Minimum bill (₹, optional)
                 </label>
                 <input
                   id="rule-min"

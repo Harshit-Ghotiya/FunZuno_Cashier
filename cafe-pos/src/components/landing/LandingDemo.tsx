@@ -207,7 +207,7 @@ export function LandingDemo({
 
     const demoSettings: RestaurantSettings = {
       ...settings,
-      taxRatePercent: 8.25,
+      taxRatePercent: 0,
       serviceChargeEnabled: false,
     };
     return recalculateOrderTotals(demoOrder, demoSettings, menuMap);
@@ -227,7 +227,7 @@ export function LandingDemo({
         {/* Fake app bar 36px */}
         <div className="h-9 px-3 bg-white border-b border-[#DEDFD8] flex items-center justify-between shrink-0">
           <span className="font-serif font-semibold text-[14px] text-[#282824]">
-            Counter Bistro
+            Zuno Café
           </span>
           <div className="flex items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#F7F6F3] border border-[#DEDFD8] text-[11px] font-medium text-[#282824]">
@@ -327,10 +327,6 @@ export function LandingDemo({
                     <span>−{formatCents(demoTotals.happyHourCents)}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-[#63635D]">
-                  <span>Tax</span>
-                  <span>{formatCents(demoTotals.taxCents)}</span>
-                </div>
                 <div className="flex justify-between text-[13px] font-semibold text-[#282824] pt-0.5">
                   <span>Total</span>
                   <span>{formatCents(demoTotals.totalDueCents)}</span>

@@ -1,5 +1,11 @@
 import { Order, RestaurantSettings } from '../types';
 import { formatDateTime } from '../storage';
+import {
+  CAFE_TAGLINE,
+  FIRM_NAME,
+  FUNZUNO_HEADER_LOGO_RASTER,
+  HOPS_BUNNY_BANNER_RASTER,
+} from './receiptAssets';
 
 export interface PrinterInfo {
   name: string;
@@ -45,6 +51,17 @@ export function formatPaymentMethodLabel(method: string): string {
   }
 }
 
+function formatReceiptPaiseAscii(paise: number): string {
+  const abs = Math.abs(Math.round(paise));
+  const rupees = Math.floor(abs / 100);
+  const rem = abs % 100;
+  const grouped = rupees.toLocaleString('en-IN');
+  const sign = paise < 0 && abs > 0 ? '-' : '';
+  return rem === 0
+    ? `${sign}Rs. ${grouped}`
+    : `${sign}Rs. ${grouped}.${String(rem).padStart(2, '0')}`;
+}
+
 export async function listPrinters(): Promise<PrinterInfo[]> {
   const invoke = getTauriInvoke();
   if (!invoke) return [];
@@ -79,10 +96,15 @@ export async function printOrderReceipt(
   const changePayment = order.payments.find((p) => (p.changeDueCents ?? 0) > 0);
 
   const payload = {
-    shopName: settings.name || 'Cafe POS',
+    shopName: settings.name || 'Zuno Café',
+    subtitle: settings.receiptHeader?.trim() || CAFE_TAGLINE,
+    firmName: FIRM_NAME,
     address: settings.address || '',
     phone: settings.phone || '',
     footer: settings.receiptFooter || 'Thank you! Please visit again.',
+    headerLogoRaster: FUNZUNO_HEADER_LOGO_RASTER,
+    footerBannerRaster: HOPS_BUNNY_BANNER_RASTER,
+    includeDefaultBranding: true,
     orderNumber: order.orderNumber,
     dateText: formatDateTime(order.openedAt),
     serviceLabel,
@@ -94,7 +116,7 @@ export async function printOrderReceipt(
       lineTotalPaise: line.lineTotalCents,
       modifiers: line.selectedModifiers.map((m) =>
         m.priceDeltaCents > 0
-          ? `${m.optionName} (+Rs.${((m.priceDeltaCents * line.quantity) / 100).toFixed(2)})`
+          ? `${m.optionName} (+${formatReceiptPaiseAscii(m.priceDeltaCents * line.quantity)})`
           : m.optionName
       ),
       note: line.lineNote || null,
@@ -105,8 +127,9 @@ export async function printOrderReceipt(
     discountPaise: order.discountCents,
     serviceChargePaise: order.serviceChargeCents,
     serviceChargePercent: settings.serviceChargePercent,
-    taxPaise: order.taxCents,
-    taxRatePercent: settings.taxRatePercent,
+    // Cafe POS is strictly non-GST: never send tax/GST to thermal receipts
+    taxPaise: 0,
+    taxRatePercent: 0,
     totalDuePaise: order.totalDueCents,
     payments: order.payments.map((p) => ({
       methodLabel: formatPaymentMethodLabel(p.method),
@@ -133,13 +156,14 @@ export async function testPrintReceipt(
       ok: false,
       printerName: 'Browser Print',
       bytesWritten: 0,
-      message: 'Silent ESC/POS test print requires the desktop Cafe POS app. In browser mode, print any receipt via Ctrl+P / kiosk printing.',
+      message:
+        'Silent ESC/POS test print requires the desktop Zuno Café POS app. In browser mode, print any receipt via Ctrl+P / kiosk printing.',
     };
   }
 
   const printerName = (overridePrinterName ?? settings.printerName ?? '').trim() || null;
   return invoke<PrintResult>('printer_test_print', {
     printerName,
-    shopName: settings.name || 'CAFE POS',
+    shopName: settings.name || 'Zuno Café',
   });
 }

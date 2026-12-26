@@ -483,7 +483,7 @@ export function ReportsView({
                   <tr>
                     <td className="py-1.5 font-medium flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm bg-[#282824]" />
-                      Card (demo)
+                      UPI / Card
                     </td>
                     <td className="py-1.5 text-right">{current.cardPaymentsCount}</td>
                     <td className="py-1.5 text-right font-semibold">{formatCents(current.cardPaymentsCents)}</td>
@@ -526,7 +526,7 @@ export function ReportsView({
               </thead>
               <tbody className="divide-y divide-[#DEDFD8]">
                 <tr>
-                  <td className="py-2 px-3 font-medium">Card (demo)</td>
+                  <td className="py-2 px-3 font-medium">UPI / Card</td>
                   <td className="py-2 px-3 text-right">{current.cardPaymentsCount}</td>
                   <td className="py-2 px-3 text-right font-semibold">{formatCents(current.cardPaymentsCents)}</td>
                   <td className="py-2 px-3 text-right">{cardPct}%</td>

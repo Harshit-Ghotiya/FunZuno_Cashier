@@ -352,16 +352,16 @@ export function DiscountSheet({
                           : 'bg-white border-[#DEDFD8]'
                       }`}
                     >
-                      Fixed $
+                      Fixed ₹
                     </button>
                   </div>
                   <input
                     type="number"
-                    step={customKind === 'percent' ? '1' : '0.50'}
+                    step="1"
                     aria-label="Custom discount value"
                     value={customVal}
                     onChange={(e) => setCustomVal(e.target.value)}
-                    placeholder={customKind === 'percent' ? 'e.g. 15' : 'e.g. 10.00'}
+                    placeholder={customKind === 'percent' ? 'e.g. 15' : 'e.g. 50'}
                     className="h-11 px-3 rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"
                   />
                 </div>
@@ -400,7 +400,7 @@ export function DiscountSheet({
                     setCouponInput(e.target.value.toUpperCase());
                     if (couponError) setCouponError('');
                   }}
-                  placeholder="WELCOME10"
+                  placeholder="ZUNO10"
                   className="flex-1 h-12 px-3.5 rounded-[6px] border border-[#DEDFD8] font-semibold tracking-[0.06em] uppercase text-[15px]"
                 />
                 <button
@@ -416,7 +416,7 @@ export function DiscountSheet({
                 </p>
               )}
               <p className="text-[12px] text-[#63635D]">
-                Try WELCOME10 ($40+ check) or BRUNCH5 (weekends, $25+ check).
+                Enter an active coupon code created in Discounts.
               </p>
             </form>
           )}

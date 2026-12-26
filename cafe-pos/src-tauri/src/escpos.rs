@@ -1,6 +1,21 @@
+use crate::receipt_rasters::{
+    DEFAULT_CAFE_NAME, DEFAULT_CAFE_TAGLINE, DEFAULT_FIRM_NAME, DEFAULT_FOOTER_BANNER_BITS_B64,
+    DEFAULT_FOOTER_BANNER_HEIGHT, DEFAULT_FOOTER_BANNER_WIDTH, DEFAULT_HEADER_LOGO_BITS_B64,
+    DEFAULT_HEADER_LOGO_HEIGHT, DEFAULT_HEADER_LOGO_WIDTH,
+};
 use serde::Deserialize;
 
 const COLS: usize = 48;
+const PAPER_DOTS_72MM: usize = 576;
+const MAX_RASTER_HEIGHT: usize = 2048;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RasterBitmapPayload {
+    pub width: u32,
+    pub height: u32,
+    pub bits_b64: String,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,11 +45,21 @@ pub struct CafePaymentLine {
 pub struct CafeReceiptPayload {
     pub shop_name: String,
     #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub firm_name: Option<String>,
+    #[serde(default)]
     pub address: String,
     #[serde(default)]
     pub phone: String,
     #[serde(default)]
     pub footer: String,
+    #[serde(default)]
+    pub header_logo_raster: Option<RasterBitmapPayload>,
+    #[serde(default)]
+    pub footer_banner_raster: Option<RasterBitmapPayload>,
+    #[serde(default)]
+    pub include_default_branding: Option<bool>,
     pub order_number: String,
     pub date_text: String,
     pub service_label: String,
@@ -50,9 +75,14 @@ pub struct CafeReceiptPayload {
     pub service_charge_paise: i64,
     #[serde(default)]
     pub service_charge_percent: f64,
+    /// Accepted for backwards compatibility with legacy payloads, but Cafe POS is strictly non-GST
+    /// so tax/GST lines are never printed on thermal receipts.
     #[serde(default)]
+    #[allow(dead_code)]
     pub tax_paise: i64,
+    /// Accepted for backwards compatibility with legacy payloads; never printed.
     #[serde(default)]
+    #[allow(dead_code)]
     pub tax_rate_percent: f64,
     pub total_due_paise: i64,
     #[serde(default)]
@@ -65,8 +95,9 @@ pub struct CafeReceiptPayload {
     pub remaining_balance_paise: i64,
 }
 
-/// Convert UTF-8 strings (including Indian Rupee ₹ and typographic punctuation)
-/// into 7-bit ASCII safe for CP437/PC850 80mm thermal printer ROMs (TVS RP 3200 Lite).
+/// Convert UTF-8 strings (including Indian Rupee ₹, accented cafe letters like `é`,
+/// and typographic punctuation) into crisp 7-bit ASCII safe for CP437/PC850 80mm thermal
+/// printer ROMs (TVS RP 3200 Lite).
 pub fn sanitize_ascii(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
@@ -75,9 +106,25 @@ pub fn sanitize_ascii(input: &str) -> String {
             '–' | '—' | '−' => out.push('-'),
             '‘' | '’' => out.push('\''),
             '“' | '”' => out.push('"'),
-            '•' | '·' => out.push('*'),
+            '•' | '·' | '✦' | '✧' | '★' => out.push('*'),
+            '×' => out.push('x'),
+            '→' => out.push_str("->"),
             '…' => out.push_str("..."),
             '\u{00A0}' => out.push(' '),
+            'é' | 'è' | 'ê' | 'ë' => out.push('e'),
+            'É' | 'È' | 'Ê' | 'Ë' => out.push('E'),
+            'á' | 'à' | 'â' | 'ä' | 'ã' => out.push('a'),
+            'Á' | 'À' | 'Â' | 'Ä' | 'Ã' => out.push('A'),
+            'í' | 'ì' | 'î' | 'ï' => out.push('i'),
+            'Í' | 'Ì' | 'Î' | 'Ï' => out.push('I'),
+            'ó' | 'ò' | 'ô' | 'ö' | 'õ' => out.push('o'),
+            'Ó' | 'Ò' | 'Ô' | 'Ö' | 'Õ' => out.push('O'),
+            'ú' | 'ù' | 'û' | 'ü' => out.push('u'),
+            'Ú' | 'Ù' | 'Û' | 'Ü' => out.push('U'),
+            'ñ' => out.push('n'),
+            'Ñ' => out.push('N'),
+            'ç' => out.push('c'),
+            'Ç' => out.push('C'),
             c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
             _ => {}
         }
@@ -85,16 +132,114 @@ pub fn sanitize_ascii(input: &str) -> String {
     out
 }
 
-fn format_rs(paise: i64) -> String {
+fn format_indian_u64(value: u64) -> String {
+    let s = value.to_string();
+    if s.len() <= 3 {
+        return s;
+    }
+    let (head, tail) = s.split_at(s.len() - 3);
+    let mut parts: Vec<&str> = Vec::new();
+    let mut idx = head.len();
+    while idx > 2 {
+        parts.push(&head[idx - 2..idx]);
+        idx -= 2;
+    }
+    if idx > 0 {
+        parts.push(&head[..idx]);
+    }
+    parts.reverse();
+    format!("{},{}", parts.join(","), tail)
+}
+
+/// Format paise in clean Indian currency (`Rs. 120`, `Rs. 1,250`, `Rs. 1,25,000`).
+/// Omits `.00` for whole rupees; preserves `.50` when paise != 0.
+pub fn format_rs(paise: i64) -> String {
     let neg = paise < 0;
     let abs = paise.unsigned_abs();
     let rupees = abs / 100;
     let frac = abs % 100;
-    if neg {
-        format!("-Rs.{rupees}.{frac:02}")
+    let grouped = format_indian_u64(rupees);
+    let sign = if neg && abs > 0 { "-" } else { "" };
+    if frac == 0 {
+        format!("{sign}Rs. {grouped}")
     } else {
-        format!("Rs.{rupees}.{frac:02}")
+        format!("{sign}Rs. {grouped}.{frac:02}")
     }
+}
+
+fn decode_base64(input: &str) -> Result<Vec<u8>, String> {
+    let cleaned: Vec<u8> = input
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    if cleaned.is_empty() {
+        return Ok(Vec::new());
+    }
+    if cleaned.len() % 4 != 0 {
+        return Err("Base64 length must be a multiple of 4".to_string());
+    }
+
+    let mut out = Vec::with_capacity((cleaned.len() / 4) * 3);
+    let total_chunks = cleaned.len() / 4;
+
+    for (chunk_idx, chunk) in cleaned.chunks_exact(4).enumerate() {
+        let is_last = chunk_idx + 1 == total_chunks;
+        let mut vals = [0u8; 4];
+        let mut pad = 0usize;
+
+        for (i, &b) in chunk.iter().enumerate() {
+            if b == b'=' {
+                if !is_last || i < 2 {
+                    return Err("Unexpected base64 padding character".to_string());
+                }
+                pad += 1;
+                vals[i] = 0;
+            } else {
+                if pad > 0 {
+                    return Err("Data found after base64 padding".to_string());
+                }
+                vals[i] = match b {
+                    b'A'..=b'Z' => b - b'A',
+                    b'a'..=b'z' => b - b'a' + 26,
+                    b'0'..=b'9' => b - b'0' + 52,
+                    b'+' => 62,
+                    b'/' => 63,
+                    _ => return Err(format!("Invalid base64 byte 0x{b:02x}")),
+                };
+            }
+        }
+
+        let triple = ((vals[0] as u32) << 18)
+            | ((vals[1] as u32) << 12)
+            | ((vals[2] as u32) << 6)
+            | (vals[3] as u32);
+
+        out.push(((triple >> 16) & 0xFF) as u8);
+        if pad < 2 {
+            out.push(((triple >> 8) & 0xFF) as u8);
+        }
+        if pad == 0 {
+            out.push((triple & 0xFF) as u8);
+        }
+    }
+
+    Ok(out)
+}
+
+fn align_left(buf: &mut Vec<u8>) {
+    buf.extend_from_slice(&[0x1B, 0x61, 0x00]);
+}
+
+fn align_center(buf: &mut Vec<u8>) {
+    buf.extend_from_slice(&[0x1B, 0x61, 0x01]);
+}
+
+fn set_bold(buf: &mut Vec<u8>, on: bool) {
+    buf.extend_from_slice(&[0x1B, 0x45, u8::from(on)]);
+}
+
+fn set_text_size(buf: &mut Vec<u8>, n: u8) {
+    buf.extend_from_slice(&[0x1D, 0x21, n]);
 }
 
 fn push_line(buf: &mut Vec<u8>, text: &str) {
@@ -102,59 +247,48 @@ fn push_line(buf: &mut Vec<u8>, text: &str) {
     buf.push(b'\n');
 }
 
-fn push_divider(buf: &mut Vec<u8>, ch: char) {
-    let line: String = std::iter::repeat_n(ch, COLS).collect();
-    buf.extend_from_slice(line.as_bytes());
+fn push_divider(buf: &mut Vec<u8>, ch: u8) {
+    for _ in 0..COLS {
+        buf.push(ch);
+    }
     buf.push(b'\n');
 }
 
-fn push_kv(buf: &mut Vec<u8>, left: &str, right: &str) {
-    let l = sanitize_ascii(left);
-    let r = sanitize_ascii(right);
-    if l.len() + r.len() + 1 <= COLS {
-        let pad = COLS - l.len() - r.len();
-        buf.extend_from_slice(l.as_bytes());
-        buf.extend(std::iter::repeat_n(b' ', pad));
-        buf.extend_from_slice(r.as_bytes());
-        buf.push(b'\n');
-    } else {
-        let max_left = COLS.saturating_sub(r.len() + 1);
-        if max_left > 3 {
-            let truncated = &l[..max_left.min(l.len())];
-            let pad = COLS.saturating_sub(truncated.len() + r.len());
-            buf.extend_from_slice(truncated.as_bytes());
-            buf.extend(std::iter::repeat_n(b' ', pad.max(1)));
-            buf.extend_from_slice(r.as_bytes());
-            buf.push(b'\n');
-            if l.len() > max_left {
-                let rest = l[max_left..].trim();
-                if !rest.is_empty() {
-                    push_line(buf, &format!("  {rest}"));
-                }
-            }
-        } else {
-            push_line(buf, &l);
-            let pad = COLS.saturating_sub(r.len());
-            buf.extend(std::iter::repeat_n(b' ', pad));
-            buf.extend_from_slice(r.as_bytes());
-            buf.push(b'\n');
-        }
+fn push_spaces(buf: &mut Vec<u8>, count: usize) {
+    for _ in 0..count {
+        buf.push(b' ');
     }
 }
 
 fn wrap_lines(text: &str, max_width: usize) -> Vec<String> {
     let clean = sanitize_ascii(text);
+    let trimmed = clean.trim();
+    if trimmed.is_empty() || max_width == 0 {
+        return Vec::new();
+    }
     let mut lines = Vec::new();
     let mut current = String::new();
-    for word in clean.split_whitespace() {
-        if current.is_empty() {
+    for word in trimmed.split_whitespace() {
+        if word.len() > max_width {
+            if !current.is_empty() {
+                lines.push(std::mem::take(&mut current));
+            }
+            let mut rest = word;
+            while rest.len() > max_width {
+                lines.push(rest[..max_width].to_string());
+                rest = &rest[max_width..];
+            }
+            if !rest.is_empty() {
+                current.push_str(rest);
+            }
+        } else if current.is_empty() {
             current.push_str(word);
         } else if current.len() + 1 + word.len() <= max_width {
             current.push(' ');
             current.push_str(word);
         } else {
-            lines.push(current);
-            current = word.to_string();
+            lines.push(std::mem::take(&mut current));
+            current.push_str(word);
         }
     }
     if !current.is_empty() {
@@ -163,26 +297,203 @@ fn wrap_lines(text: &str, max_width: usize) -> Vec<String> {
     lines
 }
 
+fn push_kv(buf: &mut Vec<u8>, left: &str, right: &str) {
+    let l = sanitize_ascii(left).trim().to_string();
+    let r = sanitize_ascii(right).trim().to_string();
+    if l.len() + r.len() < COLS {
+        let pad = COLS - l.len() - r.len();
+        buf.extend_from_slice(l.as_bytes());
+        push_spaces(buf, pad);
+        buf.extend_from_slice(r.as_bytes());
+        buf.push(b'\n');
+    } else if r.len() >= COLS {
+        for line in wrap_lines(&l, COLS) {
+            push_line(buf, &line);
+        }
+        push_line(buf, &r);
+    } else {
+        let max_left = COLS.saturating_sub(r.len() + 1).max(8);
+        let mut wrapped = wrap_lines(&l, COLS);
+        if let Some(last) = wrapped.pop() {
+            for prev in wrapped {
+                push_line(buf, &prev);
+            }
+            if last.len() + r.len() < COLS {
+                let pad = COLS - last.len() - r.len();
+                buf.extend_from_slice(last.as_bytes());
+                push_spaces(buf, pad);
+                buf.extend_from_slice(r.as_bytes());
+                buf.push(b'\n');
+            } else {
+                let truncated = &last[..last.len().min(max_left)];
+                let pad = COLS.saturating_sub(truncated.len() + r.len()).max(1);
+                buf.extend_from_slice(truncated.as_bytes());
+                push_spaces(buf, pad);
+                buf.extend_from_slice(r.as_bytes());
+                buf.push(b'\n');
+            }
+        } else {
+            push_line(buf, &r);
+        }
+    }
+}
+
+fn push_raster_bitmap(
+    buf: &mut Vec<u8>,
+    width_px: usize,
+    height_px: usize,
+    row_bytes: &[u8],
+) -> Result<(), String> {
+    if width_px == 0 || height_px == 0 {
+        return Err("Raster bitmap has zero dimensions".to_string());
+    }
+    if width_px > PAPER_DOTS_72MM || height_px > MAX_RASTER_HEIGHT {
+        return Err(format!(
+            "Raster bitmap {width_px}x{height_px} exceeds 72mm thermal limits ({PAPER_DOTS_72MM}x{MAX_RASTER_HEIGHT})"
+        ));
+    }
+    let width_bytes = width_px.div_ceil(8);
+    let expected = width_bytes
+        .checked_mul(height_px)
+        .ok_or_else(|| "Raster bitmap size overflow".to_string())?;
+    if row_bytes.len() != expected {
+        return Err(format!(
+            "Raster bitmap size mismatch: got {} bytes, expected {expected}",
+            row_bytes.len()
+        ));
+    }
+    if width_bytes > u16::MAX as usize || height_px > u16::MAX as usize {
+        return Err("Raster bitmap dimensions exceed ESC/POS GS v 0 limits".to_string());
+    }
+    let xl = (width_bytes & 0xff) as u8;
+    let xh = ((width_bytes >> 8) & 0xff) as u8;
+    let yl = (height_px & 0xff) as u8;
+    let yh = ((height_px >> 8) & 0xff) as u8;
+    align_center(buf);
+    buf.extend_from_slice(&[0x1D, 0x76, 0x30, 0x00, xl, xh, yl, yh]);
+    buf.extend_from_slice(row_bytes);
+    buf.push(b'\n');
+    Ok(())
+}
+
+fn push_b64_raster(
+    buf: &mut Vec<u8>,
+    width: u32,
+    height: u32,
+    bits_b64: &str,
+    label: &str,
+) -> Result<(), String> {
+    let raw = decode_base64(bits_b64).map_err(|e| format!("Invalid {label} raster base64: {e}"))?;
+    push_raster_bitmap(buf, width as usize, height as usize, &raw)
+}
+
+fn sanitize_code39(code: &str) -> String {
+    let mut cleaned: String = code
+        .trim()
+        .to_ascii_uppercase()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_digit()
+                || c.is_ascii_uppercase()
+                || matches!(c, '-' | '.' | ' ' | '$' | '/' | '+' | '%')
+            {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    if cleaned.is_empty() {
+        cleaned = "ZUNO-1001".to_string();
+    }
+    if cleaned.len() > 24 {
+        cleaned.truncate(24);
+    }
+    cleaned
+}
+
+fn push_code39_barcode(buf: &mut Vec<u8>, raw_code: &str) {
+    let code = sanitize_code39(raw_code);
+    align_center(buf);
+    // Barcode height = 56 dots
+    buf.extend_from_slice(&[0x1D, 0x68, 56]);
+    // Barcode module width = 2 (auto-scale to 1 if > 14 chars to stay inside 576 dots)
+    let module_width = if code.len() > 14 { 1 } else { 2 };
+    buf.extend_from_slice(&[0x1D, 0x77, module_width]);
+    // HRI characters below barcode
+    buf.extend_from_slice(&[0x1D, 0x48, 2]);
+    // HRI font A
+    buf.extend_from_slice(&[0x1D, 0x66, 0]);
+    // GS k m=69 (Code 39), n=len, d1..dn
+    buf.extend_from_slice(&[0x1D, 0x6B, 69, code.len() as u8]);
+    buf.extend_from_slice(code.as_bytes());
+    buf.push(b'\n');
+}
+
 pub fn build_receipt_escpos(payload: &CafeReceiptPayload) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(2048);
+    let use_default_branding = payload.include_default_branding.unwrap_or(true);
+    let mut out = Vec::with_capacity(24 * 1024);
 
-    // ESC @ — Initialize printer
-    out.extend_from_slice(&[0x1B, 0x40]);
-    // Standard Font A
-    out.extend_from_slice(&[0x1B, 0x4D, 0x00]);
+    // ESC @ — Initialize printer; ESC M 0 — Standard Font A
+    out.extend_from_slice(&[0x1B, 0x40, 0x1B, 0x4D, 0x00]);
 
-    // Centered shop header
-    out.extend_from_slice(&[0x1B, 0x61, 0x01]); // ESC a 1 (center)
-    out.extend_from_slice(&[0x1B, 0x45, 0x01]); // Bold ON
-    out.extend_from_slice(&[0x1D, 0x21, 0x11]); // Double width & height
+    // Header: FunZuno monochrome logo (GS v 0)
+    align_center(&mut out);
+    if let Some(logo) = &payload.header_logo_raster {
+        push_b64_raster(&mut out, logo.width, logo.height, &logo.bits_b64, "header logo")?;
+    } else if use_default_branding {
+        push_b64_raster(
+            &mut out,
+            DEFAULT_HEADER_LOGO_WIDTH,
+            DEFAULT_HEADER_LOGO_HEIGHT,
+            DEFAULT_HEADER_LOGO_BITS_B64,
+            "default header logo",
+        )?;
+    }
+
+    // Cafe name, tagline, and legal/firm line
     let shop = if payload.shop_name.trim().is_empty() {
-        "CAFE POS"
+        DEFAULT_CAFE_NAME
     } else {
         payload.shop_name.trim()
     };
-    push_line(&mut out, shop);
-    out.extend_from_slice(&[0x1D, 0x21, 0x00]); // Normal size
-    out.extend_from_slice(&[0x1B, 0x45, 0x00]); // Bold OFF
+    set_bold(&mut out, true);
+    if payload.header_logo_raster.is_some() || use_default_branding {
+        set_text_size(&mut out, 0x01); // Double height under FunZuno logo
+        for line in wrap_lines(shop, COLS) {
+            push_line(&mut out, &line);
+        }
+    } else {
+        set_text_size(&mut out, 0x11); // Double width + height when text-only
+        let dw_cols = (COLS / 2).max(16);
+        for line in wrap_lines(shop, dw_cols) {
+            push_line(&mut out, &line);
+        }
+    }
+    set_text_size(&mut out, 0x00);
+    set_bold(&mut out, false);
+
+    let subtitle = payload
+        .subtitle
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or(DEFAULT_CAFE_TAGLINE);
+    if !subtitle.is_empty() {
+        for line in wrap_lines(subtitle, COLS) {
+            push_line(&mut out, &line);
+        }
+    }
+
+    let firm = payload
+        .firm_name
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or(DEFAULT_FIRM_NAME);
+    if !firm.is_empty() {
+        for line in wrap_lines(firm, COLS) {
+            push_line(&mut out, &line);
+        }
+    }
 
     if !payload.address.trim().is_empty() {
         for line in wrap_lines(payload.address.trim(), COLS) {
@@ -193,59 +504,73 @@ pub fn build_receipt_escpos(payload: &CafeReceiptPayload) -> Result<Vec<u8>, Str
         push_line(&mut out, &format!("Ph: {}", payload.phone.trim()));
     }
 
-    // Left align for body
-    out.extend_from_slice(&[0x1B, 0x61, 0x00]);
-    push_divider(&mut out, '-');
+    // Body (left aligned)
+    align_left(&mut out);
+    push_divider(&mut out, b'-');
 
     // Order meta
     push_kv(&mut out, "Order:", &payload.order_number);
     push_kv(&mut out, "Date:", &payload.date_text);
     push_kv(&mut out, "Service:", &payload.service_label);
-    if let Some(cust) = payload.customer_name.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(cust) = payload
+        .customer_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         push_kv(&mut out, "Customer:", cust);
     }
     if !payload.operator_name.trim().is_empty() {
         push_kv(&mut out, "Cashier:", payload.operator_name.trim());
     }
 
-    push_divider(&mut out, '-');
-    out.extend_from_slice(&[0x1B, 0x45, 0x01]);
+    push_divider(&mut out, b'-');
+    set_bold(&mut out, true);
     push_kv(&mut out, "ITEM", "AMOUNT");
-    out.extend_from_slice(&[0x1B, 0x45, 0x00]);
-    push_divider(&mut out, '-');
+    set_bold(&mut out, false);
+    push_divider(&mut out, b'-');
 
     // Line items
-    for line in &payload.lines {
-        let label = format!("{}x {}", line.qty, line.name.trim());
-        let amt = format_rs(line.line_total_paise);
-        push_kv(&mut out, &label, &amt);
+    if payload.lines.is_empty() {
+        push_line(&mut out, "[ No items ]");
+    } else {
+        for line in &payload.lines {
+            let label = format!("{}x {}", line.qty, line.name.trim());
+            let amt = format_rs(line.line_total_paise);
+            push_kv(&mut out, &label, &amt);
 
-        for m in &line.modifiers {
-            if !m.trim().is_empty() {
-                push_line(&mut out, &format!("   + {}", m.trim()));
+            for m in &line.modifiers {
+                let trimmed = m.trim();
+                if !trimmed.is_empty() {
+                    for wrapped in wrap_lines(&format!("+ {trimmed}"), COLS - 3) {
+                        push_line(&mut out, &format!("   {wrapped}"));
+                    }
+                }
             }
-        }
-        if let Some(note) = line.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            push_line(&mut out, &format!("   \"{}\"", note));
-        }
-        if line.discount_paise > 0 {
-            let d_label = line
-                .discount_label
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Discount");
-            push_kv(
-                &mut out,
-                &format!("   {d_label}"),
-                &format!("-{}", format_rs(line.discount_paise)),
-            );
+            if let Some(note) = line.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                for wrapped in wrap_lines(&format!("\"{note}\""), COLS - 3) {
+                    push_line(&mut out, &format!("   {wrapped}"));
+                }
+            }
+            if line.discount_paise > 0 {
+                let d_label = line
+                    .discount_label
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Discount");
+                push_kv(
+                    &mut out,
+                    &format!("   {d_label}"),
+                    &format!("-{}", format_rs(line.discount_paise)),
+                );
+            }
         }
     }
 
-    push_divider(&mut out, '-');
+    push_divider(&mut out, b'-');
 
-    // Totals
+    // Totals (strictly non-GST: tax/GST lines are intentionally never emitted)
     push_kv(&mut out, "Subtotal", &format_rs(payload.subtotal_paise));
     if payload.discount_paise > 0 {
         push_kv(
@@ -255,27 +580,23 @@ pub fn build_receipt_escpos(payload: &CafeReceiptPayload) -> Result<Vec<u8>, Str
         );
     }
     if payload.service_charge_paise > 0 {
-        push_kv(
-            &mut out,
-            &format!("Service Charge ({:.1}%)", payload.service_charge_percent),
-            &format_rs(payload.service_charge_paise),
-        );
-    }
-    if payload.tax_paise > 0 {
-        push_kv(
-            &mut out,
-            &format!("Tax ({:.2}%)", payload.tax_rate_percent),
-            &format_rs(payload.tax_paise),
-        );
+        let sc_label = if payload.service_charge_percent.is_finite()
+            && payload.service_charge_percent > 0.0
+        {
+            format!("Service Charge ({:.1}%)", payload.service_charge_percent)
+        } else {
+            "Service Charge".to_string()
+        };
+        push_kv(&mut out, &sc_label, &format_rs(payload.service_charge_paise));
     }
 
-    push_divider(&mut out, '=');
-    out.extend_from_slice(&[0x1B, 0x45, 0x01]); // Bold ON
-    out.extend_from_slice(&[0x1D, 0x21, 0x01]); // Double height
+    push_divider(&mut out, b'=');
+    set_bold(&mut out, true);
+    set_text_size(&mut out, 0x01); // Double height
     push_kv(&mut out, "TOTAL", &format_rs(payload.total_due_paise));
-    out.extend_from_slice(&[0x1D, 0x21, 0x00]); // Normal size
-    out.extend_from_slice(&[0x1B, 0x45, 0x00]); // Bold OFF
-    push_divider(&mut out, '=');
+    set_text_size(&mut out, 0x00);
+    set_bold(&mut out, false);
+    push_divider(&mut out, b'=');
 
     // Payments
     for p in &payload.payments {
@@ -292,18 +613,40 @@ pub fn build_receipt_escpos(payload: &CafeReceiptPayload) -> Result<Vec<u8>, Str
         push_kv(&mut out, "Change Returned", &format_rs(change));
     }
     if payload.remaining_balance_paise > 0 {
-        out.extend_from_slice(&[0x1B, 0x45, 0x01]);
+        set_bold(&mut out, true);
         push_kv(
             &mut out,
             "Balance Due",
             &format_rs(payload.remaining_balance_paise),
         );
-        out.extend_from_slice(&[0x1B, 0x45, 0x00]);
+        set_bold(&mut out, false);
     }
 
-    // Footer
+    // Code 39 order barcode
     out.push(b'\n');
-    out.extend_from_slice(&[0x1B, 0x61, 0x01]); // Center
+    push_code39_barcode(&mut out, &payload.order_number);
+
+    // Hops Bunny Mascot + bordered Thank You banner (GS v 0)
+    if let Some(banner) = &payload.footer_banner_raster {
+        push_b64_raster(
+            &mut out,
+            banner.width,
+            banner.height,
+            &banner.bits_b64,
+            "footer banner",
+        )?;
+    } else if use_default_branding {
+        push_b64_raster(
+            &mut out,
+            DEFAULT_FOOTER_BANNER_WIDTH,
+            DEFAULT_FOOTER_BANNER_HEIGHT,
+            DEFAULT_FOOTER_BANNER_BITS_B64,
+            "default footer banner",
+        )?;
+    }
+
+    // Footer text
+    align_center(&mut out);
     let footer = if payload.footer.trim().is_empty() {
         "Thank you! Please visit again."
     } else {
@@ -313,32 +656,71 @@ pub fn build_receipt_escpos(payload: &CafeReceiptPayload) -> Result<Vec<u8>, Str
         push_line(&mut out, &line);
     }
 
-    // Feed 4 lines & auto-cut (GS V 66 0 — standard TVS RP 3200 Lite partial cut)
-    out.extend_from_slice(b"\n\n\n\n");
+    // Feed 5 lines & auto-cut (GS V 66 0 — standard TVS RP 3200 Lite partial cut)
+    out.extend_from_slice(&[0x1B, 0x64, 0x05]);
     out.extend_from_slice(&[0x1D, 0x56, 0x42, 0x00]);
 
     Ok(out)
 }
 
 pub fn build_test_receipt_escpos(shop_name: &str) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(512);
-    out.extend_from_slice(&[0x1B, 0x40]); // Init
-    out.extend_from_slice(&[0x1B, 0x61, 0x01]); // Center
-    out.extend_from_slice(&[0x1B, 0x45, 0x01]);
-    out.extend_from_slice(&[0x1D, 0x21, 0x11]);
-    push_line(&mut out, shop_name);
-    out.extend_from_slice(&[0x1D, 0x21, 0x00]);
-    out.extend_from_slice(&[0x1B, 0x45, 0x00]);
+    let clean_shop = if shop_name.trim().is_empty() {
+        DEFAULT_CAFE_NAME
+    } else {
+        shop_name.trim()
+    };
+    let mut out = Vec::with_capacity(24 * 1024);
+
+    // Init + Font A
+    out.extend_from_slice(&[0x1B, 0x40, 0x1B, 0x4D, 0x00]);
+
+    // FunZuno header logo (GS v 0)
+    push_b64_raster(
+        &mut out,
+        DEFAULT_HEADER_LOGO_WIDTH,
+        DEFAULT_HEADER_LOGO_HEIGHT,
+        DEFAULT_HEADER_LOGO_BITS_B64,
+        "test header logo",
+    )?;
+
+    // Zuno Cafe header + tagline + firm name
+    align_center(&mut out);
+    set_bold(&mut out, true);
+    set_text_size(&mut out, 0x01);
+    for line in wrap_lines(clean_shop, COLS) {
+        push_line(&mut out, &line);
+    }
+    set_text_size(&mut out, 0x00);
+    set_bold(&mut out, false);
+    push_line(&mut out, DEFAULT_CAFE_TAGLINE);
+    push_line(&mut out, DEFAULT_FIRM_NAME);
     push_line(&mut out, "TVS 80mm Thermal Printer Test");
-    out.extend_from_slice(&[0x1B, 0x61, 0x00]); // Left
-    push_divider(&mut out, '-');
+
+    // 48-column alignment ruler + checks
+    align_left(&mut out);
+    push_divider(&mut out, b'-');
+    push_line(&mut out, "123456789012345678901234567890123456789012345678");
+    push_divider(&mut out, b'-');
     push_kv(&mut out, "Width Check", "48 Columns / 72mm");
-    push_kv(&mut out, "Currency Check", "₹150.00");
+    push_kv(&mut out, "Currency Check", &format_rs(15000));
     push_kv(&mut out, "Status", "OK");
-    push_divider(&mut out, '-');
-    out.extend_from_slice(&[0x1B, 0x61, 0x01]);
+    push_divider(&mut out, b'-');
+
+    // Barcode check
+    push_code39_barcode(&mut out, "ZUNO-TEST");
+
+    // Hops Bunny mascot + Thank You banner (GS v 0)
+    push_b64_raster(
+        &mut out,
+        DEFAULT_FOOTER_BANNER_WIDTH,
+        DEFAULT_FOOTER_BANNER_HEIGHT,
+        DEFAULT_FOOTER_BANNER_BITS_B64,
+        "test footer banner",
+    )?;
+
+    align_center(&mut out);
     push_line(&mut out, "Auto-cutter test below");
-    out.extend_from_slice(b"\n\n\n\n");
+    out.extend_from_slice(&[0x1B, 0x64, 0x05]);
     out.extend_from_slice(&[0x1D, 0x56, 0x42, 0x00]);
     Ok(out)
 }
@@ -347,64 +729,183 @@ pub fn build_test_receipt_escpos(shop_name: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn sanitize_replaces_rupee_and_dashes() {
-        assert_eq!(sanitize_ascii("₹120.00 — Paid • OK"), "Rs.120.00 - Paid * OK");
-    }
-
-    #[test]
-    fn receipt_omits_tax_when_zero_and_ends_with_cut() {
-        let payload = CafeReceiptPayload {
-            shop_name: "Cafe POS".to_string(),
-            address: "Main Counter".to_string(),
+    fn sample_payload() -> CafeReceiptPayload {
+        CafeReceiptPayload {
+            shop_name: "Zuno Café".to_string(),
+            subtitle: Some("Shakes, Coffee & More".to_string()),
+            firm_name: Some("Powered by Kuchaman Indoor Gaming Zone".to_string()),
+            address: "FunZuno Arena".to_string(),
             phone: "9876543210".to_string(),
-            footer: "Thank you!".to_string(),
-            order_number: "CAFE-1".to_string(),
-            date_text: "15 Dec 2026, 4:30 PM".to_string(),
+            footer: "Thank you for visiting Zuno Café!".to_string(),
+            header_logo_raster: None,
+            footer_banner_raster: None,
+            include_default_branding: Some(true),
+            order_number: "ZUNO-1042".to_string(),
+            date_text: "26 Dec 2026, 4:30 PM".to_string(),
             service_label: "Takeaway".to_string(),
-            customer_name: None,
+            customer_name: Some("Aarav".to_string()),
             operator_name: "Counter".to_string(),
-            lines: vec![CafeReceiptLine {
-                qty: 2,
-                name: "Masala Chai".to_string(),
-                line_total_paise: 6000,
-                modifiers: vec!["Less Sugar".to_string()],
-                note: None,
-                discount_label: None,
-                discount_paise: 0,
-            }],
-            subtotal_paise: 6000,
+            lines: vec![
+                CafeReceiptLine {
+                    qty: 2,
+                    name: "Cold Coffee".to_string(),
+                    line_total_paise: 16000,
+                    modifiers: vec!["Ice Cream Shake (+Rs. 30)".to_string()],
+                    note: Some("Less ice".to_string()),
+                    discount_label: None,
+                    discount_paise: 0,
+                },
+                CafeReceiptLine {
+                    qty: 1,
+                    name: "Tandoori Pizza".to_string(),
+                    line_total_paise: 23000,
+                    modifiers: vec![],
+                    note: None,
+                    discount_label: None,
+                    discount_paise: 0,
+                },
+            ],
+            subtotal_paise: 39000,
             discount_paise: 0,
             service_charge_paise: 0,
             service_charge_percent: 0.0,
             tax_paise: 0,
             tax_rate_percent: 0.0,
-            total_due_paise: 6000,
+            total_due_paise: 39000,
             payments: vec![CafePaymentLine {
                 method_label: "Cash".to_string(),
-                amount_paise: 6000,
+                amount_paise: 39000,
             }],
-            cash_tendered_paise: Some(10000),
-            change_due_paise: Some(4000),
+            cash_tendered_paise: Some(50000),
+            change_due_paise: Some(11000),
             remaining_balance_paise: 0,
-        };
-
-        let bytes = build_receipt_escpos(&payload).expect("escpos bytes");
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(text.contains("Cafe POS"));
-        assert!(text.contains("2x Masala Chai"));
-        assert!(text.contains("Rs.60.00"));
-        assert!(text.contains("Change Returned"));
-        assert!(!text.contains("Tax ("));
-        assert!(!text.contains("GST"));
-        assert!(bytes.ends_with(&[0x1D, 0x56, 0x42, 0x00]));
+        }
     }
 
     #[test]
-    fn test_receipt_converts_rupee_symbol() {
-        let bytes = build_test_receipt_escpos("Cafe POS").expect("test receipt");
+    fn sanitize_handles_rupee_accents_and_punctuation() {
+        assert_eq!(sanitize_ascii("Zuno Café — ₹120 • OK"), "Zuno Cafe - Rs.120 * OK");
+        assert_eq!(sanitize_ascii("Café Frappé × 2 → Paid"), "Cafe Frappe x 2 -> Paid");
+    }
+
+    #[test]
+    fn whole_rupee_indian_currency_formatting() {
+        assert_eq!(format_rs(0), "Rs. 0");
+        assert_eq!(format_rs(12000), "Rs. 120");
+        assert_eq!(format_rs(125000), "Rs. 1,250");
+        assert_eq!(format_rs(12_500_000), "Rs. 1,25,000");
+        assert_eq!(format_rs(12050), "Rs. 120.50");
+        assert_eq!(format_rs(-5000), "-Rs. 50");
+        assert_eq!(format_rs(-50), "-Rs. 0.50");
+    }
+
+    #[test]
+    fn base64_decoder_roundtrips_and_validates_default_rasters() {
+        assert_eq!(decode_base64("").unwrap(), b"");
+        assert_eq!(decode_base64("YQ==").unwrap(), b"a");
+        assert_eq!(decode_base64("YWI=").unwrap(), b"ab");
+        assert_eq!(decode_base64("YWJj").unwrap(), b"abc");
+        assert!(decode_base64("ABC").is_err());
+        assert!(decode_base64("!!!!").is_err());
+
+        let header = decode_base64(DEFAULT_HEADER_LOGO_BITS_B64).expect("valid header logo b64");
+        assert_eq!(
+            header.len(),
+            (DEFAULT_HEADER_LOGO_WIDTH as usize).div_ceil(8) * (DEFAULT_HEADER_LOGO_HEIGHT as usize)
+        );
+        let footer = decode_base64(DEFAULT_FOOTER_BANNER_BITS_B64).expect("valid footer banner b64");
+        assert_eq!(
+            footer.len(),
+            (DEFAULT_FOOTER_BANNER_WIDTH as usize).div_ceil(8)
+                * (DEFAULT_FOOTER_BANNER_HEIGHT as usize)
+        );
+    }
+
+    #[test]
+    fn receipt_includes_funzuno_branding_barcode_whole_rupees_and_omits_legacy_tax() {
+        let mut payload = sample_payload();
+        // Even if legacy settings or an old payload passed non-zero tax, Cafe POS must omit tax/GST completely.
+        payload.tax_paise = 1950;
+        payload.tax_rate_percent = 5.0;
+
+        let bytes = build_receipt_escpos(&payload).expect("escpos bytes");
+        assert!(bytes.starts_with(&[0x1B, 0x40]));
+        assert!(bytes.ends_with(&[0x1B, 0x64, 0x05, 0x1D, 0x56, 0x42, 0x00]));
+        assert!(
+            !bytes.windows(3).any(|w| w == [0xE2, 0x82, 0xB9]),
+            "must never emit raw UTF-8 ₹"
+        );
+
+        // Header logo (384px = 48 bytes wide x 184px tall) & Hops Bunny banner (540px = 68 bytes wide x 146px tall)
+        assert!(bytes
+            .windows(8)
+            .any(|w| w == [0x1D, 0x76, 0x30, 0x00, 48, 0, 184, 0]));
+        assert!(bytes
+            .windows(8)
+            .any(|w| w == [0x1D, 0x76, 0x30, 0x00, 68, 0, 146, 0]));
+
+        // Code 39 barcode with GS w 2 for <= 14 char order number
+        assert!(bytes.windows(3).any(|w| w == [0x1D, 0x77, 2]));
+        assert!(bytes
+            .windows(4 + 9)
+            .any(|w| w == b"\x1d\x6b\x45\x09ZUNO-1042"));
+
         let text = String::from_utf8_lossy(&bytes);
-        assert!(text.contains("Rs.150.00"));
-        assert!(bytes.ends_with(&[0x1D, 0x56, 0x42, 0x00]));
+        assert!(text.contains("Zuno Cafe"));
+        assert!(text.contains("Shakes, Coffee & More"));
+        assert!(text.contains("Powered by Kuchaman Indoor Gaming Zone"));
+        assert!(text.contains("2x Cold Coffee"));
+        assert!(text.contains("Rs. 160"));
+        assert!(text.contains("Rs. 390"));
+        assert!(text.contains("Change Returned"));
+        assert!(text.contains("Rs. 110"));
+        assert!(!text.contains(".00"), "whole rupees must not print .00");
+        assert!(!text.contains("Tax"), "non-GST cafe receipt must never print Tax");
+        assert!(!text.contains("GST"), "non-GST cafe receipt must never print GST");
+    }
+
+    #[test]
+    fn long_order_number_autoscales_code39_module_width_and_oversize_raster_is_rejected() {
+        let mut payload = sample_payload();
+        payload.order_number = "ZUNO-20261226-0099".to_string(); // 18 chars > 14 -> GS w 1
+        let bytes = build_receipt_escpos(&payload).expect("escpos bytes");
+        assert!(bytes.windows(3).any(|w| w == [0x1D, 0x77, 1]));
+        assert!(bytes
+            .windows(4 + 18)
+            .any(|w| w == b"\x1d\x6b\x45\x12ZUNO-20261226-0099"));
+
+        let mut bad = sample_payload();
+        bad.header_logo_raster = Some(RasterBitmapPayload {
+            width: 584, // > 576 dots
+            height: 2,
+            bits_b64: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==".to_string(),
+        });
+        assert!(
+            build_receipt_escpos(&bad).is_err(),
+            "raster width > 576 dots must be rejected"
+        );
+    }
+
+    #[test]
+    fn test_receipt_includes_header_logo_firm_ruler_barcode_mascot_and_cut() {
+        let bytes = build_test_receipt_escpos("Zuno Café").expect("test receipt");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("Zuno Cafe"));
+        assert!(text.contains("Shakes, Coffee & More"));
+        assert!(text.contains("Powered by Kuchaman Indoor Gaming Zone"));
+        assert!(text.contains("123456789012345678901234567890123456789012345678"));
+        assert!(text.contains("Rs. 150"));
+        assert!(!text.contains(".00"));
+        assert!(!text.contains("GST"));
+        assert!(bytes
+            .windows(8)
+            .any(|w| w == [0x1D, 0x76, 0x30, 0x00, 48, 0, 184, 0]));
+        assert!(bytes
+            .windows(8)
+            .any(|w| w == [0x1D, 0x76, 0x30, 0x00, 68, 0, 146, 0]));
+        assert!(bytes
+            .windows(4 + 9)
+            .any(|w| w == b"\x1d\x6b\x45\x09ZUNO-TEST"));
+        assert!(bytes.ends_with(&[0x1B, 0x64, 0x05, 0x1D, 0x56, 0x42, 0x00]));
     }
 }

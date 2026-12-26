@@ -1,8 +1,8 @@
 [package]
 name = "cafe-pos"
-version = "0.1.0"
-description = "Cafe POS — Offline Thermal Receipt Point of Sale for TVS 80mm Printers"
-authors = ["Cafe POS"]
+version = "0.1.1"
+description = "Zuno Café POS — Offline Thermal Receipt Point of Sale for TVS 80mm Printers"
+authors = ["FunZuno"]
 edition = "2021"
 rust-version = "1.77"
 
@@ -24,4 +24,4 @@ serde_json = "1"
 tauri-plugin-updater = "2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Printing"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security"] }

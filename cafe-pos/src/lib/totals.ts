@@ -9,11 +9,14 @@ import {
 } from '../types';
 
 export function formatCents(cents: number): string {
-  const isNegative = cents < 0;
-  const absRupees = Math.abs(Math.round(cents)) / 100;
+  const rounded = Math.round(cents);
+  const isNegative = rounded < 0;
+  const absPaise = Math.abs(rounded);
+  const hasPaise = absPaise % 100 !== 0;
+  const absRupees = absPaise / 100;
   const formatted = `₹${absRupees.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
   })}`;
   return isNegative ? `-${formatted}` : formatted;
 }
@@ -41,7 +44,7 @@ export function computeLineDiscountCents(line: OrderLine): number {
 export function recalculateOrderTotals(
   order: Order,
   settings: RestaurantSettings,
-  menuItemsMap: Map<string, MenuItem>,
+  _menuItemsMap: Map<string, MenuItem>,
   discountRulesMap?: Map<string, DiscountRule>
 ): Order {
   let subtotalCents = 0;
@@ -113,20 +116,10 @@ export function recalculateOrderTotals(
     ? Math.round((discountedSubtotal * settings.serviceChargePercent) / 100)
     : 0;
 
-  let taxableNet = 0;
-  for (const line of updatedLines) {
-    if (line.voided) continue;
-    const item = menuItemsMap.get(line.menuItemId);
-    if (item && item.taxCategory === 'exempt') continue;
-    taxableNet += Math.max(0, line.lineTotalCents - line.lineDiscountCents);
-  }
+  // Non-GST POS: tax is always zero regardless of legacy settings.
+  const taxCents = 0;
 
-  const ratio = afterLines > 0 ? Math.max(0, afterLines - orderDiscountCents) / afterLines : 1;
-  const taxCents = Math.round(
-    (Math.round(taxableNet * ratio) * settings.taxRatePercent) / 100
-  );
-
-  const totalDueCents = discountedSubtotal + serviceChargeCents + taxCents;
+  const totalDueCents = discountedSubtotal + serviceChargeCents;
 
   const amountPaidCents = order.payments.reduce((sum, p) => sum + p.amountCents, 0);
   const refundedAmountCents = order.refunds.reduce((sum, r) => sum + r.amountCents, 0);

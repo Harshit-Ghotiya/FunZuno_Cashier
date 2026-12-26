@@ -38,7 +38,7 @@ const DEFAULT_DESKTOP_MESSAGE =
   'Manual-only updates: connect to Wi-Fi/internet when ready and click Check for Updates. Your orders, shifts, customers, tables, and printer settings stay untouched, an automatic pre-update safety backup is saved first, and updated menu items & dish photos sync automatically after restart.';
 
 const DEFAULT_BROWSER_MESSAGE =
-  'Signed GitHub Releases updates run inside the installed Cafe POS desktop app. In browser mode, you can still use Re-sync Bundled Menu below to refresh starter menu items and photos.';
+  'Signed GitHub Releases updates run inside the installed Zuno Café POS desktop app. In browser mode, you can still use Re-sync Bundled Menu below to refresh menu items and dish photos.';
 
 export function useAppUpdater(
   onShowToast: (msg: string, type?: 'success' | 'warning' | 'error' | 'info') => void
@@ -75,7 +75,7 @@ export function useAppUpdater(
     if (!isDesktop || isBusy) return;
     setStatus('checking');
     setProgress(null);
-    setStatusMessage('Checking GitHub Releases for a signed Cafe POS update...');
+    setStatusMessage('Checking GitHub Releases for a signed Zuno Café POS update...');
 
     try {
       const res = await checkForCafeUpdate();
@@ -89,15 +89,15 @@ export function useAppUpdater(
           `Signed update v${res.version} found (installed: v${res.currentVersion || currentVersion}). Click Download & Install Update when the counter is idle.`
         );
         onShowToast(
-          `Cafe POS v${res.version} is available! Click Download & Install Update to apply.`,
+          `Zuno Café POS v${res.version} is available! Click Download & Install Update to apply.`,
           'success'
         );
       } else {
         setPendingUpdate(null);
         setStatus('up_to_date');
         const ver = res.currentVersion || currentVersion;
-        setStatusMessage(`Cafe POS is already on the latest release (v${ver}).`);
-        onShowToast('Cafe POS is already on the latest version.', 'info');
+        setStatusMessage(`Zuno Café POS is already on the latest release (v${ver}).`);
+        onShowToast('Zuno Café POS is already on the latest version.', 'info');
       }
     } catch (err) {
       setPendingUpdate(null);
@@ -137,7 +137,7 @@ export function useAppUpdater(
           );
         } else if (ev.stage === 'restarting') {
           setStatus('restarting');
-          setStatusMessage('Update installed! Restarting Cafe POS...');
+          setStatusMessage('Update installed! Restarting Zuno Café POS...');
         }
       });
     } catch (err) {

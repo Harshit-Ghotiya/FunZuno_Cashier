@@ -85,7 +85,7 @@ export function scheduledRuleLabel(rule: DiscountRule): string {
   if (rule.id === 'hh-drinks') return `Happy hour ${rule.value}%`;
   if (rule.id === 'hh-bites') {
     return rule.kind === 'amount'
-      ? `Happy hour $${Math.round(rule.value / 100)} off`
+      ? `Happy hour ₹${Math.round(rule.value / 100)} off`
       : `Happy hour ${rule.value}%`;
   }
   return rule.kind === 'percent'
@@ -95,8 +95,7 @@ export function scheduledRuleLabel(rule: DiscountRule): string {
 
 export function scheduledRuleBadgeText(rule: DiscountRule): string {
   if (rule.kind === 'percent') return `−${rule.value}%`;
-  const dollars = rule.value / 100;
-  return Number.isInteger(dollars) ? `−$${dollars}` : `−${formatCents(rule.value)}`;
+  return `−${formatCents(rule.value)}`;
 }
 
 export function nextHappyHour(

@@ -6,6 +6,12 @@ import {
   isDesktopPrinterAvailable,
   printOrderReceipt,
 } from '../lib/printer';
+import {
+  CAFE_TAGLINE,
+  FIRM_NAME,
+  FUNZUNO_HEADER_LOGO_DATA_URL,
+  HOPS_BUNNY_BANNER_DATA_URL,
+} from '../lib/receiptAssets';
 import { Printer, X, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { OrderTotals } from './OrderTotals';
 
@@ -46,13 +52,13 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50 overflow-y-auto">
       <div
-        className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[440px] flex flex-col max-h-[90vh] overflow-hidden"
+        className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[420px] flex flex-col max-h-[94vh] overflow-hidden"
         style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
       >
         {/* Modal Header (Hidden on print) */}
-        <div className="px-4 py-3 border-b border-[#DEDFD8] flex items-center justify-between no-print bg-[#F7F6F3]">
+        <div className="px-4 py-2.5 border-b border-[#DEDFD8] flex items-center justify-between no-print bg-[#F7F6F3]">
           <h3 className="font-semibold text-[16px] text-[#282824]">Receipt Preview</h3>
           <div className="flex items-center gap-2">
             <button
@@ -95,16 +101,41 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
         )}
 
         {/* Receipt Content Body */}
-        <div className="p-6 overflow-y-auto font-sans tabular-nums text-[13px] text-[#282824] flex flex-col gap-4 print-root">
-          {/* Header */}
-          <div className="text-center flex flex-col gap-1 border-b border-dashed border-[#DEDFD8] pb-4">
-            <h2 className="font-bold text-[18px] tracking-tight font-serif">{settings.name}</h2>
-            {settings.address && <p className="text-[12px] text-[#63635D]">{settings.address}</p>}
-            {settings.phone && <p className="text-[12px] text-[#63635D]">{settings.phone}</p>}
+        <div className="px-5 py-3.5 overflow-y-auto font-sans tabular-nums text-[12.5px] text-[#111111] bg-white flex flex-col gap-2.5 print-root">
+          {/* Header: FunZuno Logo, Zuno Café & Firm Name */}
+          <div className="text-center flex flex-col items-center gap-0.5 border-b border-dashed border-[#282824]/40 pb-2.5">
+            <img
+              src={FUNZUNO_HEADER_LOGO_DATA_URL}
+              alt="FunZuno Logo"
+              width={384}
+              height={184}
+              className="mx-auto w-[136px] max-w-full h-auto [image-rendering:pixelated]"
+            />
+            <div
+              aria-hidden="true"
+              className="text-[10px] tracking-[0.2em] text-[#282824] select-none leading-none"
+            >
+              ✦ ★ ─── ★ ✦
+            </div>
+            <h2 className="font-bold text-[17px] tracking-tight font-serif text-[#111111] leading-tight">
+              {settings.name || 'Zuno Café'}
+            </h2>
+            <p className="text-[11.5px] font-medium text-[#282824] leading-tight">
+              {settings.receiptHeader || CAFE_TAGLINE}
+            </p>
+            <p className="text-[11px] font-semibold text-[#111111] leading-tight">
+              {FIRM_NAME}
+            </p>
+            {settings.address && (
+              <p className="text-[11px] text-[#63635D] leading-tight">{settings.address}</p>
+            )}
+            {settings.phone && (
+              <p className="text-[11px] text-[#63635D] leading-tight">{settings.phone}</p>
+            )}
           </div>
 
           {/* Meta */}
-          <div className="flex flex-col gap-1 text-[12px] border-b border-dashed border-[#DEDFD8] pb-3">
+          <div className="flex flex-col gap-0.5 text-[11.5px] leading-snug border-b border-dashed border-[#282824]/40 pb-2">
             <div className="flex justify-between">
               <span>Order:</span>
               <span className="font-bold">{order.orderNumber}</span>
@@ -121,6 +152,12 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
                   : 'Takeaway'}
               </span>
             </div>
+            {order.operatorName && (
+              <div className="flex justify-between">
+                <span>Cashier:</span>
+                <span>{order.operatorName}</span>
+              </div>
+            )}
             {order.customerName && (
               <div className="flex justify-between">
                 <span>Customer:</span>
@@ -130,16 +167,22 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
           </div>
 
           {/* Items */}
-          <div className="flex flex-col gap-2.5 border-b border-dashed border-[#DEDFD8] pb-4">
+          <div className="flex flex-col gap-1.5 border-b border-dashed border-[#282824]/40 pb-2.5">
+            <div className="flex justify-between text-[10.5px] font-bold uppercase tracking-wider text-[#63635D] pb-1 border-b border-[#DEDFD8]">
+              <span>Item</span>
+              <span>Amount (INR)</span>
+            </div>
             {order.lines
               .filter((l) => !l.voided)
               .map((line) => (
                 <div key={line.id} className="flex flex-col gap-0.5">
-                  <div className="flex justify-between items-start">
-                    <span className="font-semibold">
+                  <div className="flex justify-between items-start gap-2">
+                    <span className="font-semibold text-[#111111]">
                       {line.quantity}x {line.nameSnapshot}
                     </span>
-                    <span className="tabular-nums">{formatCents(line.lineTotalCents)}</span>
+                    <span className="tabular-nums font-medium shrink-0">
+                      {formatCents(line.lineTotalCents)}
+                    </span>
                   </div>
                   {line.selectedModifiers.map((mod, idx) => (
                     <div
@@ -167,13 +210,13 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
               ))}
           </div>
 
-          {/* Financial Totals */}
-          <div className="border-b border-dashed border-[#DEDFD8] pb-3">
+          {/* Financial Totals (Non-GST) */}
+          <div className="border-b border-dashed border-[#282824]/40 pb-2">
             <OrderTotals order={order} settings={settings} variant="receipt" />
           </div>
 
           {/* Payments & Refunds */}
-          <div className="flex flex-col gap-1 text-[12px] border-b border-dashed border-[#DEDFD8] pb-3">
+          <div className="flex flex-col gap-0.5 text-[11.5px] leading-snug border-b border-dashed border-[#282824]/40 pb-2">
             {order.payments.map((payment) => (
               <div key={payment.id} className="space-y-0.5">
                 <div className="flex justify-between">
@@ -220,22 +263,33 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
             )}
           </div>
 
-          {/* Footer Note */}
-          <div className="text-center text-[12px] text-[#63635D] py-2">
+          {/* Footer: Savings, Hops Bunny Thank You Mascot Banner & Footer Note */}
+          <div className="text-center flex flex-col items-center gap-1 pt-0.5">
             {order.discountCents > 0 && (
-              <p className="font-semibold text-[#282824] mb-1.5">
+              <p className="font-semibold text-[11.5px] text-[#111111]">
                 You saved {formatCents(order.discountCents)}
               </p>
             )}
-            <p>{settings.receiptFooter}</p>
+            <img
+              src={HOPS_BUNNY_BANNER_DATA_URL}
+              alt="Hops Bunny — Thank You for Visiting"
+              width={540}
+              height={146}
+              className="mx-auto w-full max-w-[244px] h-auto [image-rendering:pixelated]"
+            />
+            {settings.receiptFooter && (
+              <p className="text-[11.5px] font-medium text-[#282824]">
+                {settings.receiptFooter}
+              </p>
+            )}
           </div>
         </div>
 
         {/* Action Button (Hidden on print) */}
-        <div className="p-3 border-t border-[#DEDFD8] bg-[#F7F6F3] flex justify-end no-print">
+        <div className="px-4 py-2.5 border-t border-[#DEDFD8] bg-[#F7F6F3] flex justify-end no-print">
           <button
             onClick={onClose}
-            className="h-[40px] px-5 rounded-md bg-[#282824] text-white text-[14px] font-medium hover:bg-black transition-colors"
+            className="h-[36px] px-5 rounded-md bg-[#282824] text-white text-[13px] font-medium hover:bg-black transition-colors"
           >
             Done
           </button>

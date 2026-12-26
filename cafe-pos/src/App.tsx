@@ -193,7 +193,7 @@ export function App() {
   useEffect(() => {
     registerQuotaErrorHandler(() => {
       showToast(
-        'Browser storage is full. Export your CSVs from Settings, then reset demo data.',
+        'Local storage is full. Export your CSVs from Settings, then reset data.',
         'error'
       );
     });
@@ -210,9 +210,9 @@ export function App() {
 
   useEffect(() => {
     if (route.kind === 'landing') {
-      document.title = 'Counter POS';
+      document.title = 'Zuno Café POS';
     } else {
-      document.title = `${NAV_TITLES[route.nav]} · Counter POS`;
+      document.title = `${NAV_TITLES[route.nav]} · Zuno Café POS`;
     }
     window.scrollTo(0, 0);
     const timer = window.setTimeout(() => {
@@ -724,7 +724,7 @@ export function App() {
                 } else {
                   setCurrentOrder(createDraftOrder('dine_in', null, 2));
                 }
-                showToast('Demo data restored to initial state', 'success');
+                showToast('Zuno Café menu restored and orders cleared', 'success');
               }}
               onShowToast={showToast}
             />
@@ -745,6 +745,7 @@ export function App() {
         updater={updater}
         menuItemCount={activeMenuCount}
         photoCount={activePhotoCount}
+        onSyncBundledMenu={handleSyncBundledMenu}
       />
 
       <Toast toasts={toasts} onDismiss={removeToast} />

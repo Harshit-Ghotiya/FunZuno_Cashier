@@ -3,13 +3,8 @@ import { ActiveNav, Operator, Shift } from '../types';
 import { useNow } from '../hooks/useNow';
 import { formatClock } from '../lib/time';
 import {
-  BadgePercent,
-  Boxes,
-  CalendarClock,
-  ChartColumn,
   ChefHat,
   ChevronDown,
-  Clock,
   Download,
   Grid2x2,
   Menu as HamburgerIcon,
@@ -17,7 +12,6 @@ import {
   RefreshCw,
   Settings as SettingsIcon,
   SquareAsterisk,
-  Users,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
@@ -69,7 +63,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItemDef[] }> = [
 export function Navigation({
   activeNav,
   onSelectNav,
-  restaurantName = 'Cafe POS',
+  restaurantName = 'Zuno Café',
   operators,
   activeOperator,
   onSelectOperator,
@@ -88,10 +82,10 @@ export function Navigation({
   const [operatorDropdownOpen, setOperatorDropdownOpen] = useState(false);
   const now = useNow(30000);
 
-  const currentDateFormatted = now.toLocaleDateString('en-US', {
+  const currentDateFormatted = now.toLocaleDateString('en-IN', {
     weekday: 'short',
-    month: 'short',
     day: 'numeric',
+    month: 'short',
     year: 'numeric',
   });
 
@@ -253,18 +247,19 @@ export function Navigation({
             <HamburgerIcon className="w-5 h-5 text-[#282824]" />
           </button>
 
-          <a
-            href="#/"
-            aria-label={`${restaurantName}, back to the overview`}
-            className="flex flex-col rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B] focus-visible:ring-offset-2"
+          <button
+            type="button"
+            onClick={() => handleNavClick('register')}
+            aria-label={`${restaurantName}, go to Register`}
+            className="flex flex-col text-left rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B] focus-visible:ring-offset-2"
           >
             <span className="font-semibold text-[17px] leading-tight text-[#282824] tracking-tight font-serif">
               {restaurantName}
             </span>
             <span className="text-[11px] leading-none text-[#63635D]">
-              Neighborhood Table & Takeaway
+              Shakes, Coffee &amp; More
             </span>
-          </a>
+          </button>
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4">
@@ -291,7 +286,7 @@ export function Navigation({
             <button
               type="button"
               onClick={onOpenUpdates}
-              title="Check GitHub Releases for signed Cafe POS app, menu, and photo updates"
+              title="Check GitHub Releases for signed Zuno Café POS app, menu, and photo updates"
               className="h-[44px] px-3 rounded-md bg-[#F7F6F3] border border-[#DEDFD8] text-[#282824] text-[13px] font-medium flex items-center gap-2 hover:bg-[#ecebe6] transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
             >
               {isUpdating ? (

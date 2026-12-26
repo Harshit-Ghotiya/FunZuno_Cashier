@@ -9,7 +9,6 @@ import {
 } from '../lib/printer';
 import { 
   Building2, 
-  Percent, 
   Printer,
   RefreshCw,
   Receipt, 
@@ -21,7 +20,6 @@ import {
   Pencil, 
   Trash2, 
   AlertTriangle,
-  Check,
   CheckCircle2,
   CloudDownload
 } from 'lucide-react';
@@ -56,15 +54,11 @@ export function SettingsView({
   onShowToast,
 }: SettingsViewProps) {
   // Local form state for settings
-  const [name, setName] = useState(settings.restaurantName || settings.name || 'Cafe POS');
+  const [name, setName] = useState(settings.restaurantName || settings.name || 'Zuno Café');
   const [address, setAddress] = useState(settings.address || '');
   const [phone, setPhone] = useState(settings.phone || '');
-  const [taxRatePercent, setTaxRatePercent] = useState(settings.taxRatePercent.toString());
-  const [serviceChargeEnabled, setServiceChargeEnabled] = useState(settings.serviceChargeEnabled);
-  const [serviceChargePercent, setServiceChargePercent] = useState(settings.serviceChargePercent.toString());
   const [receiptHeader, setReceiptHeader] = useState(settings.receiptHeader || '');
   const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter || '');
-  const [receiptTaxId, setReceiptTaxId] = useState(settings.receiptTaxId || '');
   const [kdsWarnMinutes, setKdsWarnMinutes] = useState(String(settings.kdsWarnMinutes ?? 8));
   const [kdsLateMinutes, setKdsLateMinutes] = useState(String(settings.kdsLateMinutes ?? 15));
   const [kdsError, setKdsError] = useState('');
@@ -105,7 +99,7 @@ export function SettingsView({
     setTestingPrint(true);
     try {
       const res = await testPrintReceipt(
-        { ...settings, name: name.trim() || 'Cafe POS', printerName },
+        { ...settings, name: name.trim() || 'Zuno Café', printerName },
         printerName
       );
       onShowToast(res.message, res.ok ? 'success' : 'warning');
@@ -133,15 +127,8 @@ export function SettingsView({
 
   // Save Settings handler
   const handleSaveAllSettings = () => {
-    const parsedTax = parseFloat(taxRatePercent);
-    const parsedSC = parseFloat(serviceChargePercent);
     const parsedWarn = parseInt(kdsWarnMinutes, 10);
     const parsedLate = parseInt(kdsLateMinutes, 10);
-
-    if (isNaN(parsedTax) || parsedTax < 0) {
-      onShowToast('Enter a valid tax rate percentage', 'error');
-      return;
-    }
 
     if (isNaN(parsedWarn) || parsedWarn < 1 || parsedWarn > 60 || isNaN(parsedLate) || parsedLate <= parsedWarn) {
       setKdsError('Late must be more than Watch.');
@@ -151,16 +138,16 @@ export function SettingsView({
 
     const updated: RestaurantSettings = {
       ...settings,
-      name: name.trim() || 'Cafe POS',
-      restaurantName: name.trim() || 'Cafe POS',
+      name: name.trim() || 'Zuno Café',
+      restaurantName: name.trim() || 'Zuno Café',
       address: address.trim(),
       phone: phone.trim(),
-      taxRatePercent: parsedTax,
-      serviceChargeEnabled,
-      serviceChargePercent: isNaN(parsedSC) ? 0 : parsedSC,
+      taxRatePercent: 0,
+      serviceChargeEnabled: false,
+      serviceChargePercent: 0,
       receiptHeader: receiptHeader.trim(),
       receiptFooter: receiptFooter.trim(),
-      receiptTaxId: receiptTaxId.trim(),
+      receiptTaxId: '',
       kdsWarnMinutes: parsedWarn,
       kdsLateMinutes: parsedLate,
       registerTileStyle,
@@ -249,7 +236,7 @@ export function SettingsView({
             Settings
           </h1>
           <p className="text-[13px] text-[#63635D] mt-0.5">
-            Store identity, tax rules, receipts, staff access, and data backups
+            Printer, updates, café identity, receipts, staff access, and data backups
           </p>
         </div>
 
@@ -449,19 +436,19 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* 1. Restaurant Identity */}
+        {/* 1. Café Identity & Receipt Footer */}
         <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
           <div className="flex items-center gap-2 pb-2 border-b border-[#DEDFD8]">
             <Building2 className="w-5 h-5 text-[#3D580B]" />
             <h2 className="text-[17px] font-bold text-[#282824]">
-              Restaurant Identity
+              Café Identity
             </h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px]">
             <div>
               <label className="font-medium text-[#282824] block mb-1">
-                Restaurant Name
+                Café Name
               </label>
               <input
                 type="text"
@@ -485,7 +472,7 @@ export function SettingsView({
 
             <div className="sm:col-span-2">
               <label className="font-medium text-[#282824] block mb-1">
-                Address
+                Address / Counter Location
               </label>
               <input
                 type="text"
@@ -521,67 +508,7 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* 2. Tax & Service Charge */}
-        <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-[#DEDFD8]">
-            <Percent className="w-5 h-5 text-[#3D580B]" />
-            <h2 className="text-[17px] font-bold text-[#282824]">
-              Tax & Service Charge
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px]">
-            <div>
-              <label className="font-medium text-[#282824] block mb-1">
-                Tax Rate % (leave 0 for Non-GST)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                value={taxRatePercent}
-                onChange={(e) => setTaxRatePercent(e.target.value)}
-                className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px] font-bold tabular-nums"
-              />
-              <span className="text-[11px] text-[#63635D] mt-0.5 block">
-                Applied to standard tax-treated menu items.
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label className="font-medium text-[#282824] block">
-                Service Charge (Auto-Gratuity)
-              </label>
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={serviceChargeEnabled}
-                    onChange={(e) => setServiceChargeEnabled(e.target.checked)}
-                    className="text-[#3D580B] focus:ring-[#3D580B]"
-                  />
-                  <span className="text-[13px] font-semibold text-[#282824]">
-                    Enable service charge
-                  </span>
-                </label>
-
-                {serviceChargeEnabled && (
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={serviceChargePercent}
-                      onChange={(e) => setServiceChargePercent(e.target.value)}
-                      className="h-[36px] w-20 px-2 rounded border border-[#DEDFD8] text-[13px] font-bold text-center tabular-nums"
-                    />
-                    <span className="text-[13px] text-[#63635D]">%</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. Receipt Customization */}
+        {/* 2. Receipt Customization */}
         <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
           <div className="flex items-center gap-2 pb-2 border-b border-[#DEDFD8]">
             <Receipt className="w-5 h-5 text-[#3D580B]" />
@@ -593,29 +520,18 @@ export function SettingsView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px]">
             <div>
               <label className="font-medium text-[#282824] block mb-1">
-                Receipt Tax ID / Registration #
-              </label>
-              <input
-                type="text"
-                value={receiptTaxId}
-                onChange={(e) => setReceiptTaxId(e.target.value)}
-                className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px]"
-              />
-            </div>
-
-            <div>
-              <label className="font-medium text-[#282824] block mb-1">
-                Header Greeting
+                Receipt Tagline / Header
               </label>
               <input
                 type="text"
                 value={receiptHeader}
                 onChange={(e) => setReceiptHeader(e.target.value)}
+                placeholder="Shakes, Coffee & More"
                 className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px]"
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="font-medium text-[#282824] block mb-1">
                 Footer Message
               </label>
@@ -623,6 +539,7 @@ export function SettingsView({
                 type="text"
                 value={receiptFooter}
                 onChange={(e) => setReceiptFooter(e.target.value)}
+                placeholder="Thank you! Please visit again."
                 className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px]"
               />
             </div>
@@ -761,20 +678,20 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* 5. Backup, CSV Export & Demo Reset */}
+        {/* 5. Backup, CSV Export & Reset */}
         <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DEDFD8]">
             <div className="flex items-center gap-2">
               <Database className="w-5 h-5 text-[#3D580B]" />
-              <h2 className="text-[17px] font-bold text-[#282824]">Data</h2>
+              <h2 className="text-[17px] font-bold text-[#282824]">Data &amp; Backups</h2>
             </div>
             <span className="text-[12px] text-[#63635D] tabular-nums">
-              Storage used: {Math.round(storageBytesUsed / 1024).toLocaleString('en-US')} KB of about 5,000 KB
+              Storage used: {Math.round(storageBytesUsed / 1024).toLocaleString('en-IN')} KB of about 5,000 KB
             </span>
           </div>
 
           <p className="text-[13px] text-[#63635D]">
-            Everything Counter records is stored in this browser's localStorage. Clearing site data or using another browser starts fresh.
+            All orders, shifts, menu edits, and settings are saved offline on this device. Export CSV backups regularly before resetting data.
           </p>
 
           {/* CSV Exports */}
@@ -785,42 +702,42 @@ export function SettingsView({
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={() => onExportCSV('orders')}
-                className="h-[44px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+                className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Orders CSV
               </button>
               <button
                 onClick={() => onExportCSV('history')}
-                className="h-[44px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+                className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
-                Order history (14 days)
+                Order History CSV
               </button>
               <button
                 onClick={() => onExportCSV('payments')}
-                className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+                className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Payments CSV
               </button>
               <button
                 onClick={() => onExportCSV('shifts')}
-                className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+                className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Shifts CSV
               </button>
               <button
                 onClick={() => onExportCSV('menu')}
-                className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+                className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Menu Items CSV
               </button>
               <button
                 onClick={() => onExportCSV('customers')}
-                className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+                className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Customers CSV
@@ -828,14 +745,14 @@ export function SettingsView({
             </div>
           </div>
 
-          {/* Reset Demo Data */}
+          {/* Reset to Default */}
           <div className="pt-4 border-t border-[#DEDFD8] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
               <span className="font-bold text-[14px] text-[#AD3030] block">
-                Reset to Demo Seed State
+                Reset to Default Zuno Café Menu &amp; Clear Orders
               </span>
               <span className="text-[12px] text-[#63635D]">
-                Restores the initial 30 menu items, 12 tables, customers, and seed history.
+                Restores all 73 Zuno Café menu items, dish photos, and default tables, and clears saved orders and shifts.
               </span>
             </div>
 
@@ -844,7 +761,7 @@ export function SettingsView({
               className="h-[38px] px-4 rounded-md border border-[#AD3030] text-[#AD3030] text-[13px] font-semibold hover:bg-[#FDECEC] transition-colors flex items-center gap-1.5 shrink-0"
             >
               <RotateCcw className="w-4 h-4" />
-              Reset Demo State
+              Reset to Default
             </button>
           </div>
         </div>
@@ -878,7 +795,7 @@ export function SettingsView({
                   type="text"
                   value={opName}
                   onChange={(e) => setOpName(e.target.value)}
-                  placeholder="e.g. Maya Lin"
+                  placeholder="e.g. Rahul Sharma"
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                 />
               </div>
@@ -955,11 +872,11 @@ export function SettingsView({
             <div className="flex items-center gap-2 text-[#AD3030]">
               <AlertTriangle className="w-5 h-5" />
               <h3 className="font-semibold text-[17px] text-[#282824]">
-                Confirm Reset to Demo State?
+                Reset Zuno Café POS to Default?
               </h3>
             </div>
             <p className="text-[13px] text-[#63635D]">
-              This replaces every order, reservation, rule and stock count with the sample restaurant, dated today. Your changes will be lost.
+              This clears all saved orders, shifts, and custom edits, and restores the default 73-item Zuno Café menu and dish photos. Export your CSVs first if you need a backup.
             </p>
             <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
               <button
@@ -975,7 +892,7 @@ export function SettingsView({
                 }}
                 className="h-[44px] px-5 rounded bg-[#AD3030] text-white text-[14px] font-semibold hover:bg-[#8f2525]"
               >
-                Reset demo data
+                Reset &amp; Clear Orders
               </button>
             </div>
           </div>

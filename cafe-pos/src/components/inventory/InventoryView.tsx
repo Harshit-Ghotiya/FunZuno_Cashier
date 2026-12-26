@@ -123,7 +123,7 @@ export function InventoryView({
   const formatLogTime = (iso: string) => {
     const d = new Date(iso);
     if (dateKey(d) === todayKey) return formatClock(d);
-    return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${formatClock(d)}`;
+    return `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}, ${formatClock(d)}`;
   };
 
   return (

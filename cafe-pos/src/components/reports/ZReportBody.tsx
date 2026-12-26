@@ -47,7 +47,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
           <div className="flex justify-between">
             <span className="text-[#63635D]">Discounts & comps</span>
             <span className={r.discountsTotalCents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}>
-              {r.discountsTotalCents > 0 ? `−${formatCents(r.discountsTotalCents)}` : '$0.00'}
+              {r.discountsTotalCents > 0 ? `−${formatCents(r.discountsTotalCents)}` : formatCents(0)}
             </span>
           </div>
         ) : (
@@ -62,7 +62,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
               <div key={row.label} className="flex justify-between">
                 <span className="text-[#63635D]">{row.label}</span>
                 <span className={row.cents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}>
-                  {row.cents > 0 ? `−${formatCents(row.cents)}` : '$0.00'}
+                  {row.cents > 0 ? `−${formatCents(row.cents)}` : formatCents(0)}
                 </span>
               </div>
             ))}
@@ -81,11 +81,6 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
           </div>
         )}
 
-        <div className="flex justify-between">
-          <span className="text-[#63635D]">Tax ({settings.taxRatePercent}%)</span>
-          <span>{formatCents(r.taxCents)}</span>
-        </div>
-
         {!compact && (
           <div className="flex justify-between font-bold pt-1 border-t border-dashed border-[#DEDFD8]">
             <span>Total collected</span>
@@ -97,7 +92,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
       {/* 3. Tenders */}
       <div className="space-y-1 pb-3 border-b border-dashed border-[#DEDFD8]">
         <div className="flex justify-between">
-          <span className="text-[#63635D]">Card (demo): {r.cardPaymentsCount}</span>
+          <span className="text-[#63635D]">UPI / Card: {r.cardPaymentsCount}</span>
           <span>{formatCents(r.cardPaymentsCents)}</span>
         </div>
         {r.cardTipsCents > 0 && (
@@ -115,7 +110,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
             <div className="flex justify-between">
               <span className="text-[#63635D]">Refunds: {r.refundsCount}</span>
               <span className={r.refundsCents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}>
-                {r.refundsCents > 0 ? `−${formatCents(r.refundsCents)}` : '$0.00'}
+                {r.refundsCents > 0 ? `−${formatCents(r.refundsCents)}` : formatCents(0)}
               </span>
             </div>
             <div className="flex justify-between font-bold pt-1 border-t border-dashed border-[#DEDFD8]">
@@ -245,7 +240,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
       {/* 8. Footer */}
       <div className="pt-1 text-center text-[11px] text-[#63635D] space-y-0.5">
         <div>Totals include closed checks only.</div>
-        <div>[ Simulated POS report ]</div>
+        <div>Zuno Café POS · End of Day Report</div>
       </div>
     </div>
   );

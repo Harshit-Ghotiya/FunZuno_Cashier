@@ -1,6 +1,7 @@
 # Local/private workspace state
 .DS_Store
 .opencode/
+_from_documents/
 data.db
 *.db
 *.sqlite
@@ -22,6 +23,8 @@ FunZuno_*.json
 *.pdf
 *.png
 !src-tauri/icons/*.png
+!cafe-pos/src-tauri/icons/*.png
+!cafe-pos/public/dishes/**/*.png
 
 # Tauri desktop build artifacts
 dist-tauri/

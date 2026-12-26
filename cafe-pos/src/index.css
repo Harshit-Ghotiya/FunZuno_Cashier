@@ -1,0 +1,128 @@
+@import "tailwindcss" source("../src");
+@source "../index.html";
+
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --color-canvas: #F7F6F3;
+  --color-surface: #FFFFFF;
+  --color-primary: #282824;
+  --color-muted: #63635D;
+  --color-border: #DEDFD8;
+  --color-accent: #3D580B;
+  --color-accent-hover: #314609;
+  --color-accent-tint: #EDF3E4;
+  --color-surface-warm: #EFE9DF;
+  --color-ok: #256044;
+  --color-ok-tint: #EAF5EE;
+  --color-warn: #825400;
+  --color-warn-tint: #FFF2D1;
+  --color-danger: #AD3030;
+  --color-danger-tint: #FDECEC;
+  --color-cat-sides: #7A8F4E;
+  --color-cat-desserts: #A4502F;
+}
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background-color: #F7F6F3;
+  color: #282824;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .font-serif, .font-display, .font-fraunces {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.font-sans, .font-outfit {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Native <dialog> modal support & scroll containment */
+dialog.cafe-dialog {
+  padding: 0;
+  margin: auto;
+  border: 0;
+  background: transparent;
+  max-width: calc(100vw - 2rem);
+  max-height: 90vh;
+  overflow: visible;
+}
+
+dialog.cafe-dialog[open] {
+  display: flex;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* 80mm Thermal Printer Styles (TVS RP 3200 Lite / 72mm printable width) */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 0mm;
+  }
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .print-root,
+  .print-root * {
+    visibility: visible !important;
+    color: #000 !important;
+    border-color: #000 !important;
+  }
+  .print-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 72mm;
+    margin: 0 !important;
+    padding: 2mm 1mm !important;
+    background: #fff !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media screen {
+  .print-only {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

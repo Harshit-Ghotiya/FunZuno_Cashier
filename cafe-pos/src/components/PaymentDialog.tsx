@@ -1,19 +1,27 @@
-import { useState, useEffect } from 'react';
-import { Order, Shift, Operator, RestaurantSettings, PaymentRecord } from '../types';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Operator,
+  Order,
+  PaymentRecord,
+  RestaurantSettings,
+  Shift,
+} from '../types';
 import { formatCents } from '../storage';
 import {
   formatPaymentMethodLabel,
   isDesktopPrinterAvailable,
+  printKitchenTicket,
   printOrderReceipt,
 } from '../lib/printer';
 import {
+  AlertTriangle,
   Banknote,
+  CheckCircle2,
+  ChefHat,
   CreditCard,
+  Printer,
   Smartphone,
   Split,
-  CheckCircle2,
-  AlertTriangle,
-  Printer,
   X,
 } from 'lucide-react';
 
@@ -24,7 +32,7 @@ interface PaymentDialogProps {
   activeOperator: Operator;
   settings: RestaurantSettings;
   onClose: () => void;
-  onRecordPayment: (payments: PaymentRecord[]) => void;
+  onRecordPayment: (payments: PaymentRecord[]) => Order;
   onOpenReceipt: (order: Order) => void;
 }
 
@@ -33,7 +41,9 @@ type SingleMethod = 'cash' | 'upi' | 'card';
 
 function formatPaiseInput(cents: number): string {
   const rounded = Math.round(cents);
-  return rounded % 100 === 0 ? String(rounded / 100) : (rounded / 100).toFixed(2);
+  return rounded % 100 === 0
+    ? String(rounded / 100)
+    : (rounded / 100).toFixed(2);
 }
 
 export function PaymentDialog({
@@ -55,32 +65,75 @@ export function PaymentDialog({
   const [isCompleted, setIsCompleted] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<Order | null>(null);
   const [printing, setPrinting] = useState(false);
-  const [printStatus, setPrintStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const [printingKot, setPrintingKot] = useState(false);
+  const [printStatus, setPrintStatus] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const remainingBalanceCents = order
-    ? Math.max(0, order.totalDueCents - order.amountPaidCents)
-    : 0;
+  const wasOpenRef = useRef(false);
+  const cashInputRef = useRef<HTMLInputElement>(null);
 
-  const pendingPaidCents = pendingPayments.reduce((acc, p) => acc + p.amountCents, 0);
-  const currentRemainingCents = Math.max(0, remainingBalanceCents - pendingPaidCents);
-
+  // Only initialize when the dialog transitions from closed -> open, so advancing
+  // currentOrder in the background to a fresh blank ticket never wipes completedOrder!
   useEffect(() => {
-    if (isOpen && order) {
+    if (isOpen && !wasOpenRef.current && order) {
+      const rem = Math.max(0, order.totalDueCents - order.amountPaidCents);
       setActiveTab('cash');
-      setTenderedCents(remainingBalanceCents);
-      setTenderedInput(formatPaiseInput(remainingBalanceCents));
-      setSplitAmountInput(formatPaiseInput(remainingBalanceCents));
+      setTenderedCents(rem);
+      setTenderedInput(formatPaiseInput(rem));
+      setSplitAmountInput(formatPaiseInput(rem));
       setPendingPayments([]);
       setIsCompleted(false);
       setCompletedOrder(null);
       setPrinting(false);
+      setPrintingKot(false);
       setPrintStatus(null);
       setErrorMessage(null);
+      window.setTimeout(() => {
+        cashInputRef.current?.focus();
+        cashInputRef.current?.select();
+      }, 20);
     }
-  }, [isOpen, order?.id]);
+    wasOpenRef.current = isOpen;
+  }, [isOpen, order]);
 
-  if (!isOpen || !order) return null;
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (isCompleted && e.key === 'Enter') {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.tagName === 'BUTTON') return;
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isCompleted, onClose]);
+
+  const activeOrder = completedOrder || order;
+  if (!isOpen || !activeOrder) return null;
+
+  const remainingBalanceCents = Math.max(
+    0,
+    activeOrder.totalDueCents - activeOrder.amountPaidCents
+  );
+
+  const pendingPaidCents = pendingPayments.reduce(
+    (acc, p) => acc + p.amountCents,
+    0
+  );
+  const currentRemainingCents = Math.max(
+    0,
+    remainingBalanceCents - pendingPaidCents
+  );
 
   const quickAmounts = [
     { label: 'Exact', value: currentRemainingCents },
@@ -107,21 +160,34 @@ export function PaymentDialog({
     }
   };
 
+  const triggerKotPrint = async (targetOrder: Order) => {
+    setPrintingKot(true);
+    setPrintStatus(null);
+    try {
+      const res = await printKitchenTicket(targetOrder, settings);
+      setPrintStatus({ ok: res.ok, text: res.message });
+    } catch (err) {
+      setPrintStatus({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setPrintingKot(false);
+    }
+  };
+
   const finalizePayments = (payments: PaymentRecord[]) => {
-    const addedPaid = payments.reduce((sum, p) => sum + p.amountCents, 0);
-    const snapshot: Order = {
-      ...order,
-      payments: [...order.payments, ...payments],
-      amountPaidCents: order.amountPaidCents + addedPaid,
-      paymentStatus:
-        order.amountPaidCents + addedPaid >= order.totalDueCents ? 'paid' : 'partially_paid',
-    };
-    onRecordPayment(payments);
-    setCompletedOrder(snapshot);
+    const savedOrder = onRecordPayment(payments);
+    setCompletedOrder(savedOrder);
     setIsCompleted(true);
 
-    if (settings.autoPrintOnPay && isDesktopPrinterAvailable()) {
-      void triggerSilentPrint(snapshot);
+    if (savedOrder.paymentStatus === 'paid' && isDesktopPrinterAvailable()) {
+      if (settings.autoPrintOnPay) {
+        void triggerSilentPrint(savedOrder);
+      }
+      if (settings.autoPrintKotOnPay) {
+        void triggerKotPrint(savedOrder);
+      }
     }
   };
 
@@ -208,11 +274,20 @@ export function PaymentDialog({
     finalizePayments(pendingPayments);
   };
 
-  const receiptTarget = completedOrder || order;
+  const receiptTarget = completedOrder || activeOrder;
+  const changeReturnedCents =
+    receiptTarget.payments.find((p) => (p.changeDueCents ?? 0) > 0)
+      ?.changeDueCents || 0;
+  const tenderedCashCents =
+    receiptTarget.payments.find((p) => (p.tenderedCents ?? 0) > 0)
+      ?.tenderedCents || 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isCompleted ? 'Payment Complete' : 'Take Payment'}
         className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[600px] flex flex-col overflow-hidden"
         style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
       >
@@ -223,11 +298,14 @@ export function PaymentDialog({
               {isCompleted ? 'Payment Complete' : 'Take Payment'}
             </h3>
             <p className="text-[13px] text-[#63635D]">
-              Order {order.orderNumber} •{' '}
-              {order.type === 'dine_in' ? `Table ${order.tableNumber ?? 'N/A'}` : 'Takeaway'}
+              Order {receiptTarget.orderNumber} •{' '}
+              {receiptTarget.type === 'dine_in'
+                ? `Table ${receiptTarget.tableNumber ?? 'N/A'}`
+                : 'Counter / Takeaway'}
             </p>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-md text-[#63635D] hover:bg-[#DEDFD8]/50"
             aria-label="Close payment dialog"
@@ -237,20 +315,33 @@ export function PaymentDialog({
         </div>
 
         {isCompleted ? (
-          <div className="p-8 flex flex-col items-center text-center gap-5">
+          <div className="p-7 flex flex-col items-center text-center gap-5">
             <div className="w-14 h-14 rounded-full bg-[#EAF5EE] text-[#256044] flex items-center justify-center">
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <div>
-              <h4 className="text-[20px] font-bold text-[#282824]">Payment Recorded</h4>
-              <p className="text-[14px] text-[#63635D] mt-1">
-                Total paid: {formatCents(receiptTarget.totalDueCents)}
+              <h4 className="text-[20px] font-bold text-[#282824]">
+                Payment Recorded
+              </h4>
+              <p className="text-[14px] text-[#63635D] mt-1 tabular-nums">
+                Total paid: {formatCents(receiptTarget.amountPaidCents)}
               </p>
             </div>
 
+            {changeReturnedCents > 0 && (
+              <div className="w-full max-w-md px-4 py-3 rounded-lg bg-[#EAF5EE] border border-[#256044]/30 flex items-center justify-between">
+                <span className="text-[14px] font-semibold text-[#256044]">
+                  Change to Return
+                </span>
+                <span className="text-[22px] font-bold text-[#256044] tabular-nums">
+                  {formatCents(changeReturnedCents)}
+                </span>
+              </div>
+            )}
+
             {printStatus && (
               <div
-                className={`p-3 rounded-md w-full max-w-sm text-[13px] flex items-center gap-2 ${
+                className={`p-3 rounded-md w-full max-w-md text-[13px] flex items-center gap-2 text-left ${
                   printStatus.ok
                     ? 'bg-[#EAF5EE] text-[#256044]'
                     : 'bg-[#FDECEC] text-[#AD3030]'
@@ -265,70 +356,95 @@ export function PaymentDialog({
               </div>
             )}
 
-            <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] w-full max-w-sm text-left text-[13px] flex flex-col gap-1.5">
+            <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] w-full max-w-md text-left text-[13px] flex flex-col gap-1.5 tabular-nums">
               <div className="flex justify-between">
                 <span className="text-[#63635D]">Order:</span>
                 <span className="font-semibold">{receiptTarget.orderNumber}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#63635D]">Payment:</span>
-                <span>
+                <span className="text-[#63635D]">Payment method:</span>
+                <span className="font-medium">
                   {receiptTarget.payments
                     .map((p) => formatPaymentMethodLabel(p.method))
                     .join(' + ')}
                 </span>
               </div>
-              {receiptTarget.payments.some((p) => (p.changeDueCents ?? 0) > 0) && (
-                <div className="flex justify-between text-[#256044] font-semibold">
-                  <span>Change to Return:</span>
-                  <span>
-                    {formatCents(
-                      receiptTarget.payments.find((p) => (p.changeDueCents ?? 0) > 0)
-                        ?.changeDueCents || 0
-                    )}
-                  </span>
+              {tenderedCashCents > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">Cash tendered:</span>
+                  <span>{formatCents(tenderedCashCents)}</span>
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-2.5 w-full max-w-sm">
-              {isDesktopPrinterAvailable() ? (
-                <>
-                  <button
-                    onClick={() => triggerSilentPrint(receiptTarget)}
-                    disabled={printing}
-                    className="flex-1 h-[44px] rounded-md bg-[#282824] text-white text-[14px] font-semibold flex items-center justify-center gap-2 hover:bg-black transition-colors disabled:opacity-50"
-                  >
-                    <Printer className="w-4 h-4" />
-                    {printing ? 'Printing...' : 'Print Receipt'}
-                  </button>
-                  <button
-                    onClick={() => {
-                      onClose();
-                      onOpenReceipt(receiptTarget);
-                    }}
-                    className="h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[13px] font-medium text-[#282824] hover:bg-[#F7F6F3]"
-                  >
-                    Preview
-                  </button>
-                </>
-              ) : (
-                <button
-                  onClick={() => {
-                    onClose();
-                    onOpenReceipt(receiptTarget);
-                  }}
-                  className="flex-1 h-[44px] rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] font-medium text-[#282824] flex items-center justify-center gap-2 hover:bg-[#F7F6F3] transition-colors"
-                >
-                  <Printer className="w-4 h-4" />
-                  Print Receipt
-                </button>
-              )}
+            <div className="flex flex-col gap-2.5 w-full max-w-md">
+              <div className="flex items-center gap-2 flex-wrap">
+                {isDesktopPrinterAvailable() ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void triggerSilentPrint(receiptTarget)}
+                      disabled={printing || printingKot}
+                      className="flex-1 h-[44px] px-3 rounded-md bg-[#282824] text-white text-[13.5px] font-semibold flex items-center justify-center gap-1.5 hover:bg-black transition-colors disabled:opacity-50"
+                    >
+                      <Printer className="w-4 h-4" />
+                      {printing ? 'Printing...' : 'Print Receipt'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void triggerKotPrint(receiptTarget)}
+                      disabled={printing || printingKot}
+                      className="flex-1 h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[#282824] text-[13.5px] font-semibold flex items-center justify-center gap-1.5 hover:bg-[#F7F6F3] transition-colors disabled:opacity-50"
+                    >
+                      <ChefHat className="w-4 h-4 text-[#3D580B]" />
+                      {printingKot ? 'Printing KOT...' : 'Print KOT'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenReceipt(receiptTarget);
+                      }}
+                      className="h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[13px] font-medium text-[#282824] hover:bg-[#F7F6F3]"
+                    >
+                      Preview
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenReceipt(receiptTarget);
+                      }}
+                      className="flex-1 h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[13.5px] font-semibold text-[#282824] flex items-center justify-center gap-2 hover:bg-[#F7F6F3] transition-colors"
+                    >
+                      <Printer className="w-4 h-4" />
+                      Print Receipt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void triggerKotPrint(receiptTarget)}
+                      disabled={printingKot}
+                      className="flex-1 h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[13.5px] font-semibold text-[#282824] flex items-center justify-center gap-2 hover:bg-[#F7F6F3] transition-colors disabled:opacity-50"
+                    >
+                      <ChefHat className="w-4 h-4 text-[#3D580B]" />
+                      Print KOT
+                    </button>
+                  </>
+                )}
+              </div>
+
               <button
+                type="button"
                 onClick={onClose}
-                className="flex-1 h-[44px] rounded-md bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609] transition-colors"
+                className="w-full h-[46px] rounded-md bg-[#3D580B] text-white text-[14.5px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
               >
-                Done
+                <span>Done · Next Order</span>
+                <kbd className="px-1.5 py-0.5 rounded bg-white/20 text-[11px] font-mono">
+                  Enter
+                </kbd>
               </button>
             </div>
           </div>
@@ -344,9 +460,11 @@ export function PaymentDialog({
                   {formatCents(currentRemainingCents)}
                 </span>
               </div>
-              {order.amountPaidCents > 0 && (
+              {activeOrder.amountPaidCents > 0 && (
                 <div className="text-right text-[12px] text-[#63635D]">
-                  <span>Prior payments: {formatCents(order.amountPaidCents)}</span>
+                  <span>
+                    Prior payments: {formatCents(activeOrder.amountPaidCents)}
+                  </span>
                 </div>
               )}
             </div>
@@ -361,6 +479,7 @@ export function PaymentDialog({
             {/* Payment Method Tabs */}
             <div className="grid grid-cols-4 gap-2 border-b border-[#DEDFD8] pb-3">
               <button
+                type="button"
                 onClick={() => setActiveTab('cash')}
                 className={`h-[44px] rounded-md border flex items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors ${
                   activeTab === 'cash'
@@ -372,6 +491,7 @@ export function PaymentDialog({
                 Cash
               </button>
               <button
+                type="button"
                 onClick={() => setActiveTab('upi')}
                 className={`h-[44px] rounded-md border flex items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors ${
                   activeTab === 'upi'
@@ -383,6 +503,7 @@ export function PaymentDialog({
                 UPI
               </button>
               <button
+                type="button"
                 onClick={() => setActiveTab('card')}
                 className={`h-[44px] rounded-md border flex items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors ${
                   activeTab === 'card'
@@ -394,6 +515,7 @@ export function PaymentDialog({
                 Card
               </button>
               <button
+                type="button"
                 onClick={() => setActiveTab('split')}
                 className={`h-[44px] rounded-md border flex items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors ${
                   activeTab === 'split'
@@ -414,16 +536,30 @@ export function PaymentDialog({
                     Tendered Cash Amount
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-3 text-[#63635D] text-[16px]">₹</span>
+                    <span className="absolute left-3 top-3 text-[#63635D] text-[16px]">
+                      ₹
+                    </span>
                     <input
+                      ref={cashInputRef}
                       type="number"
                       step="1"
                       min="0"
                       value={tenderedInput}
                       onChange={(e) => {
                         setTenderedInput(e.target.value);
-                        const val = Math.round(parseFloat(e.target.value || '0') * 100);
+                        const val = Math.round(
+                          parseFloat(e.target.value || '0') * 100
+                        );
                         setTenderedCents(isNaN(val) ? 0 : val);
+                      }}
+                      onKeyDown={(e) => {
+                        if (
+                          e.key === 'Enter' &&
+                          tenderedCents >= currentRemainingCents
+                        ) {
+                          e.preventDefault();
+                          handleProcessCash();
+                        }
                       }}
                       className="h-[44px] pl-7 pr-3 w-full rounded-md border border-[#DEDFD8] text-[16px] font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
                     />
@@ -447,13 +583,18 @@ export function PaymentDialog({
                 </div>
 
                 <div className="p-3 rounded-lg border border-[#DEDFD8] bg-[#F7F6F3] flex justify-between items-center">
-                  <span className="text-[14px] font-medium text-[#282824]">Change Due:</span>
+                  <span className="text-[14px] font-medium text-[#282824]">
+                    Change Due:
+                  </span>
                   <span className="text-[18px] font-bold text-[#256044] tabular-nums">
-                    {formatCents(Math.max(0, tenderedCents - currentRemainingCents))}
+                    {formatCents(
+                      Math.max(0, tenderedCents - currentRemainingCents)
+                    )}
                   </span>
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleProcessCash}
                   disabled={tenderedCents < currentRemainingCents}
                   className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
@@ -475,6 +616,7 @@ export function PaymentDialog({
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => handleProcessInstant('upi')}
                   className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
                 >
@@ -495,6 +637,7 @@ export function PaymentDialog({
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => handleProcessInstant('card')}
                   className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
                 >
@@ -517,7 +660,10 @@ export function PaymentDialog({
                       Allocated Payments
                     </span>
                     {pendingPayments.map((p, i) => (
-                      <div key={p.id} className="flex justify-between items-center text-[13px]">
+                      <div
+                        key={p.id}
+                        className="flex justify-between items-center text-[13px]"
+                      >
                         <span>
                           {i + 1}. {formatPaymentMethodLabel(p.method)}
                         </span>
@@ -526,8 +672,11 @@ export function PaymentDialog({
                             {formatCents(p.amountCents)}
                           </span>
                           <button
+                            type="button"
                             onClick={() => {
-                              const filtered = pendingPayments.filter((_, idx) => idx !== i);
+                              const filtered = pendingPayments.filter(
+                                (_, idx) => idx !== i
+                              );
                               setPendingPayments(filtered);
                             }}
                             className="text-[#AD3030] hover:underline text-[12px]"
@@ -543,10 +692,14 @@ export function PaymentDialog({
                 {currentRemainingCents > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
-                      <label className="text-[12px] text-[#63635D] block mb-1">Method</label>
+                      <label className="text-[12px] text-[#63635D] block mb-1">
+                        Method
+                      </label>
                       <select
                         value={splitMethod}
-                        onChange={(e) => setSplitMethod(e.target.value as SingleMethod)}
+                        onChange={(e) =>
+                          setSplitMethod(e.target.value as SingleMethod)
+                        }
                         className="h-[44px] px-3 w-full rounded-md border border-[#DEDFD8] text-[13px] bg-white focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
                       >
                         <option value="upi">UPI</option>
@@ -556,7 +709,9 @@ export function PaymentDialog({
                     </div>
 
                     <div>
-                      <label className="text-[12px] text-[#63635D] block mb-1">Amount (₹)</label>
+                      <label className="text-[12px] text-[#63635D] block mb-1">
+                        Amount (₹)
+                      </label>
                       <input
                         type="number"
                         step="1"
@@ -568,6 +723,7 @@ export function PaymentDialog({
 
                     <div className="flex items-end">
                       <button
+                        type="button"
                         onClick={handleAddSplitPayment}
                         className="h-[44px] w-full rounded-md border border-[#3D580B] text-[#3D580B] font-semibold text-[13px] hover:bg-[#EDF3E4]"
                       >
@@ -585,8 +741,11 @@ export function PaymentDialog({
                 )}
 
                 <button
+                  type="button"
                   onClick={handleCommitSplitPayments}
-                  disabled={currentRemainingCents > 0 || pendingPayments.length === 0}
+                  disabled={
+                    currentRemainingCents > 0 || pendingPayments.length === 0
+                  }
                   className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors"
                 >
                   Complete Split Payment

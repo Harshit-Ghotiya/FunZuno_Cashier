@@ -12,25 +12,34 @@ interface ZReportBodyProps {
 export function ZReportBody({ data, settings, compact = false }: ZReportBodyProps) {
   const r = data.report;
   const nowStr = `${formatMonthDay(new Date())}, ${formatClock(new Date())}`;
+  const activeCategories = r.categoryMix.filter(
+    (c) => c.itemsSold > 0 || c.netCents > 0
+  );
 
   return (
     <div className="print-root bg-white p-5 font-sans tabular-nums text-[13px] text-[#282824] space-y-3">
       {/* 1. Header */}
       <div className="text-center space-y-0.5 pb-3 border-b border-dashed border-[#DEDFD8]">
         <div className="font-serif font-bold text-[18px] text-[#282824]">
-          {settings.name}
+          {settings.name || 'Zuno Café'}
         </div>
-        <div className="text-[12px] text-[#63635D]">{settings.address}</div>
-        <div className="text-[12px] text-[#63635D]">{settings.phone}</div>
+        {settings.address && (
+          <div className="text-[12px] text-[#63635D]">{settings.address}</div>
+        )}
+        {settings.phone && (
+          <div className="text-[12px] text-[#63635D]">{settings.phone}</div>
+        )}
         <div className="pt-2 font-bold text-[12px] tracking-[0.12em] uppercase text-[#282824]">
           Z-REPORT · END OF DAY
         </div>
-        <div className="text-[12px] text-[#63635D]">Business date: {data.dateLabel}</div>
+        <div className="text-[12px] text-[#63635D]">
+          Business date: {data.dateLabel}
+        </div>
         {!compact && (
           <>
             <div className="text-[12px] text-[#63635D]">Printed: {nowStr}</div>
             <div className="text-[12px] text-[#63635D]">
-              Register: Counter 01 · Report #{data.zNumber}
+              Counter 01 · Report #{data.zNumber}
             </div>
           </>
         )}
@@ -45,23 +54,31 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
 
         {compact ? (
           <div className="flex justify-between">
-            <span className="text-[#63635D]">Discounts & comps</span>
-            <span className={r.discountsTotalCents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}>
-              {r.discountsTotalCents > 0 ? `−${formatCents(r.discountsTotalCents)}` : formatCents(0)}
+            <span className="text-[#63635D]">Discounts &amp; comps</span>
+            <span
+              className={
+                r.discountsTotalCents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'
+              }
+            >
+              {r.discountsTotalCents > 0
+                ? `−${formatCents(r.discountsTotalCents)}`
+                : formatCents(0)}
             </span>
           </div>
         ) : (
           <>
             {[
-              { label: '− Happy hour', cents: r.happyHourCents },
+              { label: '− Scheduled offers', cents: r.happyHourCents },
               { label: '− Item discounts', cents: r.itemDiscountCents },
               { label: '− Comps', cents: r.compCents },
-              { label: '− Staff discounts', cents: r.staffDiscountCents },
+              { label: '− Manual discounts', cents: r.staffDiscountCents },
               { label: '− Coupons', cents: r.couponDiscountCents },
             ].map((row) => (
               <div key={row.label} className="flex justify-between">
                 <span className="text-[#63635D]">{row.label}</span>
-                <span className={row.cents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}>
+                <span
+                  className={row.cents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}
+                >
                   {row.cents > 0 ? `−${formatCents(row.cents)}` : formatCents(0)}
                 </span>
               </div>
@@ -73,85 +90,61 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
           <span>Net sales</span>
           <span>{formatCents(r.netCents)}</span>
         </div>
-
-        {!compact && r.serviceChargeCents > 0 && (
-          <div className="flex justify-between">
-            <span className="text-[#63635D]">Service charge</span>
-            <span>{formatCents(r.serviceChargeCents)}</span>
-          </div>
-        )}
-
-        {!compact && (
-          <div className="flex justify-between font-bold pt-1 border-t border-dashed border-[#DEDFD8]">
-            <span>Total collected</span>
-            <span>{formatCents(r.totalCollectedCents)}</span>
-          </div>
-        )}
       </div>
 
-      {/* 3. Tenders */}
+      {/* 3. Payment Methods (Cash vs UPI vs Card) */}
       <div className="space-y-1 pb-3 border-b border-dashed border-[#DEDFD8]">
         <div className="flex justify-between">
-          <span className="text-[#63635D]">UPI / Card: {r.cardPaymentsCount}</span>
-          <span>{formatCents(r.cardPaymentsCents)}</span>
-        </div>
-        {r.cardTipsCents > 0 && (
-          <div className="flex justify-between">
-            <span className="text-[#63635D]">Card tips</span>
-            <span>{formatCents(r.cardTipsCents)}</span>
-          </div>
-        )}
-        <div className="flex justify-between">
-          <span className="text-[#63635D]">Cash: {r.cashPaymentsCount}</span>
+          <span className="text-[#63635D]">Cash ({r.cashPaymentsCount})</span>
           <span>{formatCents(r.cashPaymentsCents)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-[#63635D]">UPI ({r.upiPaymentsCount})</span>
+          <span>{formatCents(r.upiPaymentsCents)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-[#63635D]">Card ({r.cardPaymentsCount})</span>
+          <span>{formatCents(r.cardPaymentsCents)}</span>
         </div>
         {!compact && (
           <>
             <div className="flex justify-between">
-              <span className="text-[#63635D]">Refunds: {r.refundsCount}</span>
-              <span className={r.refundsCents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}>
-                {r.refundsCents > 0 ? `−${formatCents(r.refundsCents)}` : formatCents(0)}
+              <span className="text-[#63635D]">Refunds ({r.refundsCount})</span>
+              <span
+                className={r.refundsCents > 0 ? 'text-[#AD3030]' : 'text-[#282824]'}
+              >
+                {r.refundsCents > 0
+                  ? `−${formatCents(r.refundsCents)}`
+                  : formatCents(0)}
               </span>
             </div>
             <div className="flex justify-between font-bold pt-1 border-t border-dashed border-[#DEDFD8]">
-              <span>Net tenders</span>
+              <span>Net collected</span>
               <span>{formatCents(r.netTendersCents)}</span>
             </div>
           </>
         )}
       </div>
 
-      {/* 4. Checks */}
+      {/* 4. Orders */}
       <div className="space-y-1 pb-3 border-b border-dashed border-[#DEDFD8]">
         <div className="flex justify-between">
-          <span className="text-[#63635D]">Checks</span>
+          <span className="text-[#63635D]">Total orders</span>
           <span>{r.checks}</span>
         </div>
         <div className="flex justify-between">
-          <span className="text-[#63635D]">Covers</span>
-          <span>{r.covers}</span>
+          <span className="text-[#63635D]">Counter / Takeaway</span>
+          <span>{r.takeawayChecks}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-[#63635D]">Dine-in tables</span>
+          <span>{r.dineInChecks}</span>
         </div>
         {!compact && (
-          <>
-            <div className="flex justify-between">
-              <span className="text-[#63635D]">Average check</span>
-              <span>{formatCents(r.avgCheckCents)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#63635D]">Average per cover</span>
-              <span>{formatCents(r.avgCoverCents)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#63635D]">Dine-in / Takeaway</span>
-              <span>
-                {r.dineInChecks} / {r.takeawayChecks}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-[#63635D]">Table turns</span>
-              <span>{r.tableTurns}</span>
-            </div>
-          </>
+          <div className="flex justify-between">
+            <span className="text-[#63635D]">Average order</span>
+            <span>{formatCents(r.avgCheckCents)}</span>
+          </div>
         )}
       </div>
 
@@ -160,16 +153,22 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
         <>
           <div className="space-y-1 pb-3 border-b border-dashed border-[#DEDFD8]">
             <div className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#63635D] mb-1">
-              Categories
+              Categories Sold
             </div>
-            {r.categoryMix.map((c) => (
-              <div key={c.categoryId} className="flex justify-between">
-                <span className="text-[#63635D]">
-                  {c.categoryName} ({c.itemsSold})
-                </span>
-                <span>{formatCents(c.netCents)}</span>
+            {activeCategories.length === 0 ? (
+              <div className="text-[#63635D] text-[12px]">
+                No items sold on this date.
               </div>
-            ))}
+            ) : (
+              activeCategories.map((c) => (
+                <div key={c.categoryId} className="flex justify-between">
+                  <span className="text-[#63635D]">
+                    {c.categoryName} ({c.itemsSold})
+                  </span>
+                  <span>{formatCents(c.netCents)}</span>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="flex justify-between pb-3 border-b border-dashed border-[#DEDFD8]">
@@ -239,7 +238,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
 
       {/* 8. Footer */}
       <div className="pt-1 text-center text-[11px] text-[#63635D] space-y-0.5">
-        <div>Totals include closed checks only.</div>
+        <div>Includes all paid and closed orders.</div>
         <div>Zuno Café POS · End of Day Report</div>
       </div>
     </div>

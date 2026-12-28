@@ -66,6 +66,18 @@ export function ModifierDialog({
     setValidationErrors(new Map());
   }, [isOpen, item, editingLine]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !item) return null;
 
   // Toggle option selection
@@ -144,7 +156,10 @@ export function ModifierDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
-      <div 
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={item.name}
         className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[520px] flex flex-col max-h-[90vh] overflow-hidden"
         style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
       >

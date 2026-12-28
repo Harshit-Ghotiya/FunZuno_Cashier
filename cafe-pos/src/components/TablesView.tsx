@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { RestaurantTable, Reservation, Order, Operator, RestaurantSettings } from '../types';
+import { RestaurantTable, Order, Operator } from '../types';
 import {
   Users,
   Sparkles,
@@ -9,20 +9,14 @@ import {
   List,
   PlusCircle,
   Clock,
-  CheckCircle,
-  AlertCircle,
-  CalendarClock,
 } from 'lucide-react';
 import { formatCents, formatTime } from '../storage';
-import { dateKey, formatHHMM, parseHHMM } from '../lib/time';
-import { SeatPartyDialog } from './reservations/SeatPartyDialog';
+import { SeatPartyDialog } from './SeatPartyDialog';
 
 interface TablesViewProps {
   tables: RestaurantTable[];
   orders: Order[];
-  reservations: Reservation[];
   activeOperator: Operator;
-  settings: RestaurantSettings;
   onUpdateTable: (table: RestaurantTable) => void;
   onUpdateTablesBatch: (tables: RestaurantTable[]) => void;
   onUpdateOrder: (order: Order) => void;
@@ -39,9 +33,7 @@ interface TablesViewProps {
 export function TablesView({
   tables,
   orders,
-  reservations,
   activeOperator,
-  settings,
   onUpdateTable,
   onUpdateTablesBatch,
   onUpdateOrder,
@@ -397,36 +389,6 @@ export function TablesView({
                                 )}
                               </div>
                             )}
-
-                            {isAvailable && (() => {
-                              const now = new Date();
-                              const todayStr = dateKey(now);
-                              const nowM = now.getHours() * 60 + now.getMinutes();
-                              const nextRes = reservations
-                                .filter((r) => {
-                                  if (r.date !== todayStr || r.tableId !== table.id) return false;
-                                  if (r.status !== 'booked' && r.status !== 'arrived') return false;
-                                  const rm = parseHHMM(r.time);
-                                  return r.status === 'arrived' || (rm >= nowM - 15 && rm <= nowM + 180);
-                                })
-                                .sort((a, b) => a.time.localeCompare(b.time))[0];
-                              if (!nextRes) return null;
-                              const lastName = nextRes.guestName.trim().split(/\s+/).slice(-1)[0];
-                              return (
-                                <div
-                                  className={`mt-2 flex items-center gap-1.5 text-[12px] font-medium ${
-                                    nextRes.status === 'arrived' ? 'text-[#825400]' : 'text-[#63635D]'
-                                  }`}
-                                >
-                                  <CalendarClock className="w-3 h-3 shrink-0" />
-                                  <span>
-                                    {nextRes.status === 'arrived'
-                                      ? `${lastName} has arrived`
-                                      : `Next: ${lastName} · ${nextRes.partySize} · ${formatHHMM(nextRes.time)}`}
-                                  </span>
-                                </div>
-                              );
-                            })()}
 
                             {isCleaning && (
                               <div className="mt-3 p-2 rounded bg-[#FFF2D1] border border-[#825400]/20 text-[12px] text-[#825400]">

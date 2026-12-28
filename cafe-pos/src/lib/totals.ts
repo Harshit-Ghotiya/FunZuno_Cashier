@@ -21,10 +21,14 @@ export function formatCents(cents: number): string {
   return isNegative ? `-${formatted}` : formatted;
 }
 
-export function formatDollarsWhole(cents: number): string {
+export function formatRupeesWhole(cents: number): string {
   const roundedRupees = Math.round(cents / 100);
-  return `₹${roundedRupees.toLocaleString('en-IN')}`;
+  const absRupees = Math.abs(roundedRupees);
+  const formatted = `₹${absRupees.toLocaleString('en-IN')}`;
+  return roundedRupees < 0 ? `-${formatted}` : formatted;
 }
+
+export const formatDollarsWhole = formatRupeesWhole;
 
 export function computeLineDiscountCents(line: OrderLine): number {
   if (line.voided) return 0;

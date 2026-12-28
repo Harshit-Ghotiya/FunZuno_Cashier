@@ -4,7 +4,7 @@
 Standalone offline, non-GST Indian Cafe Point of Sale built in `cafe-pos/` from `restaurant-pos-&-kitchen-display-template.zip`. Main FunZuno POS files in the repo root remain untouched.
 
 ## Key Features & Files
-- **Direct-to-Register UI:** Opens straight to Register with a simplified sidebar (`Register`, `Orders`, `Kitchen`, `Tables`, `Menu`, `Settings`) — `src/App.tsx`, `src/components/Navigation.tsx`.
+- **Direct-to-Register UI:** Opens straight to Register in Counter / Takeaway mode with an owner-ready sidebar (`Register`, `Orders`, `Kitchen`, `Tables` under Service; `Menu`, `Reports`, `Shifts`, `Settings` under Manage) wrapped in a top-level `ErrorBoundary` — `src/App.tsx`, `src/components/Navigation.tsx`, `src/components/ErrorBoundary.tsx`.
 - **Non-GST INR Setup:** Currency set to INR (`₹`), tax defaults to 0% and is hidden when zero — `src/lib/totals.ts`, `src/components/OrderTotals.tsx`.
 - **Clean Defaults & Zuno Café Menu:** 73-item Zuno Café menu across 15 categories with bundled dish photos (`public/dishes/`), Shake/Ice Cream serving-style modifiers, `Zuno Café` branding (`ZUNO-` receipt prefix), and no fake demo history — `src/demoData.ts`.
 - **Payments:** Cash (with `₹50`/`₹100`/`₹200`/`₹500`/`₹1,000` quick tender + change), UPI, Card, and Split with no shift-open blocker — `src/components/PaymentDialog.tsx`.
@@ -43,6 +43,22 @@ Standalone offline, non-GST Indian Cafe Point of Sale built in `cafe-pos/` from 
   - Replaced starter items in `src/demoData.ts` with all 73 Zuno Café items across 15 categories (`Cold Coffee`, `Mojito`, `Chocolate Shake`, `Shake`, `Ice Cream`, `Hot Chocolate Ice Cream`, `Sundaes`, `Burger`, `Pasta`, `Maggie`, `Fries`, `Wrap`, `Sandwich`, `Kid's Special`, `Pizza Special`), two-column Shake (`+₹30`) and Ice Cream (`+₹40` / `+₹50`) serving-style modifiers, `Zuno Café` settings (`ZUNO-` prefix, `Shakes, Coffee & More` receipt header), and 73 bundled JPEG dish photos under `public/dishes/`.
   - Updated `DEFAULT_STATION_BY_CATEGORY` in `src/types.ts` for all 15 categories and added automated on-disk JPEG verification in `scripts/verify-catalog-sync.mjs`.
 
+## v0.2.0 Architecture & Hardening Upgrade (Dec 28)
+- **Durable Atomic PC Disk Storage (`src-tauri/src/store.rs`, `src-tauri/src/lib.rs`, `src/lib/desktopStore.ts`, `src/main.tsx`, `src/storage.ts`):**
+  - Eliminated WebView2's 5 MB `localStorage` quota by persisting every `cafe_pos_*` key atomically to `app_data_dir()/store/<key>.dat` (`Mutex` lock, strict `^cafe_pos_[a-z0-9_]+$` key validation, Windows reserved device name & path traversal rejection, startup orphan `.tmp` cleanup, and `write -> sync_all -> rename_with_retry` with Windows Defender AV backoff).
+  - Seamless zero-loss `v0.1.1 -> v0.2.0` migration copies existing `localStorage` `cafe_pos_*` keys to disk on first launch.
+  - Added automatic 14-day rolling daily backups (`app_data_dir()/backups/zuno-cafe-daily-YYYY-MM-DD.json`), desktop-safe exports into `Downloads/Zuno_Cafe_Exports/` (`store_save_export` with collision auto-numbering & UTF-8 BOM `\uFEFF` for Excel `₹` rendering), and Settings **Download Full Backup (.json)** / **Restore Backup (.json)** with schema validation and confirmation modal.
+  - Hardened `updater.rs` pre-update backups to write atomically into `app_data_dir()/pre-update-backups/` with disk-store snapshotting.
+- **TVS Thermal Printer Hardening & Kitchen Token (KOT) Slip (`src-tauri/src/printer.rs`, `src-tauri/src/escpos.rs`, `src/lib/printer.ts`):**
+  - Bounded Win32 `pwstr_to_string` to 4096 UTF-16 code units, enforced checked `PRINTER_INFO_2W` buffer bounds & alignment checks, prioritized TVS RP 3200 Lite thermal printers above Windows virtual document printers (Microsoft Print to PDF / XPS / OneNote / Fax) with clear operator guidance.
+  - Added fast (~0.5s) text-only 48-col ESC/POS Kitchen Order Token (`printer_print_kot` / `build_kot_escpos` / `printKitchenTicket`) with double-size `KITCHEN TOKEN` + order number, bold items, modifiers, notes, and `GS V 66 0` cut, wired to `Print KOT` buttons in `PaymentDialog`, `ReceiptModal`, `OrdersView`, and `SettingsView` (`Auto-print kitchen token (KOT) after payment` + `Test KOT`).
+- **Rapid Counter Checkout, Reports, Shifts & Bundle Optimization (`App.tsx`, `RegisterView.tsx`, `PaymentDialog.tsx`, `ReportsView.tsx`, `ShiftsView.tsx`, `vite.config.ts`, `Start_Cafe_POS.bat`):**
+  - Removed dead US-bistro `landing/` & `reservations/` folders and `landingStats.ts`; added top-level `ErrorBoundary.tsx`.
+  - Defaulted blank tickets to `Counter / Takeaway` (`defaultOrderType: 'takeaway'`) without locking tables or burning receipt numbers on empty reloads; full payment on takeaway orders auto-sends unsent lines to KDS, stores `lastCompletedOrder` for 1-click **`Reprint Last`**, and immediately prepares the next fresh ticket (`ZUNO-2`) while keeping `Payment Complete` / `ReceiptModal` open. Bumping all KDS lines on a paid takeaway order auto-closes it so `Orders` badge stays clean (with 30-min recall support).
+  - Added `/` (focus search) and `F9` / `Ctrl+Enter` (open payment) counter shortcuts.
+  - Exposed **Reports** (defaulting to **Today's Sales** with separate Cash / UPI / Card totals, top items, 24-hour bucketing, and zero GST/tax) and **Shifts** (live Cash + UPI/Card shift totals persisted on close & exported in Shifts CSV) in the sidebar.
+  - Split `vendor-react`, `vendor-motion`, `vendor-icons`, and lazy `ReportsView` in `vite.config.ts` (0 Vite `> 500 kB` chunk warnings; max chunk `434 kB`), hardened `Start_Cafe_POS.bat`, and expanded automated checks to 10 JS tests + 17 Rust tests (`0` clippy warnings).
+
 ## Commands
 ```bash
 # Run desktop app on macOS (offline Cargo)
@@ -56,9 +72,9 @@ cd /Users/harshitghotiya/projects/Fun_Zuno/cafe-pos && npm run lint && npm test 
 cd /Users/harshitghotiya/projects/Fun_Zuno/cafe-pos && CARGO_NET_OFFLINE=true npm run test:rust
 
 # Bump Cafe POS version across package.json, package-lock.json, tauri.conf.json, and Cargo.toml
-cd /Users/harshitghotiya/projects/Fun_Zuno/cafe-pos && npm run version:bump -- 0.1.1
+cd /Users/harshitghotiya/projects/Fun_Zuno/cafe-pos && npm run version:bump -- 0.2.0
 ```
 
 ## Pending
-- Real hardware print test on the physical **TVS RP 3200 Lite** printer on Windows.
-- Verify the signed Windows `.exe` / `.msi` installer from the `cafe-v0.1.0` GitHub release on the counter PC.
+- Real hardware receipt + KOT print test on the physical **TVS RP 3200 Lite** printer on Windows.
+- Verify the signed Windows `cafe-v0.2.0` `.exe` installer upgrade path over `v0.1.1` on the counter PC.

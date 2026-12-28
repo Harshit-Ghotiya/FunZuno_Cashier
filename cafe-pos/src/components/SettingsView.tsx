@@ -1,27 +1,32 @@
-import { useEffect, useState } from 'react';
-import { RestaurantSettings, Operator } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import { Operator, Order, RestaurantSettings } from '../types';
 import { AppUpdaterController } from '../hooks/useAppUpdater';
+import { isDesktopStoreAvailable } from '../lib/desktopStore';
 import {
   isDesktopPrinterAvailable,
   listPrinters,
   PrinterInfo,
+  printKitchenTicket,
   testPrintReceipt,
 } from '../lib/printer';
-import { 
-  Building2, 
-  Printer,
-  RefreshCw,
-  Receipt, 
-  Users, 
-  Database, 
-  Download, 
-  RotateCcw, 
-  Plus, 
-  Pencil, 
-  Trash2, 
+import {
   AlertTriangle,
+  Building2,
   CheckCircle2,
-  CloudDownload
+  ChefHat,
+  CloudDownload,
+  Database,
+  Download,
+  HardDrive,
+  Pencil,
+  Plus,
+  Printer,
+  Receipt,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Upload,
+  Users,
 } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -34,9 +39,22 @@ interface SettingsViewProps {
   onSyncBundledMenu: () => void;
   onSaveSettings: (settings: RestaurantSettings) => void;
   onSaveOperators: (operators: Operator[]) => void;
-  onExportCSV: (type: 'orders' | 'history' | 'payments' | 'shifts' | 'menu' | 'customers') => void;
+  onExportCSV: (
+    type: 'orders' | 'history' | 'payments' | 'shifts' | 'menu' | 'customers'
+  ) => Promise<string> | void;
+  onExportFullBackup: () => Promise<string>;
+  onImportFullBackup: (rawJson: string) => { ok: boolean; message: string };
   onResetDemoData: () => void;
-  onShowToast: (msg: string, type: 'success' | 'warning' | 'error' | 'info') => void;
+  onShowToast: (
+    msg: string,
+    type: 'success' | 'warning' | 'error' | 'info'
+  ) => void;
+}
+
+interface PendingBackupRestore {
+  filename: string;
+  rawJson: string;
+  exportedAtLabel: string;
 }
 
 export function SettingsView({
@@ -50,28 +68,70 @@ export function SettingsView({
   onSaveSettings,
   onSaveOperators,
   onExportCSV,
+  onExportFullBackup,
+  onImportFullBackup,
   onResetDemoData,
   onShowToast,
 }: SettingsViewProps) {
-  // Local form state for settings
-  const [name, setName] = useState(settings.restaurantName || settings.name || 'Zuno Café');
+  const [name, setName] = useState(
+    settings.restaurantName || settings.name || 'Zuno Café'
+  );
   const [address, setAddress] = useState(settings.address || '');
   const [phone, setPhone] = useState(settings.phone || '');
-  const [receiptHeader, setReceiptHeader] = useState(settings.receiptHeader || '');
-  const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter || '');
-  const [kdsWarnMinutes, setKdsWarnMinutes] = useState(String(settings.kdsWarnMinutes ?? 8));
-  const [kdsLateMinutes, setKdsLateMinutes] = useState(String(settings.kdsLateMinutes ?? 15));
-  const [kdsError, setKdsError] = useState('');
-  const [registerTileStyle, setRegisterTileStyle] = useState<'photo' | 'compact'>(
-    settings.registerTileStyle ?? 'compact'
+  const [receiptHeader, setReceiptHeader] = useState(
+    settings.receiptHeader || ''
   );
+  const [receiptFooter, setReceiptFooter] = useState(
+    settings.receiptFooter || ''
+  );
+  const [kdsWarnMinutes, setKdsWarnMinutes] = useState(
+    String(settings.kdsWarnMinutes ?? 8)
+  );
+  const [kdsLateMinutes, setKdsLateMinutes] = useState(
+    String(settings.kdsLateMinutes ?? 15)
+  );
+  const [kdsError, setKdsError] = useState('');
+  const [registerTileStyle, setRegisterTileStyle] = useState<
+    'photo' | 'compact'
+  >(settings.registerTileStyle ?? 'photo');
+  const [defaultOrderType, setDefaultOrderType] = useState<
+    'takeaway' | 'dine_in'
+  >(settings.defaultOrderType ?? 'takeaway');
   const [printerName, setPrinterName] = useState(settings.printerName || '');
-  const [autoPrintOnPay, setAutoPrintOnPay] = useState(Boolean(settings.autoPrintOnPay));
+  const [autoPrintOnPay, setAutoPrintOnPay] = useState(
+    Boolean(settings.autoPrintOnPay)
+  );
+  const [autoPrintKotOnPay, setAutoPrintKotOnPay] = useState(
+    Boolean(settings.autoPrintKotOnPay)
+  );
   const [printers, setPrinters] = useState<PrinterInfo[]>([]);
   const [loadingPrinters, setLoadingPrinters] = useState(false);
   const [testingPrint, setTestingPrint] = useState(false);
+  const [testingKot, setTestingKot] = useState(false);
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const [pendingRestore, setPendingRestore] =
+    useState<PendingBackupRestore | null>(null);
+
+  const backupFileInputRef = useRef<HTMLInputElement>(null);
 
   const desktopPrinterReady = isDesktopPrinterAvailable();
+  const desktopDiskActive = isDesktopStoreAvailable();
+
+  // Keep form fields synced if settings are updated via Backup Restore or Reset
+  useEffect(() => {
+    setName(settings.restaurantName || settings.name || 'Zuno Café');
+    setAddress(settings.address || '');
+    setPhone(settings.phone || '');
+    setReceiptHeader(settings.receiptHeader || '');
+    setReceiptFooter(settings.receiptFooter || '');
+    setKdsWarnMinutes(String(settings.kdsWarnMinutes ?? 8));
+    setKdsLateMinutes(String(settings.kdsLateMinutes ?? 15));
+    setRegisterTileStyle(settings.registerTileStyle ?? 'photo');
+    setDefaultOrderType(settings.defaultOrderType ?? 'takeaway');
+    setPrinterName(settings.printerName || '');
+    setAutoPrintOnPay(Boolean(settings.autoPrintOnPay));
+    setAutoPrintKotOnPay(Boolean(settings.autoPrintKotOnPay));
+  }, [settings]);
 
   const refreshPrinters = async () => {
     if (!desktopPrinterReady) return;
@@ -91,8 +151,9 @@ export function SettingsView({
 
   useEffect(() => {
     if (desktopPrinterReady) {
-      refreshPrinters();
+      void refreshPrinters();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desktopPrinterReady]);
 
   const handleTestPrint = async () => {
@@ -104,12 +165,125 @@ export function SettingsView({
       );
       onShowToast(res.message, res.ok ? 'success' : 'warning');
     } catch (err) {
-      onShowToast(
-        err instanceof Error ? err.message : String(err),
-        'error'
-      );
+      onShowToast(err instanceof Error ? err.message : String(err), 'error');
     } finally {
       setTestingPrint(false);
+    }
+  };
+
+  const handleTestKot = async () => {
+    setTestingKot(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const sampleOrder: Order = {
+        id: 'kot-test',
+        orderNumber: 'KOT-TEST',
+        type: 'takeaway',
+        tableNumber: null,
+        guestCount: 1,
+        customerId: null,
+        customerName: null,
+        operatorId: 'op-test',
+        operatorName: 'Counter',
+        shiftId: null,
+        serviceStatus: 'sent',
+        paymentStatus: 'paid',
+        openedAt: nowIso,
+        sentAt: nowIso,
+        closedAt: null,
+        lines: [
+          {
+            id: 'kot-line-1',
+            menuItemId: 'sample-1',
+            nameSnapshot: 'Vanilla Shake',
+            basePriceCentsSnapshot: 9000,
+            quantity: 1,
+            selectedModifiers: [
+              {
+                groupId: 'mod-shake',
+                groupName: 'Shake Style',
+                optionId: 'ice-cream-shake',
+                optionName: 'Ice Cream Shake',
+                priceDeltaCents: 3000,
+              },
+            ],
+            unitPriceCentsSnapshot: 12000,
+            lineTotalCents: 12000,
+            station: 'bar',
+            addedAt: nowIso,
+            sent: true,
+            sentAt: nowIso,
+            bumpedAt: null,
+            voided: false,
+            voidReason: null,
+            voidedAt: null,
+            lineNote: '',
+            lineDiscountType: 'none',
+            lineDiscountKind: null,
+            lineDiscountValue: 0,
+            lineDiscountLabel: null,
+            lineDiscountRuleId: null,
+            lineDiscountCents: 0,
+            compReason: null,
+            approvedBy: null,
+          },
+          {
+            id: 'kot-line-2',
+            menuItemId: 'sample-2',
+            nameSnapshot: 'Margherita Pizza',
+            basePriceCentsSnapshot: 15000,
+            quantity: 1,
+            selectedModifiers: [],
+            unitPriceCentsSnapshot: 15000,
+            lineTotalCents: 15000,
+            station: 'grill',
+            addedAt: nowIso,
+            sent: true,
+            sentAt: nowIso,
+            bumpedAt: null,
+            voided: false,
+            voidReason: null,
+            voidedAt: null,
+            lineNote: 'Extra crispy',
+            lineDiscountType: 'none',
+            lineDiscountKind: null,
+            lineDiscountValue: 0,
+            lineDiscountLabel: null,
+            lineDiscountRuleId: null,
+            lineDiscountCents: 0,
+            compReason: null,
+            approvedBy: null,
+          },
+        ],
+        prepNote: 'Test kitchen token slip',
+        internalNote: '',
+        orderDiscounts: [],
+        subtotalCents: 27000,
+        lineDiscountCents: 0,
+        compCents: 0,
+        happyHourCents: 0,
+        orderDiscountCents: 0,
+        discountCents: 0,
+        serviceChargeCents: 0,
+        taxCents: 0,
+        totalDueCents: 27000,
+        amountPaidCents: 27000,
+        refundedAmountCents: 0,
+        payments: [],
+        refunds: [],
+        timeline: [],
+        reservationId: null,
+      };
+      const res = await printKitchenTicket(
+        sampleOrder,
+        { ...settings, name: name.trim() || 'Zuno Café', printerName },
+        printerName
+      );
+      onShowToast(res.message, res.ok ? 'success' : 'warning');
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : String(err), 'error');
+    } finally {
+      setTestingKot(false);
     }
   };
 
@@ -117,7 +291,9 @@ export function SettingsView({
   const [isOpModalOpen, setIsOpModalOpen] = useState(false);
   const [editingOp, setEditingOp] = useState<Operator | null>(null);
   const [opName, setOpName] = useState('');
-  const [opRole, setOpRole] = useState<'manager' | 'server' | 'cashier'>('server');
+  const [opRole, setOpRole] = useState<'manager' | 'server' | 'cashier'>(
+    'server'
+  );
   const [opPin, setOpPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [pinError, setPinError] = useState('');
@@ -125,12 +301,17 @@ export function SettingsView({
   // Reset confirmation state
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
 
-  // Save Settings handler
   const handleSaveAllSettings = () => {
     const parsedWarn = parseInt(kdsWarnMinutes, 10);
     const parsedLate = parseInt(kdsLateMinutes, 10);
 
-    if (isNaN(parsedWarn) || parsedWarn < 1 || parsedWarn > 60 || isNaN(parsedLate) || parsedLate <= parsedWarn) {
+    if (
+      isNaN(parsedWarn) ||
+      parsedWarn < 1 ||
+      parsedWarn > 60 ||
+      isNaN(parsedLate) ||
+      parsedLate <= parsedWarn
+    ) {
       setKdsError('Late must be more than Watch.');
       return;
     }
@@ -151,15 +332,16 @@ export function SettingsView({
       kdsWarnMinutes: parsedWarn,
       kdsLateMinutes: parsedLate,
       registerTileStyle,
+      defaultOrderType,
       printerName: printerName.trim(),
       autoPrintOnPay,
+      autoPrintKotOnPay,
     };
 
     onSaveSettings(updated);
     onShowToast('Settings updated successfully', 'success');
   };
 
-  // Add / Edit Operator
   const handleOpenOpModal = (op?: Operator) => {
     if (op) {
       setEditingOp(op);
@@ -169,7 +351,7 @@ export function SettingsView({
     } else {
       setEditingOp(null);
       setOpName('');
-      setOpRole('server');
+      setOpRole('cashier');
       setOpPin('1234');
     }
     setPinError('');
@@ -189,15 +371,22 @@ export function SettingsView({
     setPinError('');
 
     const words = opName.trim().split(/\s+/);
-    const initials = words.length > 1 
-      ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
-      : opName.trim().slice(0, 2).toUpperCase();
+    const initials =
+      words.length > 1
+        ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
+        : opName.trim().slice(0, 2).toUpperCase();
 
     let updated: Operator[];
     if (editingOp) {
       updated = operators.map((o) =>
         o.id === editingOp.id
-          ? { ...o, name: opName.trim(), initials, role: opRole, pin: opPin.trim() }
+          ? {
+              ...o,
+              name: opName.trim(),
+              initials,
+              role: opRole,
+              pin: opPin.trim(),
+            }
           : o
       );
     } else {
@@ -227,20 +416,122 @@ export function SettingsView({
     onShowToast('Operator removed', 'info');
   };
 
+  const handleDownloadFullBackup = async () => {
+    setExportingBackup(true);
+    try {
+      const msg = await onExportFullBackup();
+      onShowToast(msg, 'success');
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'Failed to export backup',
+        'error'
+      );
+    } finally {
+      setExportingBackup(false);
+    }
+  };
+
+  const handleBackupFileSelected = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const rawJson = await file.text();
+      let parsed: { schema?: unknown; exportedAt?: unknown; keys?: unknown };
+      try {
+        parsed = JSON.parse(rawJson) as {
+          schema?: unknown;
+          exportedAt?: unknown;
+          keys?: unknown;
+        };
+      } catch {
+        onShowToast('Selected file is not valid JSON.', 'error');
+        return;
+      }
+
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        parsed.schema !== 'cafe_pos_backup_v1' ||
+        !parsed.keys ||
+        typeof parsed.keys !== 'object'
+      ) {
+        onShowToast(
+          'Invalid backup file. Choose a Zuno Café POS .json backup.',
+          'error'
+        );
+        return;
+      }
+
+      let exportedAtLabel = 'Unknown export date';
+      if (typeof parsed.exportedAt === 'string' && parsed.exportedAt) {
+        const dt = new Date(parsed.exportedAt);
+        if (!isNaN(dt.getTime())) {
+          exportedAtLabel = dt.toLocaleString('en-IN', {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          });
+        }
+      }
+
+      setPendingRestore({
+        filename: file.name,
+        rawJson,
+        exportedAtLabel,
+      });
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'Failed to read backup file',
+        'error'
+      );
+    }
+  };
+
+  const handleConfirmRestore = () => {
+    if (!pendingRestore) return;
+    const res = onImportFullBackup(pendingRestore.rawJson);
+    setPendingRestore(null);
+    onShowToast(res.message, res.ok ? 'success' : 'error');
+  };
+
+  const handleExportCsvClick = async (
+    type: 'orders' | 'history' | 'payments' | 'shifts' | 'menu' | 'customers'
+  ) => {
+    try {
+      const res = await onExportCSV(type);
+      if (typeof res === 'string' && res) {
+        onShowToast(res, 'success');
+      }
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'CSV export failed',
+        'error'
+      );
+    }
+  };
+
   return (
     <div className="flex-1 flex flex-col p-4 lg:p-6 max-w-[1440px] w-full mx-auto overflow-y-auto">
       {/* Header */}
       <div className="flex justify-between items-center pb-4 border-b border-[#DEDFD8]">
         <div>
-          <h1 className="text-[24px] font-semibold text-[#282824] leading-tight">
+          <h1
+            id="view-title"
+            tabIndex={-1}
+            className="text-[24px] font-semibold text-[#282824] leading-tight focus:outline-none"
+          >
             Settings
           </h1>
           <p className="text-[13px] text-[#63635D] mt-0.5">
-            Printer, updates, café identity, receipts, staff access, and data backups
+            Printer, KOT slips, updates, counter defaults, staff access, and full data backups
           </p>
         </div>
 
         <button
+          type="button"
           onClick={handleSaveAllSettings}
           className="h-[40px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] transition-colors"
         >
@@ -271,10 +562,10 @@ export function SettingsView({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px] items-end">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-[13px] items-end">
             <div>
               <label className="font-medium text-[#282824] block mb-1">
-                Receipt Printer (TVS RP 3200 Lite / POS-80)
+                Receipt &amp; KOT Printer (TVS RP 3200 Lite / POS-80)
               </label>
               <div className="flex gap-2">
                 <select
@@ -298,42 +589,72 @@ export function SettingsView({
                 {desktopPrinterReady && (
                   <button
                     type="button"
-                    onClick={refreshPrinters}
+                    onClick={() => void refreshPrinters()}
                     disabled={loadingPrinters}
                     className="h-[40px] px-3 rounded border border-[#DEDFD8] bg-[#F7F6F3] hover:bg-[#EFE9DF] text-[#282824] flex items-center gap-1.5"
                     title="Refresh installed printers"
                   >
-                    <RefreshCw className={`w-4 h-4 ${loadingPrinters ? 'animate-spin' : ''}`} />
+                    <RefreshCw
+                      className={`w-4 h-4 ${loadingPrinters ? 'animate-spin' : ''}`}
+                    />
                     Refresh
                   </button>
                 )}
               </div>
             </div>
 
-            <div className="flex items-center gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <button
                 type="button"
-                onClick={handleTestPrint}
-                disabled={testingPrint}
+                onClick={() => void handleTestPrint()}
+                disabled={testingPrint || testingKot}
                 className="h-[40px] px-4 rounded-md bg-[#282824] text-white text-[13px] font-medium hover:bg-black transition-colors flex items-center gap-1.5 disabled:opacity-50"
               >
                 <Printer className="w-4 h-4" />
-                {testingPrint ? 'Printing...' : 'Test Print (80mm)'}
+                {testingPrint ? 'Printing...' : 'Test Receipt'}
               </button>
 
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoPrintOnPay}
-                  onChange={(e) => setAutoPrintOnPay(e.target.checked)}
-                  className="text-[#3D580B] focus:ring-[#3D580B]"
-                />
-                <span className="text-[13px] font-semibold text-[#282824]">
-                  Auto-print receipt after payment
-                </span>
-              </label>
+              <button
+                type="button"
+                onClick={() => void handleTestKot()}
+                disabled={testingPrint || testingKot}
+                className="h-[40px] px-4 rounded-md border border-[#DEDFD8] bg-[#F7F6F3] text-[#282824] text-[13px] font-semibold hover:bg-[#EFE9DF] transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <ChefHat className="w-4 h-4 text-[#3D580B]" />
+                {testingKot ? 'Printing KOT...' : 'Test KOT'}
+              </button>
             </div>
           </div>
+
+          <div className="pt-2 border-t border-[#DEDFD8]/70 flex flex-col sm:flex-row sm:items-center gap-4 flex-wrap">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoPrintOnPay}
+                onChange={(e) => setAutoPrintOnPay(e.target.checked)}
+                className="accent-[#3D580B] w-4 h-4"
+              />
+              <span className="text-[13px] font-semibold text-[#282824]">
+                Auto-print customer receipt after payment
+              </span>
+            </label>
+
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoPrintKotOnPay}
+                onChange={(e) => setAutoPrintKotOnPay(e.target.checked)}
+                className="accent-[#3D580B] w-4 h-4"
+              />
+              <span className="text-[13px] font-semibold text-[#282824]">
+                Auto-print kitchen token (KOT) after payment
+              </span>
+            </label>
+          </div>
+
+          <p className="text-[12px] text-[#63635D]">
+            Kitchen tokens (KOT) print rapidly in bold double-height text with item quantities, modifiers, and prep notes (no prices or logos) so the barista/kitchen counter can start immediately. Remember to click <strong>Save Changes</strong> after toggling auto-print settings.
+          </p>
         </div>
 
         {/* 0b. Signed App, Menu & Photo Updates */}
@@ -350,12 +671,12 @@ export function SettingsView({
                 updater.badgeTone === 'ok'
                   ? 'bg-[#EAF5EE] text-[#256044]'
                   : updater.badgeTone === 'info'
-                    ? 'bg-[#EDF3E4] text-[#3D580B]'
-                    : updater.badgeTone === 'warn'
-                      ? 'bg-[#FFF2D1] text-[#825400]'
-                      : updater.badgeTone === 'danger'
-                        ? 'bg-[#FDECEC] text-[#AD3030]'
-                        : 'bg-[#F7F6F3] text-[#282824]'
+                  ? 'bg-[#EDF3E4] text-[#3D580B]'
+                  : updater.badgeTone === 'warn'
+                  ? 'bg-[#FFF2D1] text-[#825400]'
+                  : updater.badgeTone === 'danger'
+                  ? 'bg-[#FDECEC] text-[#AD3030]'
+                  : 'bg-[#F7F6F3] text-[#282824]'
               }`}
             >
               {updater.badgeLabel}
@@ -383,8 +704,8 @@ export function SettingsView({
                     typeof updater.progress?.percent === 'number'
                       ? Math.max(0, Math.min(100, updater.progress.percent))
                       : updater.status === 'downloading'
-                        ? 20
-                        : 100
+                      ? 20
+                      : 100
                   }%`,
                 }}
               />
@@ -401,9 +722,13 @@ export function SettingsView({
                   className="h-[40px] px-4 rounded-md bg-[#282824] text-white text-[13px] font-semibold hover:bg-black transition-colors flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <RefreshCw
-                    className={`w-4 h-4 ${updater.status === 'checking' ? 'animate-spin' : ''}`}
+                    className={`w-4 h-4 ${
+                      updater.status === 'checking' ? 'animate-spin' : ''
+                    }`}
                   />
-                  {updater.status === 'checking' ? 'Checking...' : 'Check for Updates'}
+                  {updater.status === 'checking'
+                    ? 'Checking...'
+                    : 'Check for Updates'}
                 </button>
               )}
 
@@ -433,6 +758,150 @@ export function SettingsView({
             <span className="text-[12px] text-[#63635D] tabular-nums">
               Active catalog: {menuItemCount} items · {photoCount} dish photos
             </span>
+          </div>
+        </div>
+
+        {/* Kitchen display & Register Defaults */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
+            <h2 className="text-[17px] font-bold text-[#282824] pb-2 border-b border-[#DEDFD8]">
+              Register &amp; Counter Defaults
+            </h2>
+
+            <div className="space-y-2">
+              <span className="text-[13px] font-medium text-[#282824] block">
+                Default Order Mode
+              </span>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label
+                  className={`h-11 px-3 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${
+                    defaultOrderType === 'takeaway'
+                      ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                      : 'border-[#DEDFD8]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="default-order-mode"
+                    checked={defaultOrderType === 'takeaway'}
+                    onChange={() => setDefaultOrderType('takeaway')}
+                    className="accent-[#3D580B]"
+                  />
+                  <span>Counter / Takeaway</span>
+                </label>
+                <label
+                  className={`h-11 px-3 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${
+                    defaultOrderType === 'dine_in'
+                      ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                      : 'border-[#DEDFD8]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="default-order-mode"
+                    checked={defaultOrderType === 'dine_in'}
+                    onChange={() => setDefaultOrderType('dine_in')}
+                    className="accent-[#3D580B]"
+                  />
+                  <span>Dine-in Table</span>
+                </label>
+              </div>
+              <p className="text-[12px] text-[#63635D]">
+                Counter / Takeaway starts every new bill quickly without locking a table, and auto-advances to a fresh ticket after payment.
+              </p>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-[#DEDFD8]/70">
+              <span className="text-[13px] font-medium text-[#282824] block">
+                Menu Tile Style
+              </span>
+              <div className="grid grid-cols-2 gap-2.5">
+                <label
+                  className={`h-11 px-3 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${
+                    registerTileStyle === 'photo'
+                      ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                      : 'border-[#DEDFD8]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="tile-style"
+                    checked={registerTileStyle === 'photo'}
+                    onChange={() => setRegisterTileStyle('photo')}
+                    className="accent-[#3D580B]"
+                  />
+                  <span>Photo tiles</span>
+                </label>
+                <label
+                  className={`h-11 px-3 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${
+                    registerTileStyle === 'compact'
+                      ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                      : 'border-[#DEDFD8]'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="tile-style"
+                    checked={registerTileStyle === 'compact'}
+                    onChange={() => setRegisterTileStyle('compact')}
+                    className="accent-[#3D580B]"
+                  />
+                  <span>Compact text tiles</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
+            <h2 className="text-[17px] font-bold text-[#282824] pb-2 border-b border-[#DEDFD8]">
+              Kitchen Display Timers
+            </h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="kds-warn"
+                  className="text-[13px] font-medium text-[#282824] block mb-1"
+                >
+                  Watch after (minutes)
+                </label>
+                <input
+                  id="kds-warn"
+                  type="number"
+                  min={1}
+                  max={60}
+                  value={kdsWarnMinutes}
+                  onChange={(e) => {
+                    setKdsWarnMinutes(e.target.value);
+                    setKdsError('');
+                  }}
+                  className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="kds-late"
+                  className="text-[13px] font-medium text-[#282824] block mb-1"
+                >
+                  Late after (minutes)
+                </label>
+                <input
+                  id="kds-late"
+                  type="number"
+                  min={2}
+                  max={120}
+                  value={kdsLateMinutes}
+                  onChange={(e) => {
+                    setKdsLateMinutes(e.target.value);
+                    setKdsError('');
+                  }}
+                  className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"
+                />
+              </div>
+            </div>
+            {kdsError && <p className="text-[12px] text-[#AD3030]">{kdsError}</p>}
+            <p className="text-[12px] text-[#63635D]">
+              Controls when active kitchen tickets turn amber (Watch) and red (Late) on the Kitchen screen.
+            </p>
           </div>
         </div>
 
@@ -556,6 +1025,7 @@ export function SettingsView({
               </h2>
             </div>
             <button
+              type="button"
               onClick={() => handleOpenOpModal()}
               className="h-[34px] px-3 rounded-md bg-[#282824] text-white text-[12px] font-semibold hover:bg-black flex items-center gap-1"
             >
@@ -575,22 +1045,28 @@ export function SettingsView({
                     {op.name}
                   </span>
                   <div className="flex items-center gap-2 text-[12px] text-[#63635D] mt-0.5">
-                    <span className="capitalize font-medium">{op.role || 'Staff'}</span>
+                    <span className="capitalize font-medium">
+                      {op.role || 'Staff'}
+                    </span>
                     <span>• PIN: ••••</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => handleOpenOpModal(op)}
                     className="p-1.5 rounded text-[#63635D] hover:text-[#282824] hover:bg-[#DEDFD8]"
+                    aria-label={`Edit ${op.name}`}
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
                   {operators.length > 1 && (
                     <button
+                      type="button"
                       onClick={() => handleDeleteOperator(op.id)}
                       className="p-1.5 rounded text-[#AD3030] hover:bg-[#FDECEC]"
+                      aria-label={`Delete ${op.name}`}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -601,142 +1077,138 @@ export function SettingsView({
           </div>
         </div>
 
-        {/* Kitchen display & Register */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
-            <h2 className="text-[17px] font-bold text-[#282824] pb-2 border-b border-[#DEDFD8]">
-              Kitchen display
-            </h2>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="kds-warn" className="text-[13px] font-medium text-[#282824] block mb-1">
-                  Watch after (minutes)
-                </label>
-                <input
-                  id="kds-warn"
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={kdsWarnMinutes}
-                  onChange={(e) => {
-                    setKdsWarnMinutes(e.target.value);
-                    setKdsError('');
-                  }}
-                  className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"
-                />
-              </div>
-              <div>
-                <label htmlFor="kds-late" className="text-[13px] font-medium text-[#282824] block mb-1">
-                  Late after (minutes)
-                </label>
-                <input
-                  id="kds-late"
-                  type="number"
-                  min={2}
-                  max={120}
-                  value={kdsLateMinutes}
-                  onChange={(e) => {
-                    setKdsLateMinutes(e.target.value);
-                    setKdsError('');
-                  }}
-                  className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"
-                />
-              </div>
-            </div>
-            {kdsError && <p className="text-[12px] text-[#AD3030]">{kdsError}</p>}
-          </div>
-
-          <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
-            <h2 className="text-[17px] font-bold text-[#282824] pb-2 border-b border-[#DEDFD8]">
-              Register
-            </h2>
-            <div className="space-y-2">
-              <span className="text-[13px] font-medium text-[#282824] block">Tile style</span>
-              <div className="grid grid-cols-2 gap-2.5">
-                <label className={`h-11 px-3 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${registerTileStyle === 'photo' ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]' : 'border-[#DEDFD8]'}`}>
-                  <input
-                    type="radio"
-                    name="tile-style"
-                    checked={registerTileStyle === 'photo'}
-                    onChange={() => setRegisterTileStyle('photo')}
-                    className="accent-[#3D580B]"
-                  />
-                  <span>Photo tiles</span>
-                </label>
-                <label className={`h-11 px-3 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${registerTileStyle === 'compact' ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]' : 'border-[#DEDFD8]'}`}>
-                  <input
-                    type="radio"
-                    name="tile-style"
-                    checked={registerTileStyle === 'compact'}
-                    onChange={() => setRegisterTileStyle('compact')}
-                    className="accent-[#3D580B]"
-                  />
-                  <span>Compact text tiles</span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* 5. Backup, CSV Export & Reset */}
         <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-5">
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DEDFD8]">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DEDFD8] flex-wrap">
             <div className="flex items-center gap-2">
               <Database className="w-5 h-5 text-[#3D580B]" />
-              <h2 className="text-[17px] font-bold text-[#282824]">Data &amp; Backups</h2>
+              <h2 className="text-[17px] font-bold text-[#282824]">
+                Data, Backups &amp; Exports
+              </h2>
             </div>
-            <span className="text-[12px] text-[#63635D] tabular-nums">
-              Storage used: {Math.round(storageBytesUsed / 1024).toLocaleString('en-IN')} KB of about 5,000 KB
-            </span>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <span
+                className={`text-[12px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1.5 ${
+                  desktopDiskActive
+                    ? 'bg-[#EAF5EE] text-[#256044]'
+                    : 'bg-[#F7F6F3] border border-[#DEDFD8] text-[#282824]'
+                }`}
+              >
+                <HardDrive className="w-3.5 h-3.5" />
+                {desktopDiskActive
+                  ? 'PC Disk Storage Active (Unlimited)'
+                  : 'Browser Storage'}
+              </span>
+              <span className="text-[12px] text-[#63635D] tabular-nums">
+                {desktopDiskActive
+                  ? `${Math.max(1, Math.round(storageBytesUsed / 1024)).toLocaleString('en-IN')} KB saved on PC`
+                  : `${Math.round(storageBytesUsed / 1024).toLocaleString('en-IN')} KB of ~5,000 KB`}
+              </span>
+            </div>
           </div>
 
           <p className="text-[13px] text-[#63635D]">
-            All orders, shifts, menu edits, and settings are saved offline on this device. Export CSV backups regularly before resetting data.
+            All orders, shifts, menu edits, and settings are saved offline on this machine.
+            {desktopDiskActive
+              ? ' Automatic 14-day rolling backups are saved daily on your PC disk.'
+              : ' Download a full JSON backup before clearing browser storage or moving to another PC.'}
           </p>
+
+          {/* Full JSON Backup & Restore */}
+          <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span className="text-[14px] font-bold text-[#282824] block">
+                Full POS Backup &amp; Restore (.json)
+              </span>
+              <span className="text-[12px] text-[#63635D]">
+                Complete snapshot of orders, shift drawer history, menu items, operators, and settings.
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap shrink-0">
+              <button
+                type="button"
+                disabled={exportingBackup}
+                onClick={() => void handleDownloadFullBackup()}
+                className="h-[40px] px-4 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Download className="w-4 h-4" />
+                {exportingBackup
+                  ? 'Saving...'
+                  : 'Download Full Backup (.json)'}
+              </button>
+
+              <input
+                ref={backupFileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={(e) => void handleBackupFileSelected(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => backupFileInputRef.current?.click()}
+                className="h-[40px] px-4 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#ecebe6] transition-colors flex items-center gap-1.5"
+              >
+                <Upload className="w-4 h-4 text-[#3D580B]" />
+                Restore Backup (.json)
+              </button>
+            </div>
+          </div>
 
           {/* CSV Exports */}
           <div>
-            <span className="text-[13px] font-bold text-[#282824] block mb-2">
-              Export Records (CSV Format)
+            <span className="text-[13px] font-bold text-[#282824] block mb-1">
+              Export Records (UTF-8 Excel-Ready CSV)
+            </span>
+            <span className="text-[12px] text-[#63635D] block mb-2.5">
+              Opens cleanly in Microsoft Excel with Indian Rupee (₹) formatting.
             </span>
             <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => onExportCSV('orders')}
+                type="button"
+                onClick={() => void handleExportCsvClick('orders')}
                 className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Orders CSV
               </button>
               <button
-                onClick={() => onExportCSV('history')}
+                type="button"
+                onClick={() => void handleExportCsvClick('history')}
                 className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Order History CSV
               </button>
               <button
-                onClick={() => onExportCSV('payments')}
+                type="button"
+                onClick={() => void handleExportCsvClick('payments')}
                 className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Payments CSV
               </button>
               <button
-                onClick={() => onExportCSV('shifts')}
+                type="button"
+                onClick={() => void handleExportCsvClick('shifts')}
                 className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Shifts CSV
               </button>
               <button
-                onClick={() => onExportCSV('menu')}
+                type="button"
+                onClick={() => void handleExportCsvClick('menu')}
                 className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Menu Items CSV
               </button>
               <button
-                onClick={() => onExportCSV('customers')}
+                type="button"
+                onClick={() => void handleExportCsvClick('customers')}
                 className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
@@ -757,6 +1229,7 @@ export function SettingsView({
             </div>
 
             <button
+              type="button"
               onClick={() => setIsResetConfirmOpen(true)}
               className="h-[38px] px-4 rounded-md border border-[#AD3030] text-[#AD3030] text-[13px] font-semibold hover:bg-[#FDECEC] transition-colors flex items-center gap-1.5 shrink-0"
             >
@@ -770,7 +1243,7 @@ export function SettingsView({
       {/* Operator Add/Edit Modal */}
       {isOpModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div 
+          <div
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-sm p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -779,6 +1252,7 @@ export function SettingsView({
                 {editingOp ? 'Edit Operator' : 'New Staff Operator'}
               </h3>
               <button
+                type="button"
                 onClick={() => setIsOpModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -806,11 +1280,15 @@ export function SettingsView({
                 </label>
                 <select
                   value={opRole}
-                  onChange={(e) => setOpRole(e.target.value as any)}
+                  onChange={(e) =>
+                    setOpRole(
+                      e.target.value as 'manager' | 'server' | 'cashier'
+                    )
+                  }
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] bg-white capitalize"
                 >
-                  <option value="server">Server</option>
                   <option value="cashier">Cashier</option>
+                  <option value="server">Server</option>
                   <option value="manager">Manager</option>
                 </select>
               </div>
@@ -840,18 +1318,22 @@ export function SettingsView({
                     {showPin ? 'Hide' : 'Show'}
                   </button>
                 </div>
-                {pinError && <p className="mt-1 text-[12px] text-[#AD3030]">{pinError}</p>}
+                {pinError && (
+                  <p className="mt-1 text-[12px] text-[#AD3030]">{pinError}</p>
+                )}
               </div>
             </div>
 
             <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setIsOpModalOpen(false)}
                 className="h-[40px] px-4 rounded border border-[#DEDFD8] text-[14px]"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleSaveOperator}
                 className="h-[40px] px-5 rounded bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609]"
               >
@@ -862,10 +1344,66 @@ export function SettingsView({
         </div>
       )}
 
+      {/* Restore Full Backup Confirmation Modal */}
+      {pendingRestore && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm Backup Restore"
+            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
+            style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
+          >
+            <div className="flex items-center gap-2 text-[#825400]">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
+              <h3 className="font-semibold text-[17px] text-[#282824]">
+                Restore Full Backup?
+              </h3>
+            </div>
+
+            <div className="p-3 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] text-[12.5px] space-y-1">
+              <div className="flex justify-between gap-2">
+                <span className="text-[#63635D]">File:</span>
+                <span className="font-semibold text-[#282824] truncate">
+                  {pendingRestore.filename}
+                </span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-[#63635D]">Backup date:</span>
+                <span className="font-medium text-[#282824]">
+                  {pendingRestore.exportedAtLabel}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[13px] text-[#63635D] leading-relaxed">
+              Restoring this file will overwrite current orders, shifts, menu edits, and settings on this PC with the records from the backup. Download a backup of your current data first if needed.
+            </p>
+
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingRestore(null)}
+                className="h-[44px] px-4 rounded border border-[#DEDFD8] text-[14px] font-medium text-[#282824] hover:bg-[#F7F6F3]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRestore}
+                className="h-[44px] px-5 rounded bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609]"
+              >
+                Confirm &amp; Restore
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Reset Confirmation Dialog */}
       {isResetConfirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div 
+          <div
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -876,16 +1414,18 @@ export function SettingsView({
               </h3>
             </div>
             <p className="text-[13px] text-[#63635D]">
-              This clears all saved orders, shifts, and custom edits, and restores the default 73-item Zuno Café menu and dish photos. Export your CSVs first if you need a backup.
+              This clears all saved orders, shifts, and custom edits, and restores the default 73-item Zuno Café menu and dish photos. Download a Full JSON Backup or CSVs first if you need to keep existing records.
             </p>
             <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setIsResetConfirmOpen(false)}
                 className="h-[44px] px-4 rounded border border-[#DEDFD8] text-[14px]"
               >
                 Keep my data
               </button>
               <button
+                type="button"
                 onClick={() => {
                   onResetDemoData();
                   setIsResetConfirmOpen(false);

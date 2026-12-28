@@ -1,5 +1,4 @@
 import { Order, RestaurantSettings } from '../types';
-import { formatDateTime } from '../storage';
 import {
   CAFE_TAGLINE,
   FIRM_NAME,
@@ -31,6 +30,21 @@ function getTauriInvoke(): TauriInvoke | null {
     __TAURI_INTERNALS__?: { invoke?: TauriInvoke };
   };
   return w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke ?? null;
+}
+
+function formatSlipDateTime(isoString: string): string {
+  try {
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return isoString;
+    return d.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return isoString;
+  }
 }
 
 export function isDesktopPrinterAvailable(): boolean {
@@ -106,7 +120,7 @@ export async function printOrderReceipt(
     footerBannerRaster: HOPS_BUNNY_BANNER_RASTER,
     includeDefaultBranding: true,
     orderNumber: order.orderNumber,
-    dateText: formatDateTime(order.openedAt),
+    dateText: formatSlipDateTime(order.openedAt),
     serviceLabel,
     customerName: order.customerName || null,
     operatorName: order.operatorName || 'Counter',
@@ -141,6 +155,49 @@ export async function printOrderReceipt(
   };
 
   return invoke<PrintResult>('printer_print_receipt', {
+    printerName,
+    payload,
+  });
+}
+
+export async function printKitchenTicket(
+  order: Order,
+  settings: RestaurantSettings,
+  overridePrinterName?: string
+): Promise<PrintResult> {
+  const invoke = getTauriInvoke();
+  if (!invoke) {
+    return {
+      ok: false,
+      printerName: 'Browser Mode',
+      bytesWritten: 0,
+      message: 'Silent KOT slip printing requires the installed Zuno Café POS desktop app.',
+    };
+  }
+
+  const printerName = (overridePrinterName ?? settings.printerName ?? '').trim() || null;
+  const activeLines = order.lines.filter((l) => !l.voided);
+  const serviceLabel =
+    order.type === 'dine_in'
+      ? `TABLE ${order.tableNumber ?? 'N/A'}`
+      : 'COUNTER / TAKEAWAY';
+
+  const payload = {
+    orderNumber: order.orderNumber,
+    serviceLabel,
+    dateText: formatSlipDateTime(order.sentAt || order.closedAt || order.openedAt),
+    operatorName: order.operatorName || 'Counter',
+    customerName: order.customerName || null,
+    prepNote: order.prepNote?.trim() || null,
+    lines: activeLines.map((line) => ({
+      qty: line.quantity,
+      name: line.nameSnapshot,
+      modifiers: line.selectedModifiers.map((m) => m.optionName),
+      note: line.lineNote?.trim() || null,
+    })),
+  };
+
+  return invoke<PrintResult>('printer_print_kot', {
     printerName,
     payload,
   });

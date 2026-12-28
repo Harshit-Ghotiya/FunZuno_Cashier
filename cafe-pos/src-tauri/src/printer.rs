@@ -1,4 +1,7 @@
-use crate::escpos::{build_receipt_escpos, build_test_receipt_escpos, CafeReceiptPayload};
+use crate::escpos::{
+    build_kot_escpos, build_receipt_escpos, build_test_receipt_escpos, CafeReceiptPayload,
+    KotPayload,
+};
 use crate::receipt_rasters::DEFAULT_CAFE_NAME;
 use serde::Serialize;
 
@@ -21,6 +24,109 @@ pub struct PrintResult {
     pub message: String,
 }
 
+pub fn is_preferred_thermal_printer(name: &str) -> bool {
+    let lower = name.trim().to_ascii_lowercase();
+    lower.contains("tvs")
+        || lower.contains("rp 3200")
+        || lower.contains("rp3200")
+        || lower.contains("rp-3200")
+        || lower.contains("thermal")
+        || lower.contains("escpos")
+        || lower.contains("pos-")
+        || lower.contains("pos ")
+}
+
+/// Detect Windows/OS virtual document printers (Microsoft Print to PDF, OneNote, XPS, Fax)
+/// that reject or hang on raw ESC/POS byte streams, returning a clear operator guidance message.
+pub fn detect_virtual_printer_warning(name: &str) -> Option<String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let is_virtual = lower.contains("print to pdf")
+        || lower.contains("xps document writer")
+        || lower.contains("onenote")
+        || lower == "fax"
+        || lower.contains("shared fax")
+        || lower == "adobe pdf"
+        || lower.contains("pdf printer");
+
+    if is_virtual {
+        Some(format!(
+            "'{trimmed}' is a virtual document printer, not an 80mm thermal receipt printer. Select your TVS RP 3200 Lite USB printer in Settings -> TVS Thermal Printer."
+        ))
+    } else {
+        None
+    }
+}
+
+pub fn resolve_target_printer_name(
+    requested: Option<&str>,
+    default_printer: Option<String>,
+) -> Result<String, String> {
+    if let Some(explicit) = requested.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(virtual_msg) = detect_virtual_printer_warning(explicit) {
+            return Err(virtual_msg);
+        }
+        return Ok(explicit.to_string());
+    }
+
+    let Some(def) = default_printer
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    else {
+        return Err(
+            "No printer selected and no system default printer is configured. Open Settings -> TVS Thermal Printer and select your TVS RP 3200 Lite printer.".to_string()
+        );
+    };
+
+    if detect_virtual_printer_warning(&def).is_some() {
+        return Err(format!(
+            "Windows default printer is '{def}', which saves documents instead of printing 80mm thermal slips. Open Settings -> TVS Thermal Printer and select your TVS RP 3200 Lite USB printer."
+        ));
+    }
+
+    Ok(def)
+}
+
+pub fn validate_printer_buffer_bounds(
+    returned_bytes: usize,
+    count: usize,
+    struct_size: usize,
+) -> Result<usize, String> {
+    if count == 0 {
+        return Ok(0);
+    }
+    if struct_size == 0 {
+        return Err("Invalid Win32 PRINTER_INFO_2W struct size".to_string());
+    }
+    let required_bytes = count
+        .checked_mul(struct_size)
+        .ok_or_else(|| "Win32 printer enumeration buffer size overflow".to_string())?;
+    if returned_bytes < required_bytes {
+        return Err(format!(
+            "Win32 printer spooler buffer too small ({returned_bytes} bytes < {required_bytes} required for {count} printers)"
+        ));
+    }
+    Ok(count)
+}
+
+pub fn sort_printer_list(list: &mut [PrinterInfo]) {
+    list.sort_by(|a, b| {
+        let a_virtual = a.status == "VIRTUAL_PRINTER";
+        let b_virtual = b.status == "VIRTUAL_PRINTER";
+        let a_tvs = is_preferred_thermal_printer(&a.name);
+        let b_tvs = is_preferred_thermal_printer(&b.name);
+        a_virtual
+            .cmp(&b_virtual)
+            .then(b_tvs.cmp(&a_tvs))
+            .then(b.is_ready.cmp(&a.is_ready))
+            .then(b.is_default.cmp(&a.is_default))
+            .then(a.name.cmp(&b.name))
+    });
+}
+
 #[cfg(target_os = "windows")]
 mod os_impl {
     use super::*;
@@ -35,6 +141,8 @@ mod os_impl {
         PRINTER_STATUS_PAPER_JAM, PRINTER_STATUS_PAPER_OUT, PRINTER_STATUS_PAPER_PROBLEM,
         PRINTER_STATUS_PAUSED, PRINTER_STATUS_SERVER_OFFLINE, PRINTER_STATUS_USER_INTERVENTION,
     };
+
+    const _: () = assert!(std::mem::align_of::<u64>() >= std::mem::align_of::<PRINTER_INFO_2W>());
 
     struct PrinterHandle(HANDLE);
 
@@ -57,15 +165,15 @@ mod os_impl {
 
     // SAFETY: Caller must provide either a null pointer or a valid NUL-terminated
     // UTF-16 buffer allocated by Win32 `EnumPrintersW` / `GetPrinterW`. Length is
-    // bounded to MAX_PRINTER_NAME_UTF16 so a corrupted spooler buffer cannot walk
-    // unbounded memory.
+    // strictly bounded to MAX_PWSTR_UTF16_UNITS (4096) so a corrupted spooler buffer
+    // can never trigger an unbounded memory scan.
     unsafe fn pwstr_to_string(ptr: *const u16) -> String {
-        const MAX_PRINTER_NAME_UTF16: usize = 1024;
+        const MAX_PWSTR_UTF16_UNITS: usize = 4096;
         if ptr.is_null() {
             return String::new();
         }
         let mut len = 0usize;
-        while len < MAX_PRINTER_NAME_UTF16 && *ptr.add(len) != 0 {
+        while len < MAX_PWSTR_UTF16_UNITS && *ptr.add(len) != 0 {
             len += 1;
         }
         OsString::from_wide(std::slice::from_raw_parts(ptr, len))
@@ -109,7 +217,7 @@ mod os_impl {
                 "PAUSED".to_string(),
                 false,
                 Some(
-                    "Windows print queue is paused. Resume printer in Devices & Printers."
+                    "Windows print queue is paused. Resume printer in Printers & Scanners."
                         .to_string(),
                 ),
             );
@@ -135,7 +243,7 @@ mod os_impl {
         let mut needed: u32 = 0;
         unsafe {
             GetDefaultPrinterW(std::ptr::null_mut(), &mut needed);
-            if needed == 0 {
+            if needed == 0 || needed > 4096 {
                 return None;
             }
             let mut buf = vec![0u16; needed as usize];
@@ -211,14 +319,10 @@ mod os_impl {
                 }
             }
 
-            let actual_bytes = buf.len().saturating_mul(std::mem::size_of::<u64>());
+            let returned_bytes = buf.len().saturating_mul(std::mem::size_of::<u64>());
             let struct_size = std::mem::size_of::<PRINTER_INFO_2W>();
-            let max_entries = if struct_size > 0 {
-                actual_bytes / struct_size
-            } else {
-                0
-            };
-            let count = (returned as usize).min(max_entries);
+            let count =
+                validate_printer_buffer_bounds(returned_bytes, returned as usize, struct_size)?;
             let slice = std::slice::from_raw_parts(buf.as_ptr() as *const PRINTER_INFO_2W, count);
 
             let mut list: Vec<PrinterInfo> = slice
@@ -232,7 +336,12 @@ mod os_impl {
                         .as_deref()
                         .map(|d| d.eq_ignore_ascii_case(&name))
                         .unwrap_or(false);
-                    let (status, is_ready, warning) = decode_status(info.Status, info.Attributes);
+                    let (status, is_ready, warning) =
+                        if let Some(virtual_warn) = detect_virtual_printer_warning(&name) {
+                            ("VIRTUAL_PRINTER".to_string(), false, Some(virtual_warn))
+                        } else {
+                            decode_status(info.Status, info.Attributes)
+                        };
                     Some(PrinterInfo {
                         name,
                         is_default,
@@ -243,26 +352,13 @@ mod os_impl {
                 })
                 .collect();
 
-            list.sort_by(|a, b| {
-                let a_tvs = a.name.to_ascii_lowercase().contains("tvs");
-                let b_tvs = b.name.to_ascii_lowercase().contains("tvs");
-                b_tvs
-                    .cmp(&a_tvs)
-                    .then(b.is_default.cmp(&a.is_default))
-                    .then(a.name.cmp(&b.name))
-            });
-
+            sort_printer_list(&mut list);
             Ok(list)
         }
     }
 
     pub fn send_raw(printer_name: Option<&str>, bytes: &[u8]) -> Result<PrintResult, String> {
-        let target = match printer_name.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(name) => name.to_string(),
-            None => get_default_printer_name().ok_or_else(|| {
-                "No printer selected and no Windows default printer is configured. Choose your TVS printer in Settings.".to_string()
-            })?,
-        };
+        let target = resolve_target_printer_name(printer_name, get_default_printer_name())?;
 
         let wide_name = to_wide_null(&target);
         let mut raw_handle: HANDLE = std::ptr::null_mut();
@@ -271,7 +367,7 @@ mod os_impl {
                 || raw_handle.is_null()
             {
                 return Err(format!(
-                    "Could not open printer '{target}' (Win32 error {}). Verify printer name and USB connection.",
+                    "Could not open printer '{target}' (Win32 error {}). Verify your TVS RP 3200 Lite USB connection and printer selection in Settings.",
                     GetLastError()
                 ));
             }
@@ -289,19 +385,23 @@ mod os_impl {
                     info_bytes.min(u32::MAX as usize) as u32,
                     &mut needed,
                 ) != 0
-                    && info_bytes >= std::mem::size_of::<PRINTER_INFO_2W>()
+                    && validate_printer_buffer_bounds(
+                        info_bytes,
+                        1,
+                        std::mem::size_of::<PRINTER_INFO_2W>(),
+                    )
+                    .is_ok()
                 {
                     let info = &*(info_buf.as_ptr() as *const PRINTER_INFO_2W);
                     let (_status, is_ready, warning) = decode_status(info.Status, info.Attributes);
                     if !is_ready {
-                        return Err(warning.unwrap_or_else(|| {
-                            format!("Printer '{target}' is not ready.")
-                        }));
+                        return Err(warning
+                            .unwrap_or_else(|| format!("Printer '{target}' is not ready.")));
                     }
                 }
             }
 
-            let mut doc_name = to_wide_null("Zuno Cafe POS Receipt");
+            let mut doc_name = to_wide_null("Zuno Cafe POS Slip");
             let mut datatype = to_wide_null("RAW");
             let doc_info = DOC_INFO_1W {
                 pDocName: doc_name.as_mut_ptr(),
@@ -312,7 +412,7 @@ mod os_impl {
             let job_id = StartDocPrinterW(handle.0, 1, &doc_info);
             if job_id == 0 {
                 return Err(format!(
-                    "Printer '{target}' rejected raw ESC/POS job (Win32 error {}).",
+                    "Printer '{target}' rejected raw ESC/POS data (Win32 error {}). Select your TVS RP 3200 Lite thermal printer in Settings.",
                     GetLastError()
                 ));
             }
@@ -341,7 +441,7 @@ mod os_impl {
                     EndPagePrinter(handle.0);
                     EndDocPrinter(handle.0);
                     return Err(format!(
-                        "Failed writing receipt bytes to '{target}' (Win32 error {err})."
+                        "Failed writing thermal slip bytes to '{target}' (Win32 error {err})."
                     ));
                 }
                 if written == 0 {
@@ -397,15 +497,18 @@ mod os_impl {
                 };
                 let lower = trimmed.to_ascii_lowercase();
                 let is_disabled = lower.contains("disabled") || lower.contains("offline");
-                let (status, is_ready, warning) = if is_disabled {
-                    (
-                        "OFFLINE".to_string(),
-                        false,
-                        Some("Printer queue is disabled or offline in CUPS.".to_string()),
-                    )
-                } else {
-                    ("READY".to_string(), true, None)
-                };
+                let (status, is_ready, warning) =
+                    if let Some(virtual_warn) = detect_virtual_printer_warning(name) {
+                        ("VIRTUAL_PRINTER".to_string(), false, Some(virtual_warn))
+                    } else if is_disabled {
+                        (
+                            "OFFLINE".to_string(),
+                            false,
+                            Some("Printer queue is disabled or offline in CUPS.".to_string()),
+                        )
+                    } else {
+                        ("READY".to_string(), true, None)
+                    };
                 list.push(PrinterInfo {
                     name: name.to_string(),
                     is_default: false,
@@ -423,24 +526,20 @@ mod os_impl {
                 }
             }
         }
-        list.sort_by(|a, b| b.is_default.cmp(&a.is_default).then(a.name.cmp(&b.name)));
+        sort_printer_list(&mut list);
         Ok(list)
     }
 
     pub fn send_raw(printer_name: Option<&str>, bytes: &[u8]) -> Result<PrintResult, String> {
-        let target = match printer_name.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(name) => name.to_string(),
-            None => list_printers()?
-                .into_iter()
-                .find(|p| p.is_default)
-                .map(|p| p.name)
-                .ok_or_else(|| {
-                    "No printer selected and no default CUPS printer is configured. Choose a printer in Settings.".to_string()
-                })?,
-        };
+        let default_cups = list_printers()?
+            .into_iter()
+            .find(|p| p.is_default)
+            .map(|p| p.name);
+        let target = resolve_target_printer_name(printer_name, default_cups)?;
+        let _ = validate_printer_buffer_bounds(bytes.len(), 1, 1)?;
 
         let mut child = Command::new("lp")
-            .args(["-d", &target, "-o", "raw", "-t", "Zuno Cafe POS Receipt"])
+            .args(["-d", &target, "-o", "raw", "-t", "Zuno Cafe POS Slip"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -460,7 +559,10 @@ mod os_impl {
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
             return Err(if stderr.is_empty() {
-                format!("CUPS rejected print job for '{target}' (exit {}).", output.status)
+                format!(
+                    "CUPS rejected print job for '{target}' (exit {}).",
+                    output.status
+                )
             } else {
                 format!("Printer '{target}' error: {stderr}")
             });
@@ -494,6 +596,17 @@ pub async fn printer_print_receipt(
 }
 
 #[tauri::command]
+pub async fn printer_print_kot(
+    printer_name: Option<String>,
+    payload: KotPayload,
+) -> Result<PrintResult, String> {
+    let bytes = build_kot_escpos(&payload)?;
+    tauri::async_runtime::spawn_blocking(move || os_impl::send_raw(printer_name.as_deref(), &bytes))
+        .await
+        .map_err(|e| format!("KOT print spooler task failed: {e}"))?
+}
+
+#[tauri::command]
 pub async fn printer_test_print(
     printer_name: Option<String>,
     shop_name: Option<String>,
@@ -502,4 +615,77 @@ pub async fn printer_test_print(
     tauri::async_runtime::spawn_blocking(move || os_impl::send_raw(printer_name.as_deref(), &bytes))
         .await
         .map_err(|e| format!("Test print task failed: {e}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_windows_virtual_document_printers_and_guides_to_tvs_rp_3200() {
+        for virtual_name in [
+            "Microsoft Print to PDF",
+            "Microsoft XPS Document Writer",
+            "OneNote for Windows 10",
+            "OneNote (Desktop)",
+            "Send To OneNote 2016",
+            "Fax",
+        ] {
+            let warn = detect_virtual_printer_warning(virtual_name)
+                .unwrap_or_else(|| panic!("expected virtual warning for {virtual_name}"));
+            assert!(warn.contains("TVS RP 3200 Lite"));
+
+            // Both explicit selection and OS default fallback must reject virtual printers cleanly
+            assert!(resolve_target_printer_name(Some(virtual_name), None).is_err());
+            let def_err =
+                resolve_target_printer_name(None, Some(virtual_name.to_string())).unwrap_err();
+            assert!(def_err.contains("TVS RP 3200 Lite"));
+        }
+
+        assert!(detect_virtual_printer_warning("TVS RP 3200 Lite").is_none());
+        assert_eq!(
+            resolve_target_printer_name(None, Some("TVS RP 3200 Lite".to_string())).unwrap(),
+            "TVS RP 3200 Lite"
+        );
+    }
+
+    #[test]
+    fn printer_buffer_bounds_rejects_truncated_or_overflowing_win32_buffers() {
+        assert_eq!(validate_printer_buffer_bounds(0, 0, 168).unwrap(), 0);
+        assert_eq!(validate_printer_buffer_bounds(336, 2, 168).unwrap(), 2);
+        assert!(validate_printer_buffer_bounds(335, 2, 168).is_err());
+        assert!(validate_printer_buffer_bounds(128, 1, 0).is_err());
+        assert!(validate_printer_buffer_bounds(1024, usize::MAX, 168).is_err());
+    }
+
+    #[test]
+    fn printer_sorting_prioritizes_tvs_thermal_above_virtual_default_printers() {
+        let mut printers = vec![
+            PrinterInfo {
+                name: "Microsoft Print to PDF".to_string(),
+                is_default: true,
+                status: "VIRTUAL_PRINTER".to_string(),
+                is_ready: false,
+                warning: detect_virtual_printer_warning("Microsoft Print to PDF"),
+            },
+            PrinterInfo {
+                name: "HP LaserJet".to_string(),
+                is_default: false,
+                status: "READY".to_string(),
+                is_ready: true,
+                warning: None,
+            },
+            PrinterInfo {
+                name: "TVS RP 3200 Lite".to_string(),
+                is_default: false,
+                status: "READY".to_string(),
+                is_ready: true,
+                warning: None,
+            },
+        ];
+        sort_printer_list(&mut printers);
+        assert_eq!(printers[0].name, "TVS RP 3200 Lite");
+        assert_eq!(printers[1].name, "HP LaserJet");
+        assert_eq!(printers[2].name, "Microsoft Print to PDF");
+    }
 }

@@ -5,6 +5,7 @@ use tauri_plugin_window_state::StateFlags;
 mod escpos;
 mod printer;
 mod receipt_rasters;
+mod store;
 #[cfg(desktop)]
 mod updater;
 
@@ -88,11 +89,13 @@ fn app_runtime_info(app: tauri::AppHandle) -> RuntimeInfo {
 pub fn run() {
     let window_flags = StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED;
 
-    let mut builder = tauri::Builder::default().plugin(
-        tauri_plugin_window_state::Builder::new()
-            .with_state_flags(window_flags)
-            .build(),
-    );
+    let mut builder = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(window_flags)
+                .build(),
+        )
+        .manage(store::StoreState::default());
 
     #[cfg(desktop)]
     {
@@ -120,8 +123,15 @@ pub fn run() {
             updater::app_check_update,
             #[cfg(desktop)]
             updater::app_install_update,
+            store::store_load_all,
+            store::store_write_key,
+            store::store_write_batch,
+            store::store_remove_key,
+            store::store_save_export,
+            store::store_save_rolling_backup,
             printer::printer_list,
             printer::printer_print_receipt,
+            printer::printer_print_kot,
             printer::printer_test_print,
         ])
         .run(tauri::generate_context!())

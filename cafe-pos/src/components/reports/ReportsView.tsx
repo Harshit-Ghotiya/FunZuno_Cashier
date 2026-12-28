@@ -17,11 +17,17 @@ import {
   closedOrdersInRange,
   computePeriodReport,
   generateReportCSV,
-  orderBusinessDateKey,
   percentDelta,
 } from '../../lib/reports';
-import { addDaysKey, dateKey, formatDateShort, formatHourLabel, formatMonthDay } from '../../lib/time';
+import {
+  addDaysKey,
+  dateKey,
+  formatDateShort,
+  formatHourLabel,
+  formatMonthDay,
+} from '../../lib/time';
 import { formatCents } from '../../lib/totals';
+import { exportCsvContent } from '../../storage';
 import { BarChart } from './BarChart';
 import { ChartCard } from './ChartCard';
 import { HBarChart } from './HBarChart';
@@ -37,17 +43,28 @@ interface ReportsViewProps {
   categories: Category[];
   settings: RestaurantSettings;
   initialZOpen?: boolean;
+  onShowToast?: (
+    msg: string,
+    type?: 'info' | 'success' | 'warning' | 'error'
+  ) => void;
 }
 
-type RangeKey = 'today' | 'yesterday' | 'last7' | 'last14' | 'custom';
+type RangeKey = 'today' | 'yesterday' | 'last7' | 'last30' | 'custom';
 
-const CATEGORY_COLORS: Record<string, string> = {
-  starters: '#3D580B',
-  mains: '#282824',
-  sides: '#7A8F4E',
-  drinks: '#825400',
-  desserts: '#A4502F',
-};
+const PALETTE = [
+  '#3D580B',
+  '#282824',
+  '#1F6FEB',
+  '#825400',
+  '#A4502F',
+  '#256044',
+  '#7A8F4E',
+  '#5C4D7D',
+];
+
+function colorForCategory(index: number): string {
+  return PALETTE[index % PALETTE.length];
+}
 
 export function ReportsView({
   orders,
@@ -57,42 +74,39 @@ export function ReportsView({
   categories,
   settings,
   initialZOpen = false,
+  onShowToast,
 }: ReportsViewProps) {
   const today = dateKey(new Date());
   const yesterday = addDaysKey(today, -1);
-  const minDate = addDaysKey(today, -14);
 
-  const allOrders = useMemo(
-    () => [...orderHistory, ...orders],
-    [orderHistory, orders]
-  );
+  const allOrders = useMemo(() => {
+    const byId = new Map<string, Order>();
+    for (const o of orderHistory) {
+      byId.set(o.id, o);
+    }
+    for (const o of orders) {
+      byId.set(o.id, o);
+    }
+    return Array.from(byId.values());
+  }, [orderHistory, orders]);
 
-  const todayClosedCount = useMemo(
-    () =>
-      orders.filter(
-        (o) => o.serviceStatus === 'closed' && orderBusinessDateKey(o) === today
-      ).length,
-    [orders, today]
-  );
-
-  const [range, setRange] = useState<RangeKey>(() =>
-    todayClosedCount >= 5 ? 'today' : 'yesterday'
-  );
-  const [customFrom, setCustomFrom] = useState(addDaysKey(today, -7));
-  const [customTo, setCustomTo] = useState(yesterday);
+  // Always default to Today so opening Reports immediately displays live counter revenue
+  const [range, setRange] = useState<RangeKey>('today');
+  const [customFrom, setCustomFrom] = useState(addDaysKey(today, -6));
+  const [customTo, setCustomTo] = useState(today);
   const [topMetric, setTopMetric] = useState<'qty' | 'rev'>('qty');
   const [zOpen, setZOpen] = useState(initialZOpen);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const { fromKey, toKey, prevFromKey, prevToKey, prevLabel, dateError } =
     useMemo(() => {
       if (range === 'today') {
-        const prev = addDaysKey(today, -7);
         return {
           fromKey: today,
           toKey: today,
-          prevFromKey: prev,
-          prevToKey: prev,
-          prevLabel: `vs ${formatDateShort(prev)}`,
+          prevFromKey: yesterday,
+          prevToKey: yesterday,
+          prevLabel: 'vs yesterday',
           dateError: '',
         };
       }
@@ -108,10 +122,10 @@ export function ReportsView({
         };
       }
       if (range === 'last7') {
-        const f = addDaysKey(today, -7);
-        const t = yesterday;
-        const pf = addDaysKey(today, -14);
-        const pt = addDaysKey(today, -8);
+        const f = addDaysKey(today, -6);
+        const t = today;
+        const pf = addDaysKey(today, -13);
+        const pt = addDaysKey(today, -7);
         return {
           fromKey: f,
           toKey: t,
@@ -121,15 +135,15 @@ export function ReportsView({
           dateError: '',
         };
       }
-      if (range === 'last14') {
-        const f = addDaysKey(today, -14);
-        const t = yesterday;
+      if (range === 'last30') {
+        const f = addDaysKey(today, -29);
+        const t = today;
         return {
           fromKey: f,
           toKey: t,
-          prevFromKey: addDaysKey(today, -28),
-          prevToKey: addDaysKey(today, -15),
-          prevLabel: 'vs prior 14 days',
+          prevFromKey: addDaysKey(today, -59),
+          prevToKey: addDaysKey(today, -30),
+          prevLabel: 'vs prior 30 days',
           dateError: '',
         };
       }
@@ -170,105 +184,200 @@ export function ReportsView({
     [allOrders, prevFromKey, prevToKey, menuItems, categories]
   );
 
-  const openOrdersToday = useMemo(
+  const rangeOrders = useMemo(
+    () => closedOrdersInRange(allOrders, fromKey, toKey),
+    [allOrders, fromKey, toKey]
+  );
+
+  const unpaidOpenOrders = useMemo(
     () =>
       orders.filter(
         (o) =>
           o.serviceStatus !== 'closed' &&
           o.serviceStatus !== 'canceled' &&
+          o.paymentStatus !== 'paid' &&
+          o.paymentStatus !== 'partially_refunded' &&
           o.lines.some((l) => !l.voided)
       ),
     [orders]
   );
 
-  const handleExportCSV = () => {
-    const csv = generateReportCSV(allOrders, fromKey, toKey, menuItems, categories);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `counter_report_${fromKey}_${toKey}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const handleExportCSV = async () => {
+    setExportingCsv(true);
+    try {
+      const csv = generateReportCSV(
+        allOrders,
+        fromKey,
+        toKey,
+        menuItems,
+        categories
+      );
+      const msg = await exportCsvContent(
+        `zuno_cafe_sales_${fromKey}_${toKey}.csv`,
+        csv
+      );
+      onShowToast?.(msg, 'success');
+    } catch (err) {
+      onShowToast?.(
+        err instanceof Error ? err.message : 'Failed to export sales CSV',
+        'error'
+      );
+    } finally {
+      setExportingCsv(false);
+    }
   };
 
   const kpis = [
     {
-      label: 'Net sales',
+      label: range === 'today' ? "Today's Sales" : 'Net Sales',
       value: formatCents(current.netCents),
+      sub: `${current.checks} ${current.checks === 1 ? 'order' : 'orders'}`,
       delta: percentDelta(current.netCents, previous.netCents),
       invertGood: false,
+      highlight: true,
     },
     {
-      label: 'Checks',
+      label: 'Orders',
       value: String(current.checks),
+      sub: `${current.takeawayChecks} takeaway · ${current.dineInChecks} dine-in`,
       delta: percentDelta(current.checks, previous.checks),
       invertGood: false,
+      highlight: false,
     },
     {
-      label: 'Covers',
-      value: String(current.covers),
-      delta: percentDelta(current.covers, previous.covers),
+      label: 'Cash',
+      value: formatCents(current.cashPaymentsCents),
+      sub: `${current.cashPaymentsCount} ${current.cashPaymentsCount === 1 ? 'payment' : 'payments'}`,
+      delta: percentDelta(current.cashPaymentsCents, previous.cashPaymentsCents),
       invertGood: false,
+      highlight: false,
     },
     {
-      label: 'Average check',
+      label: 'UPI',
+      value: formatCents(current.upiPaymentsCents),
+      sub: `${current.upiPaymentsCount} ${current.upiPaymentsCount === 1 ? 'payment' : 'payments'}`,
+      delta: percentDelta(current.upiPaymentsCents, previous.upiPaymentsCents),
+      invertGood: false,
+      highlight: false,
+    },
+    {
+      label: 'Card',
+      value: formatCents(current.cardPaymentsCents),
+      sub: `${current.cardPaymentsCount} ${current.cardPaymentsCount === 1 ? 'payment' : 'payments'}`,
+      delta: percentDelta(current.cardPaymentsCents, previous.cardPaymentsCents),
+      invertGood: false,
+      highlight: false,
+    },
+    {
+      label: 'Average Order',
       value: formatCents(current.avgCheckCents),
+      sub: 'Per paid order',
       delta: percentDelta(current.avgCheckCents, previous.avgCheckCents),
       invertGood: false,
+      highlight: false,
     },
     {
-      label: 'Gross sales',
+      label: 'Gross Sales',
       value: formatCents(current.grossCents),
+      sub: 'Before discounts',
       delta: percentDelta(current.grossCents, previous.grossCents),
       invertGood: false,
+      highlight: false,
     },
     {
-      label: 'Discounts & comps',
+      label: 'Discounts & Comps',
       value: formatCents(current.discountsTotalCents),
-      delta: percentDelta(current.discountsTotalCents, previous.discountsTotalCents),
+      sub: current.refundsCount > 0 ? `Refunds: ${formatCents(current.refundsCents)}` : 'Offers & comps',
+      delta: percentDelta(
+        current.discountsTotalCents,
+        previous.discountsTotalCents
+      ),
       invertGood: true,
-    },
-    {
-      label: 'Average per cover',
-      value: formatCents(current.avgCoverCents),
-      delta: percentDelta(current.avgCoverCents, previous.avgCoverCents),
-      invertGood: false,
-    },
-    {
-      label: 'Table turns',
-      value: String(current.tableTurns),
-      delta: percentDelta(current.tableTurns, previous.tableTurns),
-      invertGood: false,
+      highlight: false,
     },
   ];
 
   const busiestHour = useMemo(() => {
-    let best = current.hourly[0];
+    let best = current.hourly[0] || { hour: 12, avgNetCents: 0, totalNetCents: 0, checks: 0 };
     for (const h of current.hourly) {
       if (h.avgNetCents > best.avgNetCents) best = h;
     }
     const totalHourly = current.hourly.reduce((s, h) => s + h.avgNetCents, 0);
-    const pct = totalHourly > 0 ? Math.round((best.avgNetCents * 100) / totalHourly) : 0;
+    const pct =
+      totalHourly > 0 ? Math.round((best.avgNetCents * 100) / totalHourly) : 0;
     return { hour: best.hour, avgNetCents: best.avgNetCents, pct };
   }, [current.hourly]);
 
-  const totalTenders = current.cardPaymentsCents + current.cashPaymentsCents;
-  const cardPct = totalTenders > 0 ? Math.round((current.cardPaymentsCents * 100) / totalTenders) : 0;
-  const cashPct = totalTenders > 0 ? 100 - cardPct : 0;
+  const totalPaymentsCount =
+    current.cashPaymentsCount +
+    current.upiPaymentsCount +
+    current.cardPaymentsCount;
+  const totalTenders =
+    current.cashPaymentsCents +
+    current.upiPaymentsCents +
+    current.cardPaymentsCents;
+  const cashPct =
+    totalTenders > 0
+      ? Math.round((current.cashPaymentsCents * 100) / totalTenders)
+      : 0;
+  const upiPct =
+    totalTenders > 0
+      ? Math.round((current.upiPaymentsCents * 100) / totalTenders)
+      : 0;
+  const cardPct =
+    totalTenders > 0 ? Math.max(0, 100 - cashPct - upiPct) : 0;
 
   const topSellers =
     topMetric === 'qty' ? current.topSellersByQty : current.topSellersByRev;
 
+  const visibleCategoryMix = useMemo(() => {
+    const withSales = current.categoryMix.filter(
+      (c) => c.itemsSold > 0 || c.netCents > 0
+    );
+    return withSales.length > 0 ? withSales : current.categoryMix.slice(0, 6);
+  }, [current.categoryMix]);
+
   const discountRows = [
-    { label: 'Happy hour', count: closedOrdersInRange(allOrders, fromKey, toKey).filter((o) => o.happyHourCents > 0).length, amount: current.happyHourCents, isDanger: false },
-    { label: 'Item discounts', count: closedOrdersInRange(allOrders, fromKey, toKey).filter((o) => o.lineDiscountCents - o.happyHourCents > 0).length, amount: current.itemDiscountCents, isDanger: false },
-    { label: 'Comps', count: current.compReasons.reduce((s, r) => s + r.count, 0), amount: current.compCents, isDanger: true },
-    { label: 'Staff discounts', count: closedOrdersInRange(allOrders, fromKey, toKey).filter((o) => o.orderDiscounts.some((d) => d.source === 'manual')).length, amount: current.staffDiscountCents, isDanger: false },
-    { label: 'Coupons', count: closedOrdersInRange(allOrders, fromKey, toKey).filter((o) => o.orderDiscounts.some((d) => d.source === 'coupon')).length, amount: current.couponDiscountCents, isDanger: false },
-    { label: 'Voids (after send)', count: current.voidsCount, amount: current.voidsCents, isDanger: true },
+    {
+      label: 'Scheduled offers',
+      count: rangeOrders.filter((o) => o.happyHourCents > 0).length,
+      amount: current.happyHourCents,
+      isDanger: false,
+    },
+    {
+      label: 'Item discounts',
+      count: rangeOrders.filter((o) => o.lineDiscountCents - o.happyHourCents > 0).length,
+      amount: current.itemDiscountCents,
+      isDanger: false,
+    },
+    {
+      label: 'Comps',
+      count: current.compReasons.reduce((s, r) => s + r.count, 0),
+      amount: current.compCents,
+      isDanger: true,
+    },
+    {
+      label: 'Manual discounts',
+      count: rangeOrders.filter((o) =>
+        o.orderDiscounts.some((d) => d.source === 'manual')
+      ).length,
+      amount: current.staffDiscountCents,
+      isDanger: false,
+    },
+    {
+      label: 'Coupons',
+      count: rangeOrders.filter((o) =>
+        o.orderDiscounts.some((d) => d.source === 'coupon')
+      ).length,
+      amount: current.couponDiscountCents,
+      isDanger: false,
+    },
+    {
+      label: 'Voided items (after send)',
+      count: current.voidsCount,
+      amount: current.voidsCents,
+      isDanger: true,
+    },
   ];
 
   return (
@@ -281,10 +390,10 @@ export function ReportsView({
             tabIndex={-1}
             className="font-serif font-semibold text-[24px] leading-tight text-[#282824] focus:outline-none"
           >
-            Reports
+            Sales Reports
           </h1>
           <p className="mt-1 text-[13px] text-[#63635D]">
-            Sales, item mix and tenders from closed checks. Open checks are not counted until they close.
+            Live Zuno Café sales, Cash vs UPI vs Card totals, order volume, and top-selling items.
           </p>
         </div>
 
@@ -295,7 +404,7 @@ export function ReportsView({
                 { id: 'today', label: 'Today' },
                 { id: 'yesterday', label: 'Yesterday' },
                 { id: 'last7', label: 'Last 7 days' },
-                { id: 'last14', label: 'Last 14 days' },
+                { id: 'last30', label: 'Last 30 days' },
                 { id: 'custom', label: 'Custom' },
               ] as const
             ).map((opt) => (
@@ -304,7 +413,7 @@ export function ReportsView({
                 type="button"
                 aria-pressed={range === opt.id}
                 onClick={() => setRange(opt.id)}
-                className={`h-10 px-3 rounded-md text-[13px] font-semibold ${
+                className={`h-10 px-3 rounded-md text-[13px] font-semibold transition-colors ${
                   range === opt.id
                     ? 'bg-[#282824] text-white'
                     : 'text-[#282824] hover:bg-[#F7F6F3]'
@@ -317,11 +426,12 @@ export function ReportsView({
 
           <button
             type="button"
-            onClick={handleExportCSV}
-            className="h-11 px-3.5 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5"
+            disabled={exportingCsv}
+            onClick={() => void handleExportCSV()}
+            className="h-11 px-3.5 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5 disabled:opacity-50"
           >
             <Download className="w-4 h-4" />
-            <span>Export CSV</span>
+            <span>{exportingCsv ? 'Saving...' : 'Export CSV'}</span>
           </button>
 
           <button
@@ -330,7 +440,7 @@ export function ReportsView({
             className="h-11 px-4 rounded-lg bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] flex items-center gap-1.5"
           >
             <FileText className="w-4 h-4" />
-            <span>Z-report</span>
+            <span>Z-Report</span>
           </button>
         </div>
       </div>
@@ -341,7 +451,6 @@ export function ReportsView({
             From
             <input
               type="date"
-              min={minDate}
               max={today}
               value={customFrom}
               onChange={(e) => setCustomFrom(e.target.value)}
@@ -352,7 +461,6 @@ export function ReportsView({
             To
             <input
               type="date"
-              min={minDate}
               max={today}
               value={customTo}
               onChange={(e) => setCustomTo(e.target.value)}
@@ -364,7 +472,26 @@ export function ReportsView({
       )}
 
       <p className="mt-3 text-[13px] text-[#63635D]">
-        {formatDateShort(fromKey)} – {formatDateShort(toKey)} · {current.checks} closed checks · compared {prevLabel}
+        {fromKey === toKey
+          ? formatDateShort(fromKey)
+          : `${formatDateShort(fromKey)} – ${formatDateShort(toKey)}`}{' '}
+        · {current.checks} paid {current.checks === 1 ? 'order' : 'orders'} · Cash:{' '}
+        <strong className="text-[#282824] tabular-nums">
+          {formatCents(current.cashPaymentsCents)}
+        </strong>{' '}
+        · UPI:{' '}
+        <strong className="text-[#282824] tabular-nums">
+          {formatCents(current.upiPaymentsCents)}
+        </strong>
+        {current.cardPaymentsCents > 0 && (
+          <>
+            {' '}
+            · Card:{' '}
+            <strong className="text-[#282824] tabular-nums">
+              {formatCents(current.cardPaymentsCents)}
+            </strong>
+          </>
+        )}
       </p>
 
       {/* 8 KPI cards */}
@@ -390,19 +517,32 @@ export function ReportsView({
           return (
             <div
               key={k.label}
-              className="bg-white border border-[#DEDFD8] rounded-[10px] p-4"
+              className={`rounded-[10px] p-4 border ${
+                k.highlight
+                  ? 'bg-[#EDF3E4] border-[#3D580B]/40'
+                  : 'bg-white border-[#DEDFD8]'
+              }`}
             >
-              <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#63635D]">
+              <div
+                className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${
+                  k.highlight ? 'text-[#3D580B]' : 'text-[#63635D]'
+                }`}
+              >
                 {k.label}
               </div>
               <div className="mt-1 font-sans font-bold text-[22px] lg:text-[26px] leading-tight text-[#282824] tabular-nums">
                 {k.value}
               </div>
-              <div className={`mt-1.5 flex items-center gap-1 text-[12px] font-semibold tabular-nums ${deltaColor}`}>
-                <DeltaIcon className="w-3.5 h-3.5" />
-                <span>
-                  {k.delta.label} {prevLabel}
-                </span>
+              <div className="mt-1 flex items-center justify-between gap-2 text-[12px]">
+                <span className="text-[#63635D] truncate">{k.sub}</span>
+                {k.delta.label !== '–' && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 font-semibold tabular-nums shrink-0 ${deltaColor}`}
+                  >
+                    <DeltaIcon className="w-3.5 h-3.5" />
+                    <span>{k.delta.label}</span>
+                  </span>
+                )}
               </div>
             </div>
           );
@@ -411,155 +551,14 @@ export function ReportsView({
 
       {/* Chart grid */}
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Sales by hour (8 cols) */}
-        <ChartCard
-          className="lg:col-span-8"
-          title="Sales by hour"
-          summary={
-            current.checks > 0
-              ? `Busiest hour: ${formatHourLabel(busiestHour.hour)}, ${formatCents(busiestHour.avgNetCents)}${current.daysCount > 1 ? ' a day' : ''} (${busiestHour.pct}% of sales).`
-              : 'No sales recorded in this range.'
-          }
-          isEmpty={current.checks === 0}
-          tableContent={
-            <table className="w-full text-left border-collapse text-[13px]">
-              <caption className="sr-only">Sales by hour</caption>
-              <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
-                <tr>
-                  <th scope="col" className="py-2 px-3">Hour</th>
-                  <th scope="col" className="py-2 px-3 text-right">Checks</th>
-                  <th scope="col" className="py-2 px-3 text-right">
-                    {current.daysCount > 1 ? 'Avg net / day' : 'Net sales'}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DEDFD8] tabular-nums">
-                {current.hourly.map((h) => (
-                  <tr key={h.hour}>
-                    <td className="py-2 px-3 font-medium">{formatHourLabel(h.hour)}</td>
-                    <td className="py-2 px-3 text-right">{h.checks}</td>
-                    <td className="py-2 px-3 text-right font-semibold">{formatCents(h.avgNetCents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          }
-        >
-          <BarChart
-            height={240}
-            title="Sales by hour"
-            desc={
-              current.daysCount > 1
-                ? 'Average net sales per day by opening hour.'
-                : 'Net sales by opening hour.'
-            }
-            data={current.hourly.map((h) => ({
-              label: formatHourLabel(h.hour),
-              valueCents: h.avgNetCents,
-              tooltipTitle: formatHourLabel(h.hour),
-              checks: h.checks,
-            }))}
-          />
-        </ChartCard>
-
-        {/* Tenders (4 cols) */}
-        <ChartCard
-          className="lg:col-span-4"
-          title="Tenders"
-          summary={`Card ${cardPct}%, Cash ${cashPct}% (${current.cardPaymentsCount + current.cashPaymentsCount} payments).`}
-          isEmpty={current.checks === 0}
-          footerContent={
-            <div className="space-y-2 text-[13px] tabular-nums">
-              <table className="w-full text-left border-collapse">
-                <thead className="border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
-                  <tr>
-                    <th className="py-1.5">Method</th>
-                    <th className="py-1.5 text-right">Count</th>
-                    <th className="py-1.5 text-right">Amount</th>
-                    <th className="py-1.5 text-right">Share</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#DEDFD8]">
-                  <tr>
-                    <td className="py-1.5 font-medium flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-[#282824]" />
-                      UPI / Card
-                    </td>
-                    <td className="py-1.5 text-right">{current.cardPaymentsCount}</td>
-                    <td className="py-1.5 text-right font-semibold">{formatCents(current.cardPaymentsCents)}</td>
-                    <td className="py-1.5 text-right">{cardPct}%</td>
-                  </tr>
-                  <tr>
-                    <td className="py-1.5 font-medium flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-sm bg-[#3D580B]" />
-                      Cash
-                    </td>
-                    <td className="py-1.5 text-right">{current.cashPaymentsCount}</td>
-                    <td className="py-1.5 text-right font-semibold">{formatCents(current.cashPaymentsCents)}</td>
-                    <td className="py-1.5 text-right">{cashPct}%</td>
-                  </tr>
-                  {current.cardTipsCents > 0 && (
-                    <tr>
-                      <td className="py-1.5 font-medium text-[#63635D]">Tips (card)</td>
-                      <td className="py-1.5 text-right">—</td>
-                      <td className="py-1.5 text-right font-semibold">{formatCents(current.cardTipsCents)}</td>
-                      <td className="py-1.5 text-right">—</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-              <div className="text-[12px] text-[#63635D] pt-1">
-                Refunds: {current.refundsCount} · −{formatCents(current.refundsCents)}
-              </div>
-            </div>
-          }
-          tableContent={
-            <table className="w-full text-left border-collapse text-[13px] tabular-nums">
-              <caption className="sr-only">Tenders summary</caption>
-              <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
-                <tr>
-                  <th scope="col" className="py-2 px-3">Method</th>
-                  <th scope="col" className="py-2 px-3 text-right">Payments</th>
-                  <th scope="col" className="py-2 px-3 text-right">Amount</th>
-                  <th scope="col" className="py-2 px-3 text-right">Share</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#DEDFD8]">
-                <tr>
-                  <td className="py-2 px-3 font-medium">UPI / Card</td>
-                  <td className="py-2 px-3 text-right">{current.cardPaymentsCount}</td>
-                  <td className="py-2 px-3 text-right font-semibold">{formatCents(current.cardPaymentsCents)}</td>
-                  <td className="py-2 px-3 text-right">{cardPct}%</td>
-                </tr>
-                <tr>
-                  <td className="py-2 px-3 font-medium">Cash</td>
-                  <td className="py-2 px-3 text-right">{current.cashPaymentsCount}</td>
-                  <td className="py-2 px-3 text-right font-semibold">{formatCents(current.cashPaymentsCents)}</td>
-                  <td className="py-2 px-3 text-right">{cashPct}%</td>
-                </tr>
-              </tbody>
-            </table>
-          }
-        >
-          <StackedBar
-            height={32}
-            title="Tenders split"
-            desc={`Card ${cardPct}% and Cash ${cashPct}%.`}
-            segments={[
-              { label: 'Card', value: current.cardPaymentsCents, percent: cardPct, color: '#282824' },
-              { label: 'Cash', value: current.cashPaymentsCents, percent: cashPct, color: '#3D580B' },
-            ]}
-          />
-        </ChartCard>
-
-        {/* Top sellers (6 cols) */}
+        {/* Top sellers (6 cols) - surfaced right at the top so owners see top dishes immediately */}
         <ChartCard
           className="lg:col-span-6"
-          title="Top sellers"
+          title="Top-selling items"
           summary={
             topSellers[0]
               ? `${topSellers[0].name} leads with ${topSellers[0].quantity} sold (${formatCents(topSellers[0].netCents)}).`
-              : 'No items sold.'
+              : 'No items sold in this period yet.'
           }
           isEmpty={current.checks === 0}
           headerExtra={
@@ -592,8 +591,8 @@ export function ReportsView({
               <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
                 <tr>
                   <th scope="col" className="py-2 px-3">Item</th>
-                  <th scope="col" className="py-2 px-3 text-right">Sold</th>
-                  <th scope="col" className="py-2 px-3 text-right">Net revenue</th>
+                  <th scope="col" className="py-2 px-3 text-right">Qty sold</th>
+                  <th scope="col" className="py-2 px-3 text-right">Revenue</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DEDFD8]">
@@ -601,7 +600,9 @@ export function ReportsView({
                   <tr key={it.menuItemId}>
                     <td className="py-2 px-3 font-medium">{it.name}</td>
                     <td className="py-2 px-3 text-right">{it.quantity}</td>
-                    <td className="py-2 px-3 text-right font-semibold">{formatCents(it.netCents)}</td>
+                    <td className="py-2 px-3 text-right font-semibold">
+                      {formatCents(it.netCents)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -609,8 +610,8 @@ export function ReportsView({
           }
         >
           <HBarChart
-            title="Top sellers"
-            desc="Top 10 menu items."
+            title="Top-selling items"
+            desc="Top 10 Zuno Café items."
             rows={topSellers.map((it) => ({
               label: it.name,
               value: topMetric === 'qty' ? it.quantity : it.netCents,
@@ -619,11 +620,193 @@ export function ReportsView({
           />
         </ChartCard>
 
-        {/* Category mix (6 cols) */}
+        {/* Cash vs UPI vs Card Breakdown (6 cols) */}
         <ChartCard
           className="lg:col-span-6"
+          title="Payment methods (Cash vs UPI vs Card)"
+          summary={`Cash ${cashPct}%, UPI ${upiPct}%, Card ${cardPct}% (${totalPaymentsCount} ${
+            totalPaymentsCount === 1 ? 'payment' : 'payments'
+          }).`}
+          isEmpty={current.checks === 0}
+          footerContent={
+            <div className="space-y-2 text-[13px] tabular-nums">
+              <table className="w-full text-left border-collapse">
+                <thead className="border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
+                  <tr>
+                    <th className="py-1.5">Method</th>
+                    <th className="py-1.5 text-right">Payments</th>
+                    <th className="py-1.5 text-right">Amount</th>
+                    <th className="py-1.5 text-right">Share</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DEDFD8]">
+                  <tr>
+                    <td className="py-1.5 font-medium flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#3D580B]" />
+                      Cash
+                    </td>
+                    <td className="py-1.5 text-right">{current.cashPaymentsCount}</td>
+                    <td className="py-1.5 text-right font-semibold">
+                      {formatCents(current.cashPaymentsCents)}
+                    </td>
+                    <td className="py-1.5 text-right">{cashPct}%</td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 font-medium flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#1F6FEB]" />
+                      UPI
+                    </td>
+                    <td className="py-1.5 text-right">{current.upiPaymentsCount}</td>
+                    <td className="py-1.5 text-right font-semibold">
+                      {formatCents(current.upiPaymentsCents)}
+                    </td>
+                    <td className="py-1.5 text-right">{upiPct}%</td>
+                  </tr>
+                  <tr>
+                    <td className="py-1.5 font-medium flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm bg-[#282824]" />
+                      Card
+                    </td>
+                    <td className="py-1.5 text-right">{current.cardPaymentsCount}</td>
+                    <td className="py-1.5 text-right font-semibold">
+                      {formatCents(current.cardPaymentsCents)}
+                    </td>
+                    <td className="py-1.5 text-right">{cardPct}%</td>
+                  </tr>
+                </tbody>
+              </table>
+              {current.refundsCount > 0 && (
+                <div className="text-[12px] text-[#AD3030] pt-1 font-medium">
+                  Refunds: {current.refundsCount} · −{formatCents(current.refundsCents)}
+                </div>
+              )}
+            </div>
+          }
+          tableContent={
+            <table className="w-full text-left border-collapse text-[13px] tabular-nums">
+              <caption className="sr-only">Payment methods summary</caption>
+              <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
+                <tr>
+                  <th scope="col" className="py-2 px-3">Method</th>
+                  <th scope="col" className="py-2 px-3 text-right">Payments</th>
+                  <th scope="col" className="py-2 px-3 text-right">Amount</th>
+                  <th scope="col" className="py-2 px-3 text-right">Share</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DEDFD8]">
+                <tr>
+                  <td className="py-2 px-3 font-medium">Cash</td>
+                  <td className="py-2 px-3 text-right">{current.cashPaymentsCount}</td>
+                  <td className="py-2 px-3 text-right font-semibold">
+                    {formatCents(current.cashPaymentsCents)}
+                  </td>
+                  <td className="py-2 px-3 text-right">{cashPct}%</td>
+                </tr>
+                <tr>
+                  <td className="py-2 px-3 font-medium">UPI</td>
+                  <td className="py-2 px-3 text-right">{current.upiPaymentsCount}</td>
+                  <td className="py-2 px-3 text-right font-semibold">
+                    {formatCents(current.upiPaymentsCents)}
+                  </td>
+                  <td className="py-2 px-3 text-right">{upiPct}%</td>
+                </tr>
+                <tr>
+                  <td className="py-2 px-3 font-medium">Card</td>
+                  <td className="py-2 px-3 text-right">{current.cardPaymentsCount}</td>
+                  <td className="py-2 px-3 text-right font-semibold">
+                    {formatCents(current.cardPaymentsCents)}
+                  </td>
+                  <td className="py-2 px-3 text-right">{cardPct}%</td>
+                </tr>
+              </tbody>
+            </table>
+          }
+        >
+          <StackedBar
+            height={36}
+            title="Payment methods split"
+            desc={`Cash ${cashPct}%, UPI ${upiPct}%, Card ${cardPct}%.`}
+            segments={[
+              {
+                label: 'Cash',
+                value: current.cashPaymentsCents,
+                percent: cashPct,
+                color: '#3D580B',
+              },
+              {
+                label: 'UPI',
+                value: current.upiPaymentsCents,
+                percent: upiPct,
+                color: '#1F6FEB',
+              },
+              {
+                label: 'Card',
+                value: current.cardPaymentsCents,
+                percent: cardPct,
+                color: '#282824',
+              },
+            ]}
+          />
+        </ChartCard>
+
+        {/* Sales by hour (7 cols) */}
+        <ChartCard
+          className="lg:col-span-7"
+          title="Sales by hour"
+          summary={
+            current.checks > 0
+              ? `Peak hour: ${formatHourLabel(busiestHour.hour)}, ${formatCents(busiestHour.avgNetCents)}${current.daysCount > 1 ? ' / day' : ''} (${busiestHour.pct}% of sales).`
+              : 'No sales recorded in this range.'
+          }
+          isEmpty={current.checks === 0}
+          tableContent={
+            <table className="w-full text-left border-collapse text-[13px]">
+              <caption className="sr-only">Sales by hour</caption>
+              <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
+                <tr>
+                  <th scope="col" className="py-2 px-3">Hour</th>
+                  <th scope="col" className="py-2 px-3 text-right">Orders</th>
+                  <th scope="col" className="py-2 px-3 text-right">
+                    {current.daysCount > 1 ? 'Avg sales / day' : 'Sales'}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#DEDFD8] tabular-nums">
+                {current.hourly.map((h) => (
+                  <tr key={h.hour}>
+                    <td className="py-2 px-3 font-medium">{formatHourLabel(h.hour)}</td>
+                    <td className="py-2 px-3 text-right">{h.checks}</td>
+                    <td className="py-2 px-3 text-right font-semibold">
+                      {formatCents(h.avgNetCents)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          }
+        >
+          <BarChart
+            height={220}
+            title="Sales by hour"
+            desc={
+              current.daysCount > 1
+                ? 'Average sales per day by opening hour.'
+                : 'Sales by opening hour.'
+            }
+            data={current.hourly.map((h) => ({
+              label: formatHourLabel(h.hour),
+              valueCents: h.avgNetCents,
+              tooltipTitle: formatHourLabel(h.hour),
+              checks: h.checks,
+            }))}
+          />
+        </ChartCard>
+
+        {/* Category mix (5 cols) */}
+        <ChartCard
+          className="lg:col-span-5"
           title="Category mix"
-          summary="Net line revenue across the five menu categories."
+          summary="Sales breakdown across active Zuno Café menu categories."
           isEmpty={current.checks === 0}
           footerContent={
             <table className="w-full text-left border-collapse text-[13px] tabular-nums">
@@ -631,22 +814,24 @@ export function ReportsView({
                 <tr>
                   <th className="py-1.5">Category</th>
                   <th className="py-1.5 text-right">Items</th>
-                  <th className="py-1.5 text-right">Net revenue</th>
+                  <th className="py-1.5 text-right">Sales</th>
                   <th className="py-1.5 text-right">Share</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DEDFD8]">
-                {current.categoryMix.map((c) => (
+                {visibleCategoryMix.map((c, idx) => (
                   <tr key={c.categoryId}>
                     <td className="py-1.5 font-medium flex items-center gap-2">
                       <span
                         className="w-3 h-3 rounded-sm shrink-0"
-                        style={{ backgroundColor: CATEGORY_COLORS[c.categoryId] || '#3D580B' }}
+                        style={{ backgroundColor: colorForCategory(idx) }}
                       />
                       <span>{c.categoryName}</span>
                     </td>
                     <td className="py-1.5 text-right">{c.itemsSold}</td>
-                    <td className="py-1.5 text-right font-semibold">{formatCents(c.netCents)}</td>
+                    <td className="py-1.5 text-right font-semibold">
+                      {formatCents(c.netCents)}
+                    </td>
                     <td className="py-1.5 text-right">{c.sharePercent}%</td>
                   </tr>
                 ))}
@@ -660,16 +845,18 @@ export function ReportsView({
                 <tr>
                   <th scope="col" className="py-2 px-3">Category</th>
                   <th scope="col" className="py-2 px-3 text-right">Items sold</th>
-                  <th scope="col" className="py-2 px-3 text-right">Net revenue</th>
+                  <th scope="col" className="py-2 px-3 text-right">Sales</th>
                   <th scope="col" className="py-2 px-3 text-right">Share</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#DEDFD8]">
-                {current.categoryMix.map((c) => (
+                {visibleCategoryMix.map((c) => (
                   <tr key={c.categoryId}>
                     <td className="py-2 px-3 font-medium">{c.categoryName}</td>
                     <td className="py-2 px-3 text-right">{c.itemsSold}</td>
-                    <td className="py-2 px-3 text-right font-semibold">{formatCents(c.netCents)}</td>
+                    <td className="py-2 px-3 text-right font-semibold">
+                      {formatCents(c.netCents)}
+                    </td>
                     <td className="py-2 px-3 text-right">{c.sharePercent}%</td>
                   </tr>
                 ))}
@@ -678,14 +865,14 @@ export function ReportsView({
           }
         >
           <StackedBar
-            height={40}
+            height={36}
             title="Category mix"
-            desc="Share of net sales by category."
-            segments={current.categoryMix.map((c) => ({
+            desc="Share of sales by menu category."
+            segments={visibleCategoryMix.map((c, idx) => ({
               label: c.categoryName,
               value: c.netCents,
               percent: c.sharePercent,
-              color: CATEGORY_COLORS[c.categoryId] || '#3D580B',
+              color: colorForCategory(idx),
             }))}
           />
         </ChartCard>
@@ -694,16 +881,16 @@ export function ReportsView({
         {current.daysCount >= 2 && (
           <ChartCard
             className="lg:col-span-12"
-            title="Daily net sales"
-            summary={`Across ${current.daysCount} days in this range.`}
+            title="Daily sales trend"
+            summary={`Across ${current.daysCount} days in this period.`}
             isEmpty={current.checks === 0}
             tableContent={
               <table className="w-full text-left border-collapse text-[13px] tabular-nums">
-                <caption className="sr-only">Daily net sales</caption>
+                <caption className="sr-only">Daily sales</caption>
                 <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
                   <tr>
                     <th scope="col" className="py-2 px-3">Date</th>
-                    <th scope="col" className="py-2 px-3 text-right">Checks</th>
+                    <th scope="col" className="py-2 px-3 text-right">Orders</th>
                     <th scope="col" className="py-2 px-3 text-right">Net sales</th>
                   </tr>
                 </thead>
@@ -712,7 +899,9 @@ export function ReportsView({
                     <tr key={d.dateKey}>
                       <td className="py-2 px-3 font-medium">{d.dateLabel}</td>
                       <td className="py-2 px-3 text-right">{d.checks}</td>
-                      <td className="py-2 px-3 text-right font-semibold">{formatCents(d.netCents)}</td>
+                      <td className="py-2 px-3 text-right font-semibold">
+                        {formatCents(d.netCents)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -721,8 +910,8 @@ export function ReportsView({
           >
             <LineChart
               height={220}
-              title="Daily net sales"
-              desc="Daily net sales trend."
+              title="Daily sales"
+              desc="Daily sales trend."
               data={current.dailyNet.map((d) => ({
                 label: formatMonthDay(d.dateKey),
                 valueCents: d.netCents,
@@ -736,10 +925,10 @@ export function ReportsView({
         <section className="lg:col-span-12 bg-white border border-[#DEDFD8] rounded-[12px] p-5 space-y-4">
           <div>
             <h2 className="font-sans font-semibold text-[17px] text-[#282824]">
-              Discounts, comps & voids
+              Discounts, comps &amp; voids
             </h2>
             <p className="mt-0.5 text-[13px] text-[#63635D]">
-              Reductions from gross sales and items voided after firing.
+              Promotional discounts, manager comps, and items voided after sending to kitchen.
             </p>
           </div>
 
@@ -762,20 +951,40 @@ export function ReportsView({
                       : '0.0';
                   const barW =
                     current.grossCents > 0
-                      ? Math.min(100, Math.round((row.amount / Math.max(1, current.discountsTotalCents + current.voidsCents)) * 100))
+                      ? Math.min(
+                          100,
+                          Math.round(
+                            (row.amount /
+                              Math.max(
+                                1,
+                                current.discountsTotalCents + current.voidsCents
+                              )) *
+                              100
+                          )
+                        )
                       : 0;
                   return (
                     <tr key={row.label}>
-                      <td className="py-2.5 px-3 font-medium text-[#282824]">{row.label}</td>
+                      <td className="py-2.5 px-3 font-medium text-[#282824]">
+                        {row.label}
+                      </td>
                       <td className="py-2.5 px-3 text-right">{row.count}</td>
-                      <td className={`py-2.5 px-3 text-right font-semibold ${row.isDanger ? 'text-[#AD3030]' : 'text-[#282824]'}`}>
+                      <td
+                        className={`py-2.5 px-3 text-right font-semibold ${
+                          row.isDanger ? 'text-[#AD3030]' : 'text-[#282824]'
+                        }`}
+                      >
                         {formatCents(row.amount)}
                       </td>
-                      <td className="py-2.5 px-3 text-right text-[#63635D]">{pct}%</td>
+                      <td className="py-2.5 px-3 text-right text-[#63635D]">
+                        {pct}%
+                      </td>
                       <td className="py-2.5 px-3">
                         <div className="w-[120px] h-2 rounded bg-[#F7F6F3] overflow-hidden">
                           <div
-                            className={`h-full rounded ${row.isDanger ? 'bg-[#AD3030]' : 'bg-[#3D580B]'}`}
+                            className={`h-full rounded ${
+                              row.isDanger ? 'bg-[#AD3030]' : 'bg-[#3D580B]'
+                            }`}
                             style={{ width: `${barW}%` }}
                           />
                         </div>
@@ -793,14 +1002,18 @@ export function ReportsView({
                 Comp reasons
               </div>
               {current.compReasons.length === 0 ? (
-                <p className="p-3 text-[13px] text-[#63635D]">No comps in this range.</p>
+                <p className="p-3 text-[13px] text-[#63635D]">
+                  No comps in this range.
+                </p>
               ) : (
                 <table className="w-full text-left border-collapse text-[13px] tabular-nums">
                   <tbody className="divide-y divide-[#DEDFD8]">
                     {current.compReasons.map((r) => (
                       <tr key={r.reason}>
                         <td className="py-2 px-3 font-medium">{r.reason}</td>
-                        <td className="py-2 px-3 text-right text-[#63635D]">{r.count}</td>
+                        <td className="py-2 px-3 text-right text-[#63635D]">
+                          {r.count}
+                        </td>
                         <td className="py-2 px-3 text-right font-semibold text-[#AD3030]">
                           {formatCents(r.amountCents)}
                         </td>
@@ -816,14 +1029,18 @@ export function ReportsView({
                 Void reasons
               </div>
               {current.voidReasons.length === 0 ? (
-                <p className="p-3 text-[13px] text-[#63635D]">No voids in this range.</p>
+                <p className="p-3 text-[13px] text-[#63635D]">
+                  No voids in this range.
+                </p>
               ) : (
                 <table className="w-full text-left border-collapse text-[13px] tabular-nums">
                   <tbody className="divide-y divide-[#DEDFD8]">
                     {current.voidReasons.map((r) => (
                       <tr key={r.reason}>
                         <td className="py-2 px-3 font-medium">{r.reason}</td>
-                        <td className="py-2 px-3 text-right text-[#63635D]">{r.count}</td>
+                        <td className="py-2 px-3 text-right text-[#63635D]">
+                          {r.count}
+                        </td>
                         <td className="py-2 px-3 text-right font-semibold text-[#AD3030]">
                           {formatCents(r.amountCents)}
                         </td>
@@ -839,9 +1056,9 @@ export function ReportsView({
 
       <ZReportModal
         open={zOpen}
-        initialDateKey={initialZOpen ? today : null}
+        initialDateKey={range === 'yesterday' ? yesterday : today}
         allOrders={allOrders}
-        openOrders={openOrdersToday}
+        openOrders={unpaidOpenOrders}
         shifts={shifts}
         menuItems={menuItems}
         categories={categories}

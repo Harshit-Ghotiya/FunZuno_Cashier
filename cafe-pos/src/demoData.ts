@@ -57,8 +57,10 @@ export const initialSettings: RestaurantSettings = {
   kdsWarnMinutes: 8,
   kdsLateMinutes: 15,
   registerTileStyle: 'photo',
+  defaultOrderType: 'takeaway',
   printerName: '',
   autoPrintOnPay: false,
+  autoPrintKotOnPay: false,
   compReasons: [
     'Kitchen error',
     'Long wait',

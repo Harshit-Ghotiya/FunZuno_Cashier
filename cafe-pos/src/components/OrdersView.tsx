@@ -9,22 +9,19 @@ import {
   RefundRecord
 } from '../types';
 import { formatCents, formatDateTime, formatTime } from '../storage';
-import { formatPaymentMethodLabel } from '../lib/printer';
+import { formatPaymentMethodLabel, printKitchenTicket } from '../lib/printer';
 import { OrderTotals } from './OrderTotals';
-import { 
-  Search, 
-  Eye, 
-  ExternalLink, 
-  Printer, 
-  RotateCcw, 
-  XCircle, 
-  ChefHat, 
-  ListOrdered, 
-  ChevronLeft, 
+import {
+  Search,
+  ExternalLink,
+  Printer,
+  RotateCcw,
+  XCircle,
+  ChefHat,
+  ChevronLeft,
   ChevronRight,
   AlertTriangle,
   Clock,
-  ArrowRight
 } from 'lucide-react';
 
 interface OrdersViewProps {
@@ -36,7 +33,10 @@ interface OrdersViewProps {
   onSelectOrderForRegister: (order: Order) => void;
   onUpdateOrder: (updated: Order) => void;
   onOpenReceipt: (order: Order) => void;
-  onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
+  onShowToast: (
+    msg: string,
+    type?: 'success' | 'warning' | 'error' | 'info'
+  ) => void;
 }
 
 type OrderTab = 'open' | 'held' | 'closed';
@@ -75,8 +75,24 @@ export function OrdersView({
   // Refund Modal State
   const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
   const [refundAmountInput, setRefundAmountInput] = useState('');
-  const [refundMethod, setRefundMethod] = useState<'cash' | 'upi' | 'card' | 'card_demo'>('cash');
+  const [refundMethod, setRefundMethod] = useState<'cash' | 'upi' | 'card'>('cash');
   const [refundReason, setRefundReason] = useState('');
+  const [printingKotId, setPrintingKotId] = useState<string | null>(null);
+
+  const handlePrintKot = async (order: Order) => {
+    setPrintingKotId(order.id);
+    try {
+      const res = await printKitchenTicket(order, settings);
+      onShowToast(res.message, res.ok ? 'success' : 'warning');
+    } catch (err) {
+      onShowToast(
+        err instanceof Error ? err.message : 'Failed to print KOT',
+        'error'
+      );
+    } finally {
+      setPrintingKotId(null);
+    }
+  };
 
   // Cancel Confirmation Modal State
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
@@ -732,8 +748,31 @@ export function OrdersView({
                               </button>
                             )}
 
+                          {/* Quick Receipt & KOT */}
+                          <button
+                            type="button"
+                            onClick={() => onOpenReceipt(order)}
+                            className="h-[32px] px-2.5 rounded border border-[#DEDFD8] bg-[#FFFFFF] text-[12px] font-medium text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1"
+                            title="Open receipt preview"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>Receipt</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={printingKotId === order.id}
+                            onClick={() => void handlePrintKot(order)}
+                            className="h-[32px] px-2.5 rounded border border-[#DEDFD8] bg-[#FFFFFF] text-[12px] font-medium text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1 disabled:opacity-50"
+                            title="Print kitchen token (KOT)"
+                          >
+                            <ChefHat className="w-3.5 h-3.5 text-[#3D580B]" />
+                            <span>KOT</span>
+                          </button>
+
                           {/* Detail View */}
                           <button
+                            type="button"
                             onClick={() => setSelectedOrder(order)}
                             className="h-[32px] px-2.5 rounded border border-[#DEDFD8] bg-[#FFFFFF] text-[12px] font-medium text-[#282824] hover:bg-[#F7F6F3]"
                             title="View detailed receipt & audit history"
@@ -941,11 +980,23 @@ export function OrdersView({
 
                     {/* Print Receipt */}
                     <button
+                      type="button"
                       onClick={() => onOpenReceipt(selectedOrder)}
-                      className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
+                      className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
                     >
                       <Printer className="w-4 h-4" />
-                      Print receipt
+                      Print Receipt
+                    </button>
+
+                    {/* Print KOT */}
+                    <button
+                      type="button"
+                      disabled={printingKotId === selectedOrder.id}
+                      onClick={() => void handlePrintKot(selectedOrder)}
+                      className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      <ChefHat className="w-4 h-4 text-[#3D580B]" />
+                      {printingKotId === selectedOrder.id ? 'Printing KOT...' : 'Print KOT'}
                     </button>
 
                     {/* Record Refund */}

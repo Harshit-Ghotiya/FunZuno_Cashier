@@ -3,7 +3,6 @@ export type ActiveNav =
   | 'orders'
   | 'kitchen'
   | 'tables'
-  | 'reservations'
   | 'menu'
   | 'inventory'
   | 'discounts'
@@ -14,7 +13,7 @@ export type ActiveNav =
 
 export type NavTab = ActiveNav;
 
-export type Route = { kind: 'landing' } | { kind: 'app'; nav: ActiveNav; zReportToday?: boolean };
+export type Route = { kind: 'app'; nav: ActiveNav; zReportToday?: boolean };
 
 export type ServiceStatus =
   | 'draft'
@@ -88,9 +87,11 @@ export interface RestaurantSettings {
   kdsWarnMinutes: number;
   kdsLateMinutes: number;
   registerTileStyle: 'photo' | 'compact';
+  defaultOrderType?: 'takeaway' | 'dine_in';
   compReasons: string[];
   printerName?: string;
   autoPrintOnPay?: boolean;
+  autoPrintKotOnPay?: boolean;
 }
 
 export interface Category {

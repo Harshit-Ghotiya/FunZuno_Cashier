@@ -4,6 +4,7 @@ import { formatCents, formatDateTime } from '../storage';
 import {
   formatPaymentMethodLabel,
   isDesktopPrinterAvailable,
+  printKitchenTicket,
   printOrderReceipt,
 } from '../lib/printer';
 import {
@@ -12,7 +13,7 @@ import {
   FUNZUNO_HEADER_LOGO_DATA_URL,
   HOPS_BUNNY_BANNER_DATA_URL,
 } from '../lib/receiptAssets';
-import { Printer, X, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChefHat, Printer, X } from 'lucide-react';
 import { OrderTotals } from './OrderTotals';
 
 interface ReceiptModalProps {
@@ -22,16 +23,43 @@ interface ReceiptModalProps {
   onClose: () => void;
 }
 
-export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalProps) {
+export function ReceiptModal({
+  order,
+  settings,
+  isOpen,
+  onClose,
+}: ReceiptModalProps) {
   const [printing, setPrinting] = useState(false);
-  const [printFeedback, setPrintFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [printingKot, setPrintingKot] = useState(false);
+  const [printFeedback, setPrintFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setPrinting(false);
+      setPrintingKot(false);
       setPrintFeedback(null);
     }
   }, [isOpen, order?.id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'Enter') {
+        const active = document.activeElement as HTMLElement | null;
+        if (active && active.tagName === 'BUTTON') return;
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !order) return null;
 
@@ -51,29 +79,61 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
     }
   };
 
+  const handlePrintKot = async () => {
+    setPrintingKot(true);
+    setPrintFeedback(null);
+    try {
+      const res = await printKitchenTicket(order, settings);
+      setPrintFeedback({ ok: res.ok, text: res.message });
+    } catch (err) {
+      setPrintFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setPrintingKot(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/50 overflow-y-auto">
       <div
-        className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[420px] flex flex-col max-h-[94vh] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Receipt ${order.orderNumber}`}
+        className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[432px] flex flex-col max-h-[94vh] overflow-hidden"
         style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
       >
         {/* Modal Header (Hidden on print) */}
-        <div className="px-4 py-2.5 border-b border-[#DEDFD8] flex items-center justify-between no-print bg-[#F7F6F3]">
-          <h3 className="font-semibold text-[16px] text-[#282824]">Receipt Preview</h3>
-          <div className="flex items-center gap-2">
+        <div className="px-4 py-2.5 border-b border-[#DEDFD8] flex items-center justify-between gap-2 no-print bg-[#F7F6F3]">
+          <h3 className="font-semibold text-[15px] text-[#282824] shrink-0">
+            Receipt · {order.orderNumber}
+          </h3>
+          <div className="flex items-center gap-1.5">
             <button
-              onClick={handlePrint}
-              disabled={printing}
-              className="h-[36px] px-3 rounded-md bg-[#282824] text-white text-[13px] font-medium flex items-center gap-1.5 hover:bg-black transition-colors disabled:opacity-50"
+              type="button"
+              onClick={() => void handlePrint()}
+              disabled={printing || printingKot}
+              className="h-[36px] px-2.5 rounded-md bg-[#282824] text-white text-[12.5px] font-semibold flex items-center gap-1.5 hover:bg-black transition-colors disabled:opacity-50"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-3.5 h-3.5" />
               {printing
                 ? 'Printing...'
                 : isDesktopPrinterAvailable()
-                ? 'Print (TVS 80mm)'
-                : 'Print receipt'}
+                ? 'Print Receipt'
+                : 'Print Receipt'}
             </button>
             <button
+              type="button"
+              onClick={() => void handlePrintKot()}
+              disabled={printing || printingKot}
+              className="h-[36px] px-2.5 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[12.5px] font-semibold flex items-center gap-1.5 hover:bg-[#ecebe6] transition-colors disabled:opacity-50"
+            >
+              <ChefHat className="w-3.5 h-3.5 text-[#3D580B]" />
+              {printingKot ? 'Sending...' : 'Print KOT'}
+            </button>
+            <button
+              type="button"
               onClick={onClose}
               className="p-1.5 rounded-md text-[#63635D] hover:bg-[#DEDFD8]/50"
               aria-label="Close receipt"
@@ -127,10 +187,14 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
               {FIRM_NAME}
             </p>
             {settings.address && (
-              <p className="text-[11px] text-[#63635D] leading-tight">{settings.address}</p>
+              <p className="text-[11px] text-[#63635D] leading-tight">
+                {settings.address}
+              </p>
             )}
             {settings.phone && (
-              <p className="text-[11px] text-[#63635D] leading-tight">{settings.phone}</p>
+              <p className="text-[11px] text-[#63635D] leading-tight">
+                {settings.phone}
+              </p>
             )}
           </div>
 
@@ -149,7 +213,7 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
               <span>
                 {order.type === 'dine_in'
                   ? `Table ${order.tableNumber ?? 'N/A'} (${order.guestCount} guests)`
-                  : 'Takeaway'}
+                  : 'Counter / Takeaway'}
               </span>
             </div>
             {order.operatorName && (
@@ -198,19 +262,23 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
                     </div>
                   ))}
                   {line.lineNote && (
-                    <p className="text-[11px] text-[#63635D] italic pl-4">"{line.lineNote}"</p>
+                    <p className="text-[11px] text-[#63635D] italic pl-4">
+                      &ldquo;{line.lineNote}&rdquo;
+                    </p>
                   )}
                   {line.lineDiscountCents > 0 && (
                     <div className="flex justify-between text-[11px] text-[#AD3030] pl-4">
                       <span>{line.lineDiscountLabel || 'Discount'}</span>
-                      <span className="tabular-nums">−{formatCents(line.lineDiscountCents)}</span>
+                      <span className="tabular-nums">
+                        −{formatCents(line.lineDiscountCents)}
+                      </span>
                     </div>
                   )}
                 </div>
               ))}
           </div>
 
-          {/* Financial Totals (Non-GST) */}
+          {/* Financial Totals */}
           <div className="border-b border-dashed border-[#282824]/40 pb-2">
             <OrderTotals order={order} settings={settings} variant="receipt" />
           </div>
@@ -232,24 +300,35 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
               <div className="flex justify-between text-[#63635D] text-[11px]">
                 <span>Cash Tendered:</span>
                 <span className="tabular-nums">
-                  {formatCents(order.payments.find((p) => p.tenderedCents)?.tenderedCents || 0)}
+                  {formatCents(
+                    order.payments.find((p) => p.tenderedCents)
+                      ?.tenderedCents || 0
+                  )}
                 </span>
               </div>
             )}
 
             {order.payments.some((p) => (p.changeDueCents ?? 0) > 0) && (
-              <div className="flex justify-between text-[#63635D] text-[11px]">
+              <div className="flex justify-between text-[#256044] font-semibold text-[11.5px]">
                 <span>Change Returned:</span>
                 <span className="tabular-nums">
-                  {formatCents(order.payments.find((p) => p.changeDueCents)?.changeDueCents || 0)}
+                  {formatCents(
+                    order.payments.find((p) => p.changeDueCents)
+                      ?.changeDueCents || 0
+                  )}
                 </span>
               </div>
             )}
 
             {order.refunds.map((refund) => (
-              <div key={refund.id} className="flex justify-between text-[#AD3030]">
+              <div
+                key={refund.id}
+                className="flex justify-between text-[#AD3030]"
+              >
                 <span>Refund ({formatPaymentMethodLabel(refund.method)}):</span>
-                <span className="tabular-nums">-{formatCents(refund.amountCents)}</span>
+                <span className="tabular-nums">
+                  -{formatCents(refund.amountCents)}
+                </span>
               </div>
             ))}
 
@@ -257,7 +336,9 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
               <div className="flex justify-between font-bold pt-1">
                 <span>Remaining Balance:</span>
                 <span className="tabular-nums">
-                  {formatCents(Math.max(0, order.totalDueCents - order.amountPaidCents))}
+                  {formatCents(
+                    Math.max(0, order.totalDueCents - order.amountPaidCents)
+                  )}
                 </span>
               </div>
             )}
@@ -285,11 +366,33 @@ export function ReceiptModal({ order, settings, isOpen, onClose }: ReceiptModalP
           </div>
         </div>
 
-        {/* Action Button (Hidden on print) */}
-        <div className="px-4 py-2.5 border-t border-[#DEDFD8] bg-[#F7F6F3] flex justify-end no-print">
+        {/* Action Footer (Hidden on print) */}
+        <div className="px-4 py-2.5 border-t border-[#DEDFD8] bg-[#F7F6F3] flex items-center justify-between gap-2 no-print">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handlePrint()}
+              disabled={printing || printingKot}
+              className="h-[36px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[12.5px] font-semibold hover:bg-[#ecebe6] transition-colors flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Print Receipt</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void handlePrintKot()}
+              disabled={printing || printingKot}
+              className="h-[36px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[12.5px] font-semibold hover:bg-[#ecebe6] transition-colors flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <ChefHat className="w-3.5 h-3.5 text-[#3D580B]" />
+              <span>Print KOT</span>
+            </button>
+          </div>
+
           <button
+            type="button"
             onClick={onClose}
-            className="h-[36px] px-5 rounded-md bg-[#282824] text-white text-[13px] font-medium hover:bg-black transition-colors"
+            className="h-[36px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] transition-colors"
           >
             Done
           </button>

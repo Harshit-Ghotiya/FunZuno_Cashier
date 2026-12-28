@@ -65,14 +65,20 @@ export interface PeriodReport {
   avgCheckCents: number;
   avgCoverCents: number;
   tableTurns: number;
+  cashPaymentsCount: number;
+  cashPaymentsCents: number;
+  upiPaymentsCount: number;
+  upiPaymentsCents: number;
   cardPaymentsCount: number;
   cardPaymentsCents: number;
   cardTipsCents: number;
-  cashPaymentsCount: number;
-  cashPaymentsCents: number;
+  digitalPaymentsCount: number;
+  digitalPaymentsCents: number;
   refundsCount: number;
   refundsCents: number;
   cashRefundsCents: number;
+  upiRefundsCents: number;
+  cardRefundsCents: number;
   netTendersCents: number;
   voidsCount: number;
   voidsCents: number;
@@ -85,8 +91,57 @@ export interface PeriodReport {
   dailyNet: DailyNetRow[];
 }
 
-export function orderBusinessDateKey(order: Pick<Order, 'openedAt'>): string {
-  return dateKey(new Date(order.openedAt));
+const MAX_REPORT_DAYS = 3660;
+
+/**
+ * Merges multiple order lists (e.g. `orderHistory` and live `orders`), deduplicating
+ * by `order.id`. Later entries override earlier ones so live `orders` state always wins.
+ */
+export function mergeUniqueOrders(...orderLists: Order[][]): Order[] {
+  const byId = new Map<string, Order>();
+  for (const list of orderLists) {
+    if (!Array.isArray(list)) continue;
+    for (const order of list) {
+      if (order && typeof order.id === 'string') {
+        byId.set(order.id, order);
+      }
+    }
+  }
+  return Array.from(byId.values());
+}
+
+/**
+ * Returns true if an order represents a real completed or paid sale that belongs
+ * in sales reports & Z-Reports (excluding canceled orders and untouched empty drafts).
+ */
+export function isReportableOrder(order: Order): boolean {
+  if (order.serviceStatus === 'canceled') return false;
+  const hasContent =
+    order.lines.some((l) => !l.voided) ||
+    order.payments.length > 0 ||
+    order.refunds.length > 0;
+  if (!hasContent) return false;
+  return (
+    order.paymentStatus === 'paid' ||
+    order.paymentStatus === 'partially_refunded' ||
+    order.serviceStatus === 'closed'
+  );
+}
+
+function orderEffectiveTimestamp(
+  order: Pick<Order, 'openedAt'> & Partial<Pick<Order, 'closedAt' | 'payments'>>
+): string {
+  if (order.closedAt) return order.closedAt;
+  if (order.payments && order.payments.length > 0) {
+    return order.payments[order.payments.length - 1].timestamp || order.openedAt;
+  }
+  return order.openedAt;
+}
+
+export function orderBusinessDateKey(
+  order: Pick<Order, 'openedAt'> & Partial<Pick<Order, 'closedAt' | 'payments'>>
+): string {
+  return dateKey(new Date(orderEffectiveTimestamp(order)));
 }
 
 export function closedOrdersInRange(
@@ -94,8 +149,9 @@ export function closedOrdersInRange(
   fromKey: string,
   toKey: string
 ): Order[] {
-  return allOrders.filter((o) => {
-    if (o.serviceStatus !== 'closed') return false;
+  const uniqueOrders = mergeUniqueOrders(allOrders);
+  return uniqueOrders.filter((o) => {
+    if (!isReportableOrder(o)) return false;
     const dk = orderBusinessDateKey(o);
     return dk >= fromKey && dk <= toKey;
   });
@@ -107,16 +163,16 @@ export function computePeriodReport(
   toKey: string,
   menuItems: MenuItem[],
   categories: Category[],
-  tableCount = 12
+  tableCount = 6
 ): PeriodReport {
-  const closed = closedOrdersInRange(allOrders, fromKey, toKey);
+  const reportable = closedOrdersInRange(allOrders, fromKey, toKey);
   const menuMap = new Map(menuItems.map((m) => [m.id, m]));
+  const knownCategoryIds = new Set(categories.map((c) => c.id));
 
-  // Count calendar days in [fromKey, toKey]
   let daysCount = 0;
   const dayKeys: string[] = [];
   let cursor = fromKey;
-  while (cursor <= toKey && daysCount < 60) {
+  while (cursor <= toKey && daysCount < MAX_REPORT_DAYS) {
     dayKeys.push(cursor);
     daysCount++;
     cursor = addDaysKey(cursor, 1);
@@ -134,16 +190,19 @@ export function computePeriodReport(
   let couponDiscountCents = 0;
   let orderDiscountCents = 0;
   let serviceChargeCents = 0;
-  let taxCents = 0;
 
+  let cashPaymentsCount = 0;
+  let cashPaymentsCents = 0;
+  let upiPaymentsCount = 0;
+  let upiPaymentsCents = 0;
   let cardPaymentsCount = 0;
   let cardPaymentsCents = 0;
   let cardTipsCents = 0;
-  let cashPaymentsCount = 0;
-  let cashPaymentsCents = 0;
   let refundsCount = 0;
   let refundsCents = 0;
   let cashRefundsCents = 0;
+  let upiRefundsCents = 0;
+  let cardRefundsCents = 0;
 
   let voidsCount = 0;
   let voidsCents = 0;
@@ -151,10 +210,13 @@ export function computePeriodReport(
   const compReasonMap = new Map<string, ReasonRow>();
   const voidReasonMap = new Map<string, ReasonRow>();
 
+  // Track all 24 hours so early morning / late night cafe sales are never dropped
   const hourlyMap = new Map<number, { netCents: number; checks: number }>();
-  for (let h = 11; h <= 22; h++) {
+  for (let h = 0; h < 24; h++) {
     hourlyMap.set(h, { netCents: 0, checks: 0 });
   }
+  let minObservedHour = 9;
+  let maxObservedHour = 22;
 
   const itemStatsMap = new Map<string, TopSellerRow>();
   const catStatsMap = new Map<string, { netCents: number; itemsSold: number }>();
@@ -167,18 +229,17 @@ export function computePeriodReport(
     dailyMap.set(dk, { netCents: 0, checks: 0 });
   }
 
-  for (const o of closed) {
+  for (const o of reportable) {
     if (o.type === 'dine_in') dineInChecks++;
     else takeawayChecks++;
 
-    covers += o.guestCount;
+    covers += Math.max(1, o.guestCount || 1);
     grossCents += o.subtotalCents;
     happyHourCents += o.happyHourCents;
     itemDiscountCents += Math.max(0, o.lineDiscountCents - o.happyHourCents);
     compCents += o.compCents;
     orderDiscountCents += o.orderDiscountCents;
     serviceChargeCents += o.serviceChargeCents;
-    taxCents += o.taxCents;
 
     for (const od of o.orderDiscounts) {
       if (od.source === 'coupon') couponDiscountCents += od.amountCents;
@@ -193,9 +254,11 @@ export function computePeriodReport(
       dEntry.checks += 1;
     }
 
-    const openHour = new Date(o.openedAt).getHours();
-    const hBucket = hourlyMap.get(openHour);
-    if (hBucket) {
+    const saleHour = new Date(orderEffectiveTimestamp(o)).getHours();
+    if (Number.isInteger(saleHour) && saleHour >= 0 && saleHour < 24) {
+      if (saleHour < minObservedHour) minObservedHour = saleHour;
+      if (saleHour > maxObservedHour) maxObservedHour = saleHour;
+      const hBucket = hourlyMap.get(saleHour)!;
       hBucket.netCents += orderNet;
       hBucket.checks += 1;
     }
@@ -237,16 +300,18 @@ export function computePeriodReport(
       }
 
       const menuItem = menuMap.get(l.menuItemId);
-      if (menuItem) {
-        const cEntry = catStatsMap.get(menuItem.category) || { netCents: 0, itemsSold: 0 };
-        cEntry.netCents += lineNet;
-        cEntry.itemsSold += l.quantity;
-        catStatsMap.set(menuItem.category, cEntry);
-      }
+      const catId = menuItem?.category || 'other';
+      const cEntry = catStatsMap.get(catId) || { netCents: 0, itemsSold: 0 };
+      cEntry.netCents += lineNet;
+      cEntry.itemsSold += l.quantity;
+      catStatsMap.set(catId, cEntry);
     }
 
     for (const p of o.payments) {
-      if (p.method === 'card_demo' || p.method === 'card' || p.method === 'upi') {
+      if (p.method === 'upi') {
+        upiPaymentsCount++;
+        upiPaymentsCents += p.amountCents;
+      } else if (p.method === 'card' || p.method === 'card_demo') {
         cardPaymentsCount++;
         cardPaymentsCents += p.amountCents;
         cardTipsCents += p.tipCents || 0;
@@ -261,21 +326,30 @@ export function computePeriodReport(
       refundsCents += r.amountCents;
       if (r.method === 'cash') {
         cashRefundsCents += r.amountCents;
+      } else if (r.method === 'upi') {
+        upiRefundsCents += r.amountCents;
+      } else {
+        cardRefundsCents += r.amountCents;
       }
     }
   }
 
-  const checks = closed.length;
+  const checks = reportable.length;
   const discountsTotalCents = compCents + happyHourCents + itemDiscountCents + orderDiscountCents;
   const netCents = Math.max(0, grossCents - discountsTotalCents);
-  const totalCollectedCents = netCents + serviceChargeCents + taxCents;
+  // Non-GST cafe POS: tax is strictly 0
+  const taxCents = 0;
+  const totalCollectedCents = netCents + serviceChargeCents;
   const avgCheckCents = checks > 0 ? Math.round(netCents / checks) : 0;
   const avgCoverCents = covers > 0 ? Math.round(netCents / covers) : 0;
-  const tableTurns = Number((dineInChecks / (tableCount * daysCount)).toFixed(1));
-  const netTendersCents = cardPaymentsCents + cashPaymentsCents - refundsCents;
+  const safeTableCount = Math.max(1, tableCount);
+  const tableTurns = Number((dineInChecks / (safeTableCount * daysCount)).toFixed(1));
+  const digitalPaymentsCount = upiPaymentsCount + cardPaymentsCount;
+  const digitalPaymentsCents = upiPaymentsCents + cardPaymentsCents;
+  const netTendersCents = cashPaymentsCents + digitalPaymentsCents - refundsCents;
 
   const hourly: HourlyBucket[] = [];
-  for (let h = 11; h <= 22; h++) {
+  for (let h = minObservedHour; h <= maxObservedHour; h++) {
     const b = hourlyMap.get(h)!;
     hourly.push({
       hour: h,
@@ -293,8 +367,18 @@ export function computePeriodReport(
     .sort((a, b) => b.netCents - a.netCents || b.quantity - a.quantity)
     .slice(0, 10);
 
+  const categoryDefs: Array<{ id: string; name: string }> = categories.map((c) => ({
+    id: c.id,
+    name: c.name,
+  }));
+  for (const [catId, stats] of catStatsMap.entries()) {
+    if (!knownCategoryIds.has(catId) && (stats.netCents > 0 || stats.itemsSold > 0)) {
+      categoryDefs.push({ id: catId, name: catId === 'other' ? 'Other Items' : catId });
+    }
+  }
+
   const totalCatNet = Array.from(catStatsMap.values()).reduce((s, c) => s + c.netCents, 0);
-  const rawCats = categories.map((c) => {
+  const rawCats = categoryDefs.map((c) => {
     const entry = catStatsMap.get(c.id) || { netCents: 0, itemsSold: 0 };
     return {
       categoryId: c.id,
@@ -305,11 +389,19 @@ export function computePeriodReport(
     };
   });
 
+  const nonZeroCatIndices = rawCats
+    .map((c, i) => (c.netCents > 0 ? i : -1))
+    .filter((i) => i >= 0);
+  const lastNonZeroIdx =
+    nonZeroCatIndices.length > 0
+      ? nonZeroCatIndices[nonZeroCatIndices.length - 1]
+      : rawCats.length - 1;
+
   let pctSum = 0;
   const categoryMix: CategoryMixRow[] = rawCats.map((c, idx) => {
     let sharePercent = 0;
-    if (totalCatNet > 0) {
-      if (idx === rawCats.length - 1) {
+    if (totalCatNet > 0 && c.netCents > 0) {
+      if (idx === lastNonZeroIdx) {
         sharePercent = Math.max(0, 100 - pctSum);
       } else {
         sharePercent = Math.round(c.rawPct);
@@ -358,14 +450,20 @@ export function computePeriodReport(
     avgCheckCents,
     avgCoverCents,
     tableTurns,
+    cashPaymentsCount,
+    cashPaymentsCents,
+    upiPaymentsCount,
+    upiPaymentsCents,
     cardPaymentsCount,
     cardPaymentsCents,
     cardTipsCents,
-    cashPaymentsCount,
-    cashPaymentsCents,
+    digitalPaymentsCount,
+    digitalPaymentsCents,
     refundsCount,
     refundsCents,
     cashRefundsCents,
+    upiRefundsCents,
+    cardRefundsCents,
     netTendersCents,
     voidsCount,
     voidsCents,
@@ -403,40 +501,46 @@ export function buildZReport(
   shifts: Shift[],
   menuItems: MenuItem[],
   categories: Category[],
-  settings: RestaurantSettings
+  _settings: RestaurantSettings
 ): ZReportData {
+  const uniqueOrders = mergeUniqueOrders(allOrders);
   const report = computePeriodReport(
-    allOrders,
+    uniqueOrders,
     targetDateKey,
     targetDateKey,
     menuItems,
     categories,
-    12
+    6
   );
 
-  const shift = shifts.find((s) => dateKey(new Date(s.openedAt)) === targetDateKey) || null;
+  const todayKey = dateKey(new Date());
+  const shiftOnDate =
+    shifts.find((s) => dateKey(new Date(s.openedAt)) === targetDateKey) ||
+    (targetDateKey === todayKey ? shifts.find((s) => s.status === 'open') || null : null);
+
   let shiftSummary: ZReportData['shift'] = null;
-  if (shift) {
+  if (shiftOnDate) {
     const cashSalesCents = report.cashPaymentsCents;
     const cashRefundsCents = report.cashRefundsCents;
     const expectedCashCents =
-      shift.openingFloatCents +
+      shiftOnDate.openingFloatCents +
       cashSalesCents -
       cashRefundsCents +
-      shift.paidInCents -
-      shift.paidOutCents;
-    const counted = shift.countedCashCents ?? shift.closingCountedCashCents ?? null;
+      shiftOnDate.paidInCents -
+      shiftOnDate.paidOutCents;
+    const counted =
+      shiftOnDate.countedCashCents ?? shiftOnDate.closingCountedCashCents ?? null;
     const variance = counted !== null ? counted - expectedCashCents : null;
     shiftSummary = {
-      openingFloatCents: shift.openingFloatCents,
+      openingFloatCents: shiftOnDate.openingFloatCents,
       cashSalesCents,
       cashRefundsCents,
-      paidInCents: shift.paidInCents,
-      paidOutCents: shift.paidOutCents,
+      paidInCents: shiftOnDate.paidInCents,
+      paidOutCents: shiftOnDate.paidOutCents,
       expectedCashCents,
       countedCashCents: counted,
       varianceCents: variance,
-      status: shift.status,
+      status: shiftOnDate.status,
     };
   }
 
@@ -449,7 +553,10 @@ export function buildZReport(
   };
 }
 
-export function percentDelta(current: number, previous: number): { label: string; direction: 'up' | 'down' | 'flat' } {
+export function percentDelta(
+  current: number,
+  previous: number
+): { label: string; direction: 'up' | 'down' | 'flat' } {
   if (previous === 0) {
     return { label: '–', direction: 'flat' };
   }
@@ -467,30 +574,30 @@ export function generateReportCSV(
   menuItems: MenuItem[],
   categories: Category[]
 ): string {
+  const uniqueOrders = mergeUniqueOrders(allOrders);
   const headers = [
     'Date',
-    'Checks',
-    'Covers',
-    'Gross',
-    'Happy Hour',
-    'Item Discounts',
-    'Comps',
-    'Order Discounts',
-    'Net',
-    'Tax',
-    'Service Charge',
-    'Cash',
-    'Card',
-    'Refunds',
+    'Orders',
+    'Guests',
+    'Gross Sales (₹)',
+    'Happy Hour (₹)',
+    'Item Discounts (₹)',
+    'Comps (₹)',
+    'Order Discounts (₹)',
+    'Net Sales (₹)',
+    'Cash (₹)',
+    'UPI (₹)',
+    'Card (₹)',
+    'Refunds (₹)',
     'Voids Count',
-    'Voids Value',
+    'Voids Value (₹)',
   ];
 
   const rows: string[][] = [];
   let cursor = fromKey;
   let guard = 0;
-  while (cursor <= toKey && guard < 60) {
-    const r = computePeriodReport(allOrders, cursor, cursor, menuItems, categories);
+  while (cursor <= toKey && guard < MAX_REPORT_DAYS) {
+    const r = computePeriodReport(uniqueOrders, cursor, cursor, menuItems, categories);
     rows.push([
       cursor,
       String(r.checks),
@@ -501,9 +608,8 @@ export function generateReportCSV(
       (r.compCents / 100).toFixed(2),
       (r.orderDiscountCents / 100).toFixed(2),
       (r.netCents / 100).toFixed(2),
-      (r.taxCents / 100).toFixed(2),
-      (r.serviceChargeCents / 100).toFixed(2),
       (r.cashPaymentsCents / 100).toFixed(2),
+      (r.upiPaymentsCents / 100).toFixed(2),
       (r.cardPaymentsCents / 100).toFixed(2),
       (r.refundsCents / 100).toFixed(2),
       String(r.voidsCount),
@@ -513,5 +619,8 @@ export function generateReportCSV(
     guard++;
   }
 
-  return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const csvBody = [headers, ...rows]
+    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(','))
+    .join('\n');
+  return `\uFEFF${csvBody}`;
 }

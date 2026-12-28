@@ -47,7 +47,7 @@ export function buildTickets(
   const recallTickets: KdsTicket[] = [];
   const nowMs = Date.now();
 
-  const kdsStatuses = new Set(['sent', 'preparing', 'ready', 'served']);
+  const kdsStatuses = new Set(['sent', 'preparing', 'ready', 'served', 'closed']);
 
   for (const order of orders) {
     if (!kdsStatuses.has(order.serviceStatus)) continue;

@@ -7,7 +7,11 @@ import {
   RestaurantSettings,
   Shift,
 } from '../../types';
-import { buildZReport, orderBusinessDateKey } from '../../lib/reports';
+import {
+  buildZReport,
+  isReportableOrder,
+  orderBusinessDateKey,
+} from '../../lib/reports';
 import { addDaysKey, dateKey, formatDateShort } from '../../lib/time';
 import { formatCents } from '../../lib/totals';
 import { Modal } from '../Modal';
@@ -40,25 +44,21 @@ export function ZReportModal({
   const yesterday = addDaysKey(today, -1);
 
   const availableDates = useMemo(() => {
-    const set = new Set<string>();
+    const set = new Set<string>([today, yesterday]);
     for (const o of allOrders) {
-      if (o.serviceStatus === 'closed') {
+      if (isReportableOrder(o)) {
         set.add(orderBusinessDateKey(o));
       }
     }
-    set.add(yesterday);
     return Array.from(set).sort((a, b) => b.localeCompare(a));
-  }, [allOrders, yesterday]);
+  }, [allOrders, today, yesterday]);
 
   const defaultDate = useMemo(() => {
     if (initialDateKey && availableDates.includes(initialDateKey)) {
       return initialDateKey;
     }
-    const todayHasClosed = allOrders.some(
-      (o) => o.serviceStatus === 'closed' && orderBusinessDateKey(o) === today
-    );
-    return todayHasClosed ? today : yesterday;
-  }, [initialDateKey, availableDates, allOrders, today, yesterday]);
+    return today;
+  }, [initialDateKey, availableDates, today]);
 
   const [selectedDate, setSelectedDate] = useState(defaultDate);
 
@@ -69,17 +69,33 @@ export function ZReportModal({
   }, [open, defaultDate]);
 
   const zData = useMemo(
-    () => buildZReport(selectedDate, allOrders, shifts, menuItems, categories, settings),
+    () =>
+      buildZReport(
+        selectedDate,
+        allOrders,
+        shifts,
+        menuItems,
+        categories,
+        settings
+      ),
     [selectedDate, allOrders, shifts, menuItems, categories, settings]
   );
 
   const openAmount = openOrders.reduce((s, o) => s + o.totalDueCents, 0);
 
   return (
-    <Modal open={open} onClose={onClose} titleId="zreport-modal-title" maxWidthClass="max-w-[440px]">
+    <Modal
+      open={open}
+      onClose={onClose}
+      titleId="zreport-modal-title"
+      maxWidthClass="max-w-[440px]"
+    >
       <div className="p-4 border-b border-[#DEDFD8] flex items-center justify-between gap-2 no-print">
-        <h2 id="zreport-modal-title" className="font-serif font-semibold text-[20px] text-[#282824]">
-          Z-report
+        <h2
+          id="zreport-modal-title"
+          className="font-serif font-semibold text-[20px] text-[#282824]"
+        >
+          Z-Report
         </h2>
         <div className="flex items-center gap-1.5">
           <button
@@ -88,7 +104,7 @@ export function ZReportModal({
             className="h-11 px-3.5 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5"
           >
             <Printer className="w-4 h-4" />
-            <span>Print Z-report</span>
+            <span>Print Z-Report</span>
           </button>
           <button
             type="button"
@@ -103,7 +119,10 @@ export function ZReportModal({
 
       <div className="p-4 border-b border-[#DEDFD8] bg-[#F7F6F3] space-y-2.5 no-print">
         <div>
-          <label htmlFor="zreport-date-select" className="block text-[12px] font-semibold text-[#63635D] mb-1">
+          <label
+            htmlFor="zreport-date-select"
+            className="block text-[12px] font-semibold text-[#63635D] mb-1"
+          >
             Business date
           </label>
           <select
@@ -115,7 +134,11 @@ export function ZReportModal({
             {availableDates.map((dk) => (
               <option key={dk} value={dk}>
                 {formatDateShort(dk)}
-                {dk === today ? ' (today)' : dk === yesterday ? ' (yesterday)' : ''}
+                {dk === today
+                  ? ' (today)'
+                  : dk === yesterday
+                  ? ' (yesterday)'
+                  : ''}
               </option>
             ))}
           </select>
@@ -123,7 +146,9 @@ export function ZReportModal({
 
         {selectedDate === today && openOrders.length > 0 && (
           <div className="p-3 rounded-lg bg-[#FFF2D1] border border-[#825400]/30 text-[12px] font-medium text-[#825400]">
-            {openOrders.length} checks are still open ({formatCents(openAmount)}). They are not on this report until they close.
+            {openOrders.length} unpaid{' '}
+            {openOrders.length === 1 ? 'order is' : 'orders are'} still open (
+            {formatCents(openAmount)}). They will appear once paid.
           </div>
         )}
       </div>

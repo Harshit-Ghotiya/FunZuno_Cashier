@@ -1,19 +1,12 @@
-import { useState, useMemo } from 'react';
-import { Shift, Operator, Order, CashMovement } from '../types';
+import { useState, useMemo, useCallback } from 'react';
+import { Shift, Operator, Order } from '../types';
 import { formatCents, formatDateTime, formatTime } from '../storage';
-import { 
-  Clock, 
-  IndianRupee, 
-  AlertTriangle, 
-  CheckCircle2, 
-  PlusCircle, 
-  MinusCircle, 
-  FileText, 
-  Printer, 
-  Download, 
-  Calendar,
+import {
+  Clock,
+  IndianRupee,
+  PlusCircle,
+  Printer,
   User,
-  ExternalLink
 } from 'lucide-react';
 
 interface ShiftsViewProps {
@@ -21,8 +14,13 @@ interface ShiftsViewProps {
   currentShift: Shift | undefined;
   activeOperator: Operator;
   orders: Order[];
+  orderHistory?: Order[];
   onOpenShift: (openingFloatCents: number, notes: string) => void;
-  onCloseShift: (countedCashCents: number, closingNotes: string) => void;
+  onCloseShift: (
+    countedCashCents: number,
+    closingNotes: string,
+    expectedCashOverride?: number
+  ) => void;
   onAddCashMovement: (type: 'paid_in' | 'paid_out', amountCents: number, reason: string) => void;
   onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
 }
@@ -32,6 +30,7 @@ export function ShiftsView({
   currentShift,
   activeOperator,
   orders,
+  orderHistory = [],
   onOpenShift,
   onCloseShift,
   onAddCashMovement,
@@ -54,55 +53,118 @@ export function ShiftsView({
   // Selected archived shift for detail view
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
 
+  // Deduplicate live orders + archived orderHistory by order.id
+  const allOrders = useMemo(() => {
+    const byId = new Map<string, Order>();
+    for (const o of orderHistory) {
+      byId.set(o.id, o);
+    }
+    for (const o of orders) {
+      byId.set(o.id, o);
+    }
+    return Array.from(byId.values());
+  }, [orderHistory, orders]);
+
+  // Shared helper computing live shift totals across active, archived, and modal views
+  const getShiftMetrics = useCallback(
+    (shift: Shift) => {
+      let matchedOrderCount = 0;
+      let matchedPaymentsOrRefunds = 0;
+      let cashSalesCents = 0;
+      let upiSalesCents = 0;
+      let cardSalesCents = 0;
+      let totalDiscountCents = 0;
+      let totalRefundsCents = 0;
+      let cashRefundsCents = 0;
+
+      for (const ord of allOrders) {
+        if (ord.serviceStatus === 'canceled') continue;
+
+        let orderTouchedShift = ord.shiftId === shift.id;
+
+        for (const p of ord.payments) {
+          if ((p.shiftId ?? ord.shiftId) === shift.id) {
+            orderTouchedShift = true;
+            matchedPaymentsOrRefunds++;
+            if (p.method === 'cash') cashSalesCents += p.amountCents;
+            else if (p.method === 'upi') upiSalesCents += p.amountCents;
+            else cardSalesCents += p.amountCents;
+          }
+        }
+
+        for (const r of ord.refunds) {
+          if ((r.shiftId ?? ord.shiftId) === shift.id) {
+            orderTouchedShift = true;
+            matchedPaymentsOrRefunds++;
+            totalRefundsCents += r.amountCents;
+            if (r.method === 'cash') cashRefundsCents += r.amountCents;
+          }
+        }
+
+        if (orderTouchedShift) {
+          matchedOrderCount++;
+          totalDiscountCents += ord.discountCents;
+        }
+      }
+
+      // Fall back to stored Shift fields if 0 matching orders/payments exist in memory
+      if (matchedOrderCount === 0 && matchedPaymentsOrRefunds === 0) {
+        cashSalesCents = shift.cashSalesCents || 0;
+        const storedDigital =
+          shift.cardSalesCents !== undefined
+            ? shift.cardSalesCents
+            : Math.max(0, (shift.totalSalesCents ?? cashSalesCents) - cashSalesCents);
+        cardSalesCents = storedDigital;
+        totalDiscountCents = shift.totalDiscountCents || 0;
+        cashRefundsCents = shift.cashRefundsCents || 0;
+        totalRefundsCents = shift.totalRefundsCents ?? cashRefundsCents;
+      }
+
+      let paidInCents = 0;
+      let paidOutCents = 0;
+      const movementsList = shift.cashMovements || shift.movements || [];
+      if (movementsList.length > 0) {
+        for (const m of movementsList) {
+          if (m.type === 'paid_in') paidInCents += m.amountCents;
+          else paidOutCents += m.amountCents;
+        }
+      } else {
+        paidInCents = shift.paidInCents || 0;
+        paidOutCents = shift.paidOutCents || 0;
+      }
+
+      const digitalSalesCents = upiSalesCents + cardSalesCents;
+      const totalSalesCents = cashSalesCents + digitalSalesCents;
+      const expectedDrawerCashCents =
+        shift.openingFloatCents +
+        cashSalesCents -
+        cashRefundsCents +
+        paidInCents -
+        paidOutCents;
+
+      return {
+        orderCount: matchedOrderCount,
+        cashSalesCents,
+        upiSalesCents,
+        cardSalesCents,
+        digitalSalesCents,
+        totalSalesCents,
+        totalDiscountCents,
+        totalRefundsCents,
+        cashRefundsCents,
+        paidInCents,
+        paidOutCents,
+        expectedDrawerCashCents,
+      };
+    },
+    [allOrders]
+  );
+
   // Real-time calculations for active shift
   const shiftMetrics = useMemo(() => {
     if (!currentShift || currentShift.status !== 'open') return null;
-
-    // Shift orders
-    const shiftOrders = orders.filter((o) => o.shiftId === currentShift.id);
-
-    let cashSalesCents = 0;
-    let cardSalesCents = 0;
-    let totalDiscountCents = 0;
-    let totalTaxCents = 0;
-    let totalRefundsCents = 0;
-
-    for (const ord of shiftOrders) {
-      totalDiscountCents += ord.discountCents;
-      totalTaxCents += ord.taxCents;
-      totalRefundsCents += ord.refundedAmountCents;
-
-      for (const p of ord.payments) {
-        if (p.method === 'cash') cashSalesCents += p.amountCents;
-        else cardSalesCents += p.amountCents;
-      }
-    }
-
-    // Cash movements
-    let paidInCents = 0;
-    let paidOutCents = 0;
-    const movementsList = currentShift.cashMovements || currentShift.movements || [];
-    for (const m of movementsList) {
-      if (m.type === 'paid_in') paidInCents += m.amountCents;
-      else paidOutCents += m.amountCents;
-    }
-
-    const expectedDrawerCashCents =
-      currentShift.openingFloatCents + cashSalesCents + paidInCents - paidOutCents;
-
-    return {
-      orderCount: shiftOrders.length,
-      cashSalesCents,
-      cardSalesCents,
-      totalSalesCents: cashSalesCents + cardSalesCents,
-      totalDiscountCents,
-      totalTaxCents,
-      totalRefundsCents,
-      paidInCents,
-      paidOutCents,
-      expectedDrawerCashCents,
-    };
-  }, [currentShift, orders]);
+    return getShiftMetrics(currentShift);
+  }, [currentShift, getShiftMetrics]);
 
   // Handle Open Shift
   const handleConfirmOpenShift = () => {
@@ -131,7 +193,11 @@ export function ShiftsView({
       return;
     }
 
-    onCloseShift(parsedCounted, closingNotes.trim());
+    onCloseShift(
+      parsedCounted,
+      closingNotes.trim(),
+      shiftMetrics.expectedDrawerCashCents
+    );
     setIsCloseShiftModalOpen(false);
     onShowToast('Shift closed and reconciled', 'success');
   };
@@ -154,7 +220,7 @@ export function ShiftsView({
   };
 
   // Print shift report
-  const handlePrintReport = (shift: Shift) => {
+  const handlePrintReport = () => {
     window.print();
   };
 
@@ -163,8 +229,12 @@ export function ShiftsView({
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-[#DEDFD8]">
         <div>
-          <h1 className="text-[24px] font-semibold text-[#282824] leading-tight">
-            Shifts & Cash Management
+          <h1
+            id="view-title"
+            tabIndex={-1}
+            className="text-[24px] font-semibold text-[#282824] leading-tight focus:outline-none"
+          >
+            Shifts &amp; Cash Management
           </h1>
           <p className="text-[13px] text-[#63635D] mt-0.5">
             Cash drawer tracking, paid-ins/outs, operator reconciliation, and variance audit
@@ -263,7 +333,10 @@ export function ShiftsView({
                 UPI / Card Sales
               </span>
               <span className="text-[18px] font-bold text-[#282824] tabular-nums">
-                {formatCents(shiftMetrics.cardSalesCents)}
+                {formatCents(shiftMetrics.digitalSalesCents)}
+              </span>
+              <span className="text-[11px] text-[#63635D] block tabular-nums mt-0.5">
+                UPI {formatCents(shiftMetrics.upiSalesCents)} · Card {formatCents(shiftMetrics.cardSalesCents)}
               </span>
             </div>
 
@@ -323,7 +396,7 @@ export function ShiftsView({
               No Active Shift Open
             </h2>
             <p className="text-[13px] text-[#63635D] max-w-md mt-1">
-              Cash payments on the Register are blocked until a shift is opened with an initial starting drawer float.
+              Open a shift with your starting drawer float to track cash sales, paid-ins/paid-outs, and end-of-day drawer reconciliation.
             </p>
           </div>
           <button
@@ -370,7 +443,15 @@ export function ShiftsView({
               ) : (
                 shifts.map((s) => {
                   const isOpen = s.status === 'open';
-                  const variance = s.varianceCents || 0;
+                  const rowMetrics = getShiftMetrics(s);
+                  const countedVal =
+                    s.closingCountedCashCents ?? s.countedCashCents ?? null;
+                  const variance =
+                    s.varianceCents !== null
+                      ? s.varianceCents
+                      : countedVal !== null
+                      ? countedVal - rowMetrics.expectedDrawerCashCents
+                      : 0;
 
                   return (
                     <tr key={s.id} className="hover:bg-[#F7F6F3] h-[52px]">
@@ -387,12 +468,10 @@ export function ShiftsView({
                         {formatCents(s.openingFloatCents)}
                       </td>
                       <td className="p-3.5 text-right tabular-nums font-semibold">
-                        {(s.closingCountedCashCents ?? s.countedCashCents) !== null && (s.closingCountedCashCents ?? s.countedCashCents) !== undefined
-                          ? formatCents((s.closingCountedCashCents ?? s.countedCashCents)!)
-                          : '-'}
+                        {countedVal !== null ? formatCents(countedVal) : '-'}
                       </td>
                       <td className="p-3.5 text-right tabular-nums">
-                        {s.varianceCents !== null ? (
+                        {s.varianceCents !== null || countedVal !== null ? (
                           <span
                             className={`font-semibold ${
                               variance === 0
@@ -409,7 +488,7 @@ export function ShiftsView({
                         )}
                       </td>
                       <td className="p-3.5 text-right tabular-nums font-bold text-[#282824]">
-                        {formatCents(s.totalSalesCents ?? s.cashSalesCents)}
+                        {formatCents(rowMetrics.totalSalesCents)}
                       </td>
                       <td className="p-3.5 text-center">
                         {isOpen ? (
@@ -552,7 +631,7 @@ export function ShiftsView({
               <div className="flex justify-between">
                 <span className="text-[#63635D]">UPI / Card Sales:</span>
                 <span className="tabular-nums font-semibold">
-                  {formatCents(shiftMetrics.cardSalesCents)}
+                  {formatCents(shiftMetrics.digitalSalesCents)}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -708,7 +787,7 @@ export function ShiftsView({
                   type="text"
                   value={movementReason}
                   onChange={(e) => setMovementReason(e.target.value)}
-                  placeholder="e.g. Bought emergency limes from grocery, milk restock"
+                  placeholder="e.g. Milk & coffee beans restock, ice bags"
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                 />
               </div>
@@ -733,106 +812,165 @@ export function ShiftsView({
       )}
 
       {/* Shift Report Detail Modal */}
-      {selectedShift && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div 
-            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-lg p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
-            style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
-                Shift Summary Report
-              </h3>
-              <button
-                onClick={() => setSelectedShift(null)}
-                className="text-[#63635D] hover:text-[#282824]"
-              >
-                ✕
-              </button>
-            </div>
+      {selectedShift && (() => {
+        const detailMetrics = getShiftMetrics(selectedShift);
+        const countedCashVal =
+          selectedShift.closingCountedCashCents ??
+          selectedShift.countedCashCents ??
+          null;
+        const detailVariance =
+          selectedShift.varianceCents !== null
+            ? selectedShift.varianceCents
+            : countedCashVal !== null
+            ? countedCashVal - detailMetrics.expectedDrawerCashCents
+            : null;
 
-            <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] text-[13px] flex flex-col gap-2">
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Shift Status:</span>
-                <span className="font-bold capitalize">{selectedShift.status}</span>
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Shift Summary Report"
+              className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-lg p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+              style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+                <h3 className="font-semibold text-[17px] text-[#282824]">
+                  Shift Summary Report
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedShift(null)}
+                  className="text-[#63635D] hover:text-[#282824]"
+                >
+                  ✕
+                </button>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Opened:</span>
-                <span className="tabular-nums font-medium">{formatDateTime(selectedShift.openedAt)}</span>
-              </div>
-              {selectedShift.closedAt && (
+
+              <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] text-[13px] flex flex-col gap-2">
                 <div className="flex justify-between">
-                  <span className="text-[#63635D]">Closed:</span>
-                  <span className="tabular-nums font-medium">{formatDateTime(selectedShift.closedAt)}</span>
+                  <span className="text-[#63635D]">Shift Status:</span>
+                  <span className="font-bold capitalize">{selectedShift.status}</span>
                 </div>
-              )}
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Operator:</span>
-                <span className="font-medium">{selectedShift.openedByOperatorName || selectedShift.operatorName}</span>
-              </div>
-              <div className="flex justify-between pt-2 border-t border-[#DEDFD8]">
-                <span className="text-[#63635D]">Opening Float:</span>
-                <span className="tabular-nums font-semibold">{formatCents(selectedShift.openingFloatCents)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Cash Sales:</span>
-                <span className="tabular-nums">{formatCents(selectedShift.cashSalesCents)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">UPI / Card Sales:</span>
-                <span className="tabular-nums">{formatCents(selectedShift.cardSalesCents || 0)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Total Sales:</span>
-                <span className="tabular-nums font-bold text-[#282824]">{formatCents(selectedShift.totalSalesCents ?? selectedShift.cashSalesCents)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Discounts Given:</span>
-                <span className="tabular-nums">-{formatCents(selectedShift.totalDiscountCents || 0)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#63635D]">Refunds Issued:</span>
-                <span className="tabular-nums text-[#AD3030]">-{formatCents(selectedShift.totalRefundsCents || 0)}</span>
-              </div>
-              {(selectedShift.closingCountedCashCents ?? selectedShift.countedCashCents) !== null && (
-                <>
-                  <div className="flex justify-between pt-2 border-t border-[#DEDFD8]">
-                    <span className="text-[#63635D]">Counted Cash:</span>
-                    <span className="tabular-nums font-bold">{formatCents(selectedShift.closingCountedCashCents)}</span>
-                  </div>
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">Opened:</span>
+                  <span className="tabular-nums font-medium">
+                    {formatDateTime(selectedShift.openedAt)}
+                  </span>
+                </div>
+                {selectedShift.closedAt && (
                   <div className="flex justify-between">
-                    <span className="text-[#63635D]">Variance:</span>
-                    <span className="tabular-nums font-bold">
-                      {formatCents(selectedShift.varianceCents || 0)}
+                    <span className="text-[#63635D]">Closed:</span>
+                    <span className="tabular-nums font-medium">
+                      {formatDateTime(selectedShift.closedAt)}
                     </span>
                   </div>
-                </>
-              )}
-              {selectedShift.closingNotes && (
-                <div className="pt-2 border-t border-[#DEDFD8] text-[12px] text-[#63635D]">
-                  <strong>Closing Notes:</strong> {selectedShift.closingNotes}
+                )}
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">Operator:</span>
+                  <span className="font-medium">
+                    {selectedShift.openedByOperatorName || selectedShift.operatorName}
+                  </span>
                 </div>
-              )}
-            </div>
+                <div className="flex justify-between pt-2 border-t border-[#DEDFD8]">
+                  <span className="text-[#63635D]">Opening Float:</span>
+                  <span className="tabular-nums font-semibold">
+                    {formatCents(selectedShift.openingFloatCents)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">Cash Sales:</span>
+                  <span className="tabular-nums">
+                    {formatCents(detailMetrics.cashSalesCents)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">UPI / Card Sales:</span>
+                  <span className="tabular-nums">
+                    {formatCents(detailMetrics.digitalSalesCents)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">Total Sales:</span>
+                  <span className="tabular-nums font-bold text-[#282824]">
+                    {formatCents(detailMetrics.totalSalesCents)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">Discounts Given:</span>
+                  <span className="tabular-nums">
+                    -{formatCents(detailMetrics.totalDiscountCents)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#63635D]">Refunds Issued:</span>
+                  <span className="tabular-nums text-[#AD3030]">
+                    -{formatCents(detailMetrics.totalRefundsCents)}
+                  </span>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-[#DEDFD8] font-semibold">
+                  <span className="text-[#63635D]">Expected Drawer Cash:</span>
+                  <span className="tabular-nums text-[#3D580B]">
+                    {formatCents(detailMetrics.expectedDrawerCashCents)}
+                  </span>
+                </div>
+                {countedCashVal !== null && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-[#63635D]">Counted Cash:</span>
+                      <span className="tabular-nums font-bold">
+                        {formatCents(countedCashVal)}
+                      </span>
+                    </div>
+                    {detailVariance !== null && (
+                      <div className="flex justify-between">
+                        <span className="text-[#63635D]">Variance:</span>
+                        <span
+                          className={`tabular-nums font-bold ${
+                            detailVariance < 0
+                              ? 'text-[#AD3030]'
+                              : detailVariance > 0
+                              ? 'text-[#256044]'
+                              : 'text-[#282824]'
+                          }`}
+                        >
+                          {detailVariance > 0
+                            ? `+${formatCents(detailVariance)}`
+                            : formatCents(detailVariance)}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {(selectedShift.closingNotes || selectedShift.varianceNote) && (
+                  <div className="pt-2 border-t border-[#DEDFD8] text-[12px] text-[#63635D]">
+                    <strong>Notes:</strong>{' '}
+                    {selectedShift.closingNotes || selectedShift.varianceNote}
+                  </div>
+                )}
+              </div>
 
-            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
-              <button
-                onClick={() => handlePrintReport(selectedShift)}
-                className="h-[40px] px-4 rounded border border-[#DEDFD8] bg-white text-[13px] font-medium flex items-center gap-1.5"
-              >
-                <Printer className="w-4 h-4" />
-                Print report
-              </button>
-              <button
-                onClick={() => setSelectedShift(null)}
-                className="h-[40px] px-5 rounded bg-[#282824] text-white text-[13px] font-semibold"
-              >
-                Done
-              </button>
+              <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handlePrintReport}
+                  className="h-[40px] px-4 rounded border border-[#DEDFD8] bg-white text-[13px] font-medium flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" />
+                  Print report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedShift(null)}
+                  className="h-[40px] px-5 rounded bg-[#282824] text-white text-[13px] font-semibold"
+                >
+                  Done
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   MenuItem,
   Category,
@@ -15,7 +15,6 @@ import {
   DiscountRule,
 } from '../types';
 import { formatCents, recalculateOrderTotals } from '../storage';
-import { formatPaymentMethodLabel } from '../lib/printer';
 import { useNow } from '../hooks/useNow';
 import {
   activeScheduledRules,
@@ -53,6 +52,7 @@ import {
 
 interface RegisterViewProps {
   currentOrder: Order;
+  lastCompletedOrder: Order | null;
   menuItems: MenuItem[];
   categories: Category[];
   modifierGroups: ModifierGroup[];
@@ -67,6 +67,7 @@ interface RegisterViewProps {
   onUpdateOrder: (updated: Order) => void;
   onHoldOrder: (order: Order) => void;
   onSendOrder: (order: Order, newlySentLines: OrderLine[]) => boolean;
+  onRecordPayment: (order: Order, payments: PaymentRecord[]) => Order;
   onCloseOrder: (order: Order) => void;
   onOpenReceipt: (order: Order) => void;
   onShowToast: (msg: string, type?: 'success' | 'warning' | 'error' | 'info') => void;
@@ -74,6 +75,7 @@ interface RegisterViewProps {
 
 export function RegisterView({
   currentOrder,
+  lastCompletedOrder,
   menuItems,
   categories,
   modifierGroups,
@@ -88,11 +90,13 @@ export function RegisterView({
   onUpdateOrder,
   onHoldOrder,
   onSendOrder,
+  onRecordPayment,
   onCloseOrder,
   onOpenReceipt,
   onShowToast,
 }: RegisterViewProps) {
   const now = useNow(30000);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [mobileView, setMobileView] = useState<'menu' | 'ticket'>('menu');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
@@ -175,6 +179,66 @@ export function RegisterView({
     0,
     currentOrder.totalDueCents - currentOrder.amountPaidCents
   );
+
+  // Counter keyboard shortcuts:
+  // - `/` focuses dish search when not typing in an input
+  // - `F9` or `Ctrl+Enter` / `Cmd+Enter` opens PaymentDialog when ticket has unpaid items
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const anyModalOpen =
+        isPaymentOpen ||
+        Boolean(selectedMenuItem) ||
+        Boolean(voidingLine) ||
+        isCustomerPickerOpen ||
+        isDiscountSheetOpen ||
+        Boolean(discountingLine) ||
+        Boolean(compingLine) ||
+        Boolean(pinRequest) ||
+        Boolean(document.querySelector('dialog[open]'));
+
+      if (anyModalOpen) return;
+
+      if (
+        e.key === 'F9' ||
+        ((e.ctrlKey || e.metaKey) && e.key === 'Enter')
+      ) {
+        if (activeLines.length > 0 && remainingBalanceCents > 0) {
+          e.preventDefault();
+          setIsPaymentOpen(true);
+        }
+        return;
+      }
+
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        const tag = target?.tagName;
+        const isTyping =
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          Boolean(target?.isContentEditable);
+        if (!isTyping) {
+          e.preventDefault();
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    isPaymentOpen,
+    selectedMenuItem,
+    voidingLine,
+    isCustomerPickerOpen,
+    isDiscountSheetOpen,
+    discountingLine,
+    compingLine,
+    pinRequest,
+    activeLines.length,
+    remainingBalanceCents,
+  ]);
 
   const recalcAndUpdate = (draft: Order) => {
     const recalculated = recalculateOrderTotals(
@@ -567,29 +631,8 @@ export function RegisterView({
     }
   };
 
-  const handleRecordPayment = (newPayments: PaymentRecord[]) => {
-    const nowIso = new Date().toISOString();
-    const updatedPayments = [...currentOrder.payments, ...newPayments];
-    const desc = newPayments
-      .map(
-        (p) =>
-          `${formatPaymentMethodLabel(p.method)} payment of ${formatCents(p.amountCents)}`
-      )
-      .join(', ');
-
-    recalcAndUpdate({
-      ...currentOrder,
-      payments: updatedPayments,
-      timeline: [
-        ...currentOrder.timeline,
-        {
-          timestamp: nowIso,
-          description: `Recorded ${desc}`,
-          operatorName: activeOperator.name,
-        },
-      ],
-    });
-    onShowToast('Payment recorded successfully', 'success');
+  const handleRecordPayment = (newPayments: PaymentRecord[]): Order => {
+    return onRecordPayment(currentOrder, newPayments);
   };
 
   const handleTypeChange = (type: 'dine_in' | 'takeaway') => {
@@ -600,7 +643,11 @@ export function RegisterView({
       tableNumber:
         type === 'takeaway'
           ? null
-          : currentOrder.tableNumber || tables.find((t) => t.status === 'available')?.number || 1,
+          : currentOrder.tableNumber ||
+            tables.find((t) => t.status === 'available')?.number ||
+            1,
+      guestCount:
+        type === 'takeaway' ? 1 : Math.max(1, currentOrder.guestCount || 2),
     });
   };
 
@@ -678,13 +725,14 @@ export function RegisterView({
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-[#63635D] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={searchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search item name or code (e.g. CC01, Cold Coffee)..."
-              className="w-full h-[44px] pl-10 pr-10 rounded-lg border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] text-[#282824] placeholder:text-[#63635D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
+              className="w-full h-[44px] pl-10 pr-12 rounded-lg border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] text-[#282824] placeholder:text-[#63635D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
             />
-            {searchQuery && (
+            {searchQuery ? (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
@@ -693,6 +741,13 @@ export function RegisterView({
               >
                 <X className="w-4 h-4" />
               </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center justify-center h-6 px-2 rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[11px] font-mono text-[#63635D] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              >
+                /
+              </kbd>
             )}
           </div>
 
@@ -925,32 +980,47 @@ export function RegisterView({
         {/* Ticket Header */}
         <div className="p-3.5 border-b border-[#DEDFD8] flex flex-col gap-2.5 bg-[#FFFFFF] shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-bold text-[16px] text-[#282824] tracking-tight">
-              {currentOrder.orderNumber}
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="font-bold text-[16px] text-[#282824] tracking-tight tabular-nums shrink-0">
+                {currentOrder.orderNumber}
+              </span>
+              {lastCompletedOrder && (
+                <button
+                  type="button"
+                  onClick={() => onOpenReceipt(lastCompletedOrder)}
+                  title={`Reprint or preview last paid receipt (${lastCompletedOrder.orderNumber})`}
+                  className="h-8 px-2.5 rounded-md border border-[#DEDFD8] bg-[#F7F6F3] text-[#282824] text-[11.5px] font-semibold hover:bg-[#ecebe6] transition-colors flex items-center gap-1.5 truncate"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#3D580B] shrink-0" />
+                  <span className="truncate">
+                    Reprint Last ({lastCompletedOrder.orderNumber})
+                  </span>
+                </button>
+              )}
+            </div>
 
-            <div className="inline-flex rounded-md border border-[#DEDFD8] p-0.5 bg-[#F7F6F3]">
-              <button
-                type="button"
-                onClick={() => handleTypeChange('dine_in')}
-                className={`h-11 px-3 rounded text-[12px] font-semibold transition-colors ${
-                  currentOrder.type === 'dine_in'
-                    ? 'bg-[#3D580B] text-white'
-                    : 'text-[#63635D] hover:text-[#282824]'
-                }`}
-              >
-                Dine-in
-              </button>
+            <div className="inline-flex rounded-md border border-[#DEDFD8] p-0.5 bg-[#F7F6F3] shrink-0">
               <button
                 type="button"
                 onClick={() => handleTypeChange('takeaway')}
-                className={`h-11 px-3 rounded text-[12px] font-semibold transition-colors ${
+                className={`h-9 px-2.5 rounded text-[12px] font-semibold transition-colors ${
                   currentOrder.type === 'takeaway'
                     ? 'bg-[#3D580B] text-white'
                     : 'text-[#63635D] hover:text-[#282824]'
                 }`}
               >
                 Takeaway
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTypeChange('dine_in')}
+                className={`h-9 px-2.5 rounded text-[12px] font-semibold transition-colors ${
+                  currentOrder.type === 'dine_in'
+                    ? 'bg-[#3D580B] text-white'
+                    : 'text-[#63635D] hover:text-[#282824]'
+                }`}
+              >
+                Dine-in
               </button>
             </div>
           </div>
@@ -1344,6 +1414,14 @@ export function RegisterView({
               <span className="tabular-nums font-bold">
                 ({formatCents(remainingBalanceCents)})
               </span>
+              {activeLines.length > 0 && (
+                <kbd
+                  aria-hidden="true"
+                  className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/20 text-[11px] font-mono"
+                >
+                  F9
+                </kbd>
+              )}
             </button>
           )}
         </div>

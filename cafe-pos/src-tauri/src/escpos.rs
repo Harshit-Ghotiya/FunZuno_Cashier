@@ -42,6 +42,32 @@ pub struct CafePaymentLine {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct KotLine {
+    pub qty: u32,
+    pub name: String,
+    #[serde(default)]
+    pub modifiers: Vec<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KotPayload {
+    pub order_number: String,
+    pub service_label: String,
+    pub date_text: String,
+    #[serde(default)]
+    pub operator_name: String,
+    #[serde(default)]
+    pub customer_name: Option<String>,
+    #[serde(default)]
+    pub prep_note: Option<String>,
+    pub lines: Vec<KotLine>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CafeReceiptPayload {
     pub shop_name: String,
     #[serde(default)]
@@ -725,6 +751,120 @@ pub fn build_test_receipt_escpos(shop_name: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// Fast (~0.5s) 48-column ESC/POS Kitchen Order Token (KOT) slip for TVS RP 3200 Lite.
+/// Intentionally omits header/footer graphics, prices, and totals so kitchen/bar staff
+/// get large, scannable preparation instructions immediately.
+pub fn build_kot_escpos(payload: &KotPayload) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(2048);
+
+    // ESC @ — Initialize printer; ESC M 0 — Standard Font A (48 columns)
+    out.extend_from_slice(&[0x1B, 0x40, 0x1B, 0x4D, 0x00]);
+
+    let dw_cols = (COLS / 2).max(16);
+    let order_no = if payload.order_number.trim().is_empty() {
+        "ZUNO-1"
+    } else {
+        payload.order_number.trim()
+    };
+    let service = if payload.service_label.trim().is_empty() {
+        "COUNTER / TAKEAWAY"
+    } else {
+        payload.service_label.trim()
+    };
+
+    // Double-width + double-height header: KITCHEN TOKEN + Order Number
+    align_center(&mut out);
+    set_bold(&mut out, true);
+    set_text_size(&mut out, 0x11);
+    push_line(&mut out, "KITCHEN TOKEN");
+    for line in wrap_lines(order_no, dw_cols) {
+        push_line(&mut out, &line);
+    }
+
+    // Double-height service mode banner (COUNTER / TAKEAWAY or TABLE X)
+    set_text_size(&mut out, 0x01);
+    for line in wrap_lines(service, COLS) {
+        push_line(&mut out, &line);
+    }
+    set_text_size(&mut out, 0x00);
+    set_bold(&mut out, false);
+
+    // Left-aligned ticket metadata
+    align_left(&mut out);
+    push_divider(&mut out, b'=');
+    if !payload.date_text.trim().is_empty() {
+        push_kv(&mut out, "Time:", payload.date_text.trim());
+    }
+    if !payload.operator_name.trim().is_empty() {
+        push_kv(&mut out, "Operator:", payload.operator_name.trim());
+    }
+    if let Some(cust) = payload
+        .customer_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        push_kv(&mut out, "Customer:", cust);
+    }
+    let total_qty: u32 = payload.lines.iter().map(|l| l.qty).sum();
+    push_kv(&mut out, "Total Qty:", &total_qty.to_string());
+    push_divider(&mut out, b'-');
+
+    // Bold kitchen item lines + indented modifiers + line notes
+    if payload.lines.is_empty() {
+        push_line(&mut out, "[ No active kitchen items ]");
+    } else {
+        for line in &payload.lines {
+            set_bold(&mut out, true);
+            set_text_size(&mut out, 0x01);
+            let headline = format!("{} x {}", line.qty, line.name.trim());
+            for wrapped in wrap_lines(&headline, COLS) {
+                push_line(&mut out, &wrapped);
+            }
+            set_text_size(&mut out, 0x00);
+            set_bold(&mut out, false);
+
+            for modifier in &line.modifiers {
+                let m = modifier.trim();
+                if !m.is_empty() {
+                    for wrapped in wrap_lines(&format!("+ {m}"), COLS - 4) {
+                        push_line(&mut out, &format!("    {wrapped}"));
+                    }
+                }
+            }
+
+            if let Some(note) = line.note.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                set_bold(&mut out, true);
+                for wrapped in wrap_lines(&format!("* NOTE: {note}"), COLS - 4) {
+                    push_line(&mut out, &format!("    {wrapped}"));
+                }
+                set_bold(&mut out, false);
+            }
+        }
+    }
+
+    // Order-level prep note
+    if let Some(prep) = payload
+        .prep_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        push_divider(&mut out, b'-');
+        set_bold(&mut out, true);
+        for wrapped in wrap_lines(&format!("ORDER NOTE: {prep}"), COLS) {
+            push_line(&mut out, &wrapped);
+        }
+        set_bold(&mut out, false);
+    }
+
+    // Bottom rule + feed + partial cut (GS V 66 0)
+    push_divider(&mut out, b'=');
+    out.extend_from_slice(&[0x1B, 0x64, 0x04]);
+    out.extend_from_slice(&[0x1D, 0x56, 0x42, 0x00]);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -907,5 +1047,52 @@ mod tests {
             .windows(4 + 9)
             .any(|w| w == b"\x1d\x6b\x45\x09ZUNO-TEST"));
         assert!(bytes.ends_with(&[0x1B, 0x64, 0x05, 0x1D, 0x56, 0x42, 0x00]));
+    }
+
+    #[test]
+    fn kot_slip_encodes_double_size_header_items_modifiers_notes_cut_without_rasters_or_prices() {
+        let kot = KotPayload {
+            order_number: "ZUNO-42".to_string(),
+            service_label: "COUNTER / TAKEAWAY".to_string(),
+            date_text: "Dec 27, 4:45 PM".to_string(),
+            operator_name: "Aarav".to_string(),
+            customer_name: Some("Rohan".to_string()),
+            prep_note: Some("Pack cold shakes separately".to_string()),
+            lines: vec![
+                KotLine {
+                    qty: 2,
+                    name: "Vanilla Shake".to_string(),
+                    modifiers: vec!["Ice Cream Shake".to_string()],
+                    note: Some("Less sugar".to_string()),
+                },
+                KotLine {
+                    qty: 1,
+                    name: "Margherita Pizza".to_string(),
+                    modifiers: vec![],
+                    note: None,
+                },
+            ],
+        };
+
+        let bytes = build_kot_escpos(&kot).expect("kot escpos bytes");
+        assert!(bytes.starts_with(&[0x1B, 0x40, 0x1B, 0x4D, 0x00]));
+        // Ends with feed + GS V 66 0 auto-cut
+        assert!(bytes.ends_with(&[0x1B, 0x64, 0x04, 0x1D, 0x56, 0x42, 0x00]));
+        // Double-width + double-height command GS ! 0x11 present
+        assert!(bytes.windows(3).any(|w| w == [0x1D, 0x21, 0x11]));
+        // Must NOT contain any GS v 0 raster graphics (fast <0.5s print)
+        assert!(!bytes.windows(4).any(|w| w == [0x1D, 0x76, 0x30, 0x00]));
+
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("KITCHEN TOKEN"));
+        assert!(text.contains("ZUNO-42"));
+        assert!(text.contains("COUNTER / TAKEAWAY"));
+        assert!(text.contains("2 x Vanilla Shake"));
+        assert!(text.contains("    + Ice Cream Shake"));
+        assert!(text.contains("    * NOTE: Less sugar"));
+        assert!(text.contains("1 x Margherita Pizza"));
+        assert!(text.contains("ORDER NOTE: Pack cold shakes separately"));
+        assert!(!text.contains("Rs."), "KOT must never print prices");
+        assert!(!text.contains("TOTAL"), "KOT must never print billing totals");
     }
 }

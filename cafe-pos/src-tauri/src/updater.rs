@@ -1,3 +1,4 @@
+use crate::store::{atomic_write_bytes, load_all_from_dir, store_dir, StoreState};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use tauri::{Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
-const MAX_PRE_UPDATE_BACKUP_BYTES: usize = 16 * 1024 * 1024;
+const MAX_PRE_UPDATE_BACKUP_BYTES: usize = 64 * 1024 * 1024;
 const PRE_UPDATE_BACKUP_RETENTION: usize = 5;
 
 #[derive(Default)]
@@ -52,7 +53,7 @@ fn write_pre_update_backup_in_dir(
     backup_json: &str,
 ) -> Result<PathBuf, String> {
     if backup_json.len() > MAX_PRE_UPDATE_BACKUP_BYTES {
-        return Err("Pre-update backup payload exceeds 16 MB limit".to_string());
+        return Err("Pre-update backup payload exceeds 64 MB limit".to_string());
     }
     fs::create_dir_all(backup_dir)
         .map_err(|e| format!("Could not create pre-update backup folder: {e}"))?;
@@ -68,11 +69,8 @@ fn write_pre_update_backup_in_dir(
         ts
     );
     let final_path = backup_dir.join(&file_name);
-    let tmp_path = backup_dir.join(format!("{file_name}.tmp"));
 
-    fs::write(&tmp_path, backup_json.as_bytes())
-        .map_err(|e| format!("Could not write temporary pre-update backup: {e}"))?;
-    fs::rename(&tmp_path, &final_path)
+    atomic_write_bytes(&final_path, backup_json.as_bytes())
         .map_err(|e| format!("Could not finalize pre-update backup: {e}"))?;
 
     // Prune older snapshots, retaining the most recent PRE_UPDATE_BACKUP_RETENTION files.
@@ -99,6 +97,30 @@ fn write_pre_update_backup_in_dir(
     }
 
     Ok(final_path)
+}
+
+fn build_disk_store_backup_json(
+    app: &tauri::AppHandle,
+    store_state: &State<'_, StoreState>,
+) -> Result<Option<String>, String> {
+    let _guard = store_state.lock()?;
+    let dir = store_dir(app)?;
+    let keys = load_all_from_dir(&dir)?;
+    if keys.is_empty() {
+        return Ok(None);
+    }
+    let exported_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let payload = serde_json::json!({
+        "schema": "cafe_pos_backup_v1",
+        "exportedAtEpochSecs": exported_at,
+        "keys": keys,
+    });
+    serde_json::to_string(&payload)
+        .map(Some)
+        .map_err(|e| format!("Could not serialize pre-update disk store snapshot: {e}"))
 }
 
 #[tauri::command]
@@ -149,6 +171,7 @@ pub async fn app_check_update(
 pub async fn app_install_update(
     app: tauri::AppHandle,
     pending: State<'_, PendingUpdate>,
+    store_state: State<'_, StoreState>,
     backup_json: Option<String>,
 ) -> Result<(), String> {
     let update = {
@@ -218,7 +241,12 @@ pub async fn app_install_update(
         .await
         .map_err(|e| format!("Update download or signature verification failed: {e}"))?;
 
-    if let Some(payload) = backup_json.filter(|s| !s.trim().is_empty()) {
+    let effective_backup = match backup_json.filter(|s| !s.trim().is_empty()) {
+        Some(provided) => Some(provided),
+        None => build_disk_store_backup_json(&app, &store_state)?,
+    };
+
+    if let Some(payload) = effective_backup {
         let backup_dir = app
             .path()
             .app_data_dir()
@@ -274,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn pre_update_backup_writes_and_prunes_old_snapshots() {
+    fn pre_update_backup_writes_atomically_and_prunes_old_snapshots() {
         let dir = std::env::temp_dir().join(format!(
             "cafe_pos_updater_test_{}",
             std::process::id()
@@ -284,8 +312,8 @@ mod tests {
         for idx in 0..7 {
             let path = write_pre_update_backup_in_dir(
                 &dir,
-                "0.1.0",
-                &format!("0.1.{}", idx + 1),
+                "0.1.1",
+                &format!("0.2.{idx}"),
                 &format!(r#"{{"index":{idx}}}"#),
             )
             .expect("backup should succeed");
@@ -301,7 +329,7 @@ mod tests {
         assert_eq!(files.len(), PRE_UPDATE_BACKUP_RETENTION);
 
         let oversized = "x".repeat(MAX_PRE_UPDATE_BACKUP_BYTES + 1);
-        assert!(write_pre_update_backup_in_dir(&dir, "0.1.0", "0.2.0", &oversized).is_err());
+        assert!(write_pre_update_backup_in_dir(&dir, "0.1.1", "0.2.0", &oversized).is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }

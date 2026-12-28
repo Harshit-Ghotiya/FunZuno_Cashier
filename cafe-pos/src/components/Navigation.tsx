@@ -3,8 +3,10 @@ import { ActiveNav, Operator, Shift } from '../types';
 import { useNow } from '../hooks/useNow';
 import { formatClock } from '../lib/time';
 import {
+  ChartColumn,
   ChefHat,
   ChevronDown,
+  Clock,
   Download,
   Grid2x2,
   Menu as HamburgerIcon,
@@ -26,7 +28,6 @@ interface NavigationProps {
   currentShift: Shift | undefined;
   openOrdersCount?: number;
   activeTicketsCount?: number;
-  waitlistCount?: number;
   inventoryAlertCount?: number;
   happyHourLive?: boolean;
   onOpenUpdates?: () => void;
@@ -55,6 +56,8 @@ const NAV_GROUPS: Array<{ title: string; items: NavItemDef[] }> = [
     title: 'Manage',
     items: [
       { id: 'menu', label: 'Menu', icon: UtensilsCrossed },
+      { id: 'reports', label: 'Reports', icon: ChartColumn },
+      { id: 'shifts', label: 'Shifts', icon: Clock },
       { id: 'settings', label: 'Settings', icon: SettingsIcon },
     ],
   },
@@ -70,7 +73,6 @@ export function Navigation({
   currentShift,
   openOrdersCount = 0,
   activeTicketsCount = 0,
-  waitlistCount = 0,
   inventoryAlertCount = 0,
   happyHourLive = false,
   onOpenUpdates,
@@ -107,14 +109,6 @@ export function Navigation({
       return {
         count: activeTicketsCount,
         aria: `${activeTicketsCount} active tickets`,
-        cls: 'bg-[#3D580B] text-white',
-        dotCls: 'bg-[#3D580B]',
-      };
-    }
-    if (id === 'reservations' && waitlistCount > 0) {
-      return {
-        count: waitlistCount,
-        aria: `${waitlistCount} parties on waitlist`,
         cls: 'bg-[#3D580B] text-white',
         dotCls: 'bg-[#3D580B]',
       };
@@ -263,7 +257,12 @@ export function Navigation({
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4">
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#F7F6F3] border border-[#DEDFD8] text-[12px]">
+          <button
+            type="button"
+            onClick={() => handleNavClick('shifts')}
+            title="Manage cash drawer shift"
+            className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#F7F6F3] border border-[#DEDFD8] text-[12px] hover:bg-[#ecebe6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
+          >
             <span
               className={`w-2 h-2 rounded-full ${
                 currentShift && currentShift.status === 'open'
@@ -274,7 +273,7 @@ export function Navigation({
             <span className="font-medium text-[#282824]">
               {currentShift && currentShift.status === 'open' ? 'Shift Open' : 'Shift Closed'}
             </span>
-          </div>
+          </button>
 
           <div className="hidden lg:flex items-center gap-2 text-[12px] text-[#63635D] tabular-nums">
             <span>{formatClock(now)}</span>

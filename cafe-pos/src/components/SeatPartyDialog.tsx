@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Minus, Plus, X } from 'lucide-react';
-import { RestaurantTable } from '../../types';
-import { Modal } from '../Modal';
+import { RestaurantTable } from '../types';
+import { Modal } from './Modal';
 
 interface SeatPartyDialogProps {
   open: boolean;
@@ -165,7 +165,7 @@ export function SeatPartyDialog({
           onClick={() => selectedTableNum !== null && onConfirm(selectedTableNum, partySize)}
           className="h-12 px-5 rounded-lg bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B] focus-visible:ring-offset-2"
         >
-          Seat and open check
+          Seat and open ticket
         </button>
       </div>
     </Modal>

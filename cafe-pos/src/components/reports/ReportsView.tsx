@@ -393,7 +393,7 @@ export function ReportsView({
             Sales Reports
           </h1>
           <p className="mt-1 text-[13px] text-[#63635D]">
-            Live Zuno Café sales, Cash vs UPI vs Card totals, order volume, and top-selling items.
+            Live Zuno Star Cafe sales, Cash vs UPI vs Card totals, order volume, and top-selling items.
           </p>
         </div>
 
@@ -611,7 +611,7 @@ export function ReportsView({
         >
           <HBarChart
             title="Top-selling items"
-            desc="Top 10 Zuno Café items."
+            desc="Top 10 Zuno Star Cafe items."
             rows={topSellers.map((it) => ({
               label: it.name,
               value: topMetric === 'qty' ? it.quantity : it.netCents,
@@ -806,7 +806,7 @@ export function ReportsView({
         <ChartCard
           className="lg:col-span-5"
           title="Category mix"
-          summary="Sales breakdown across active Zuno Café menu categories."
+          summary="Sales breakdown across active Zuno Star Cafe menu categories."
           isEmpty={current.checks === 0}
           footerContent={
             <table className="w-full text-left border-collapse text-[13px] tabular-nums">

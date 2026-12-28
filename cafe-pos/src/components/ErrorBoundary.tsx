@@ -27,7 +27,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   public componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    console.error('[Zuno Café POS ErrorBoundary]', error, errorInfo);
+    console.error('[Zuno Star Cafe POS ErrorBoundary]', error, errorInfo);
   }
 
   private handleReload = (): void => {
@@ -95,7 +95,7 @@ export class ErrorBoundary extends React.Component<
               className="h-[44px] px-5 rounded-lg bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
             >
               <RefreshCw className="w-4 h-4" />
-              Reload Zuno Café POS
+              Reload Zuno Star Cafe POS
             </button>
           </div>
         </div>

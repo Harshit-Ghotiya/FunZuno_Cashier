@@ -75,6 +75,10 @@ cd /Users/harshitghotiya/projects/Fun_Zuno/cafe-pos && CARGO_NET_OFFLINE=true np
 cd /Users/harshitghotiya/projects/Fun_Zuno/cafe-pos && npm run version:bump -- 0.2.0
 ```
 
+## v0.2.1 Compact Receipt & Zuno Star Cafe Rebrand (Dec 28)
+- **Zuno Star Cafe Option 1 Thermal Logo & Branding:** Replaced the FunZuno trampoline-park header raster and Hops Bunny footer banner with the compact 1-bit monochrome **Zuno Star Cafe** Classic Star Cup logo (`368x116` dots @ 203 DPI) across `src-tauri/src/receipt_rasters.rs`, `src/lib/receiptAssets.ts`, `ReceiptModal.tsx`, and `printer.ts`. Rebranded all Cafe POS UI/defaults from `Zuno Café` to `Zuno Star Cafe` with automatic legacy settings migration in `storage.ts` (`normalizeSettings`) so upgraded PCs pick up the new name, cleared placeholder address, and compact footer without losing data.
+- **Shortened Compact 80mm Receipt (~58% Less Paper):** Tuned ESC/POS layout (`src-tauri/src/escpos.rs`) with `ESC 3 27` compact line spacing, 2-line merged Order/Date + Service/Cashier metadata, omitted redundant `Subtotal` when zero discounts/charges apply, single-line `Tendered` + `Change`, dropped tall Code 39 barcode and Hops Bunny footer banner, and trimmed bottom feed to `ESC d 3` + `GS V 66 0` auto-cut.
+
 ## Pending
 - Real hardware receipt + KOT print test on the physical **TVS RP 3200 Lite** printer on Windows.
 - Verify the signed Windows `cafe-v0.2.0` `.exe` installer upgrade path over `v0.1.1` on the counter PC.

@@ -233,7 +233,7 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    document.title = `${NAV_TITLES[route.nav]} · Zuno Café POS`;
+    document.title = `${NAV_TITLES[route.nav]} · Zuno Star Cafe POS`;
     window.scrollTo(0, 0);
     const timer = window.setTimeout(() => {
       document.getElementById('view-title')?.focus({ preventScroll: true });
@@ -902,7 +902,7 @@ function AppContent() {
                 }
                 setLastCompletedOrder(null);
                 showToast(
-                  'Zuno Café menu restored and orders cleared',
+                  'Zuno Star Cafe menu restored and orders cleared',
                   'success'
                 );
               }}

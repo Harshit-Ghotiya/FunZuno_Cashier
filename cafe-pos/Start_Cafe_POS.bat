@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Zuno Cafe POS Launcher
+title Zuno Star Cafe POS Launcher
 cd /d "%~dp0"
 
 REM Verify Node.js and npm are installed before attempting local preview fallback
@@ -10,19 +10,19 @@ where npm >nul 2>&1
 if errorlevel 1 goto :missing_node
 
 if not exist "dist\index.html" (
-  echo Building Zuno Cafe POS production bundle...
+  echo Building Zuno Star Cafe POS production bundle...
   call npm run build
   if errorlevel 1 (
     echo.
-    echo [ERROR] Could not build Zuno Cafe POS web bundle.
-    echo Please open the installed "Zuno Cafe POS" ^(Cafe POS^) desktop app from the Start Menu or Desktop shortcut instead.
+    echo [ERROR] Could not build Zuno Star Cafe POS web bundle.
+    echo Please open the installed "Zuno Star Cafe POS" ^(Cafe POS^) desktop app from the Start Menu or Desktop shortcut instead.
     echo.
     pause
     exit /b 1
   )
 )
 
-echo Starting Zuno Cafe POS in Microsoft Edge Kiosk Printing Mode...
+echo Starting Zuno Star Cafe POS in Microsoft Edge Kiosk Printing Mode...
 set "EDGE_EXE="
 for %%E in (msedge.exe) do set "EDGE_EXE=%%~$PATH:E"
 if not defined EDGE_EXE if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "EDGE_EXE=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
@@ -30,7 +30,7 @@ if not defined EDGE_EXE if exist "%ProgramFiles%\Microsoft\Edge\Application\msed
 if not defined EDGE_EXE (
   echo.
   echo Microsoft Edge was not found on this PC.
-  echo Please open the installed "Zuno Cafe POS" ^(Cafe POS^) desktop app from the Start Menu or Desktop shortcut.
+  echo Please open the installed "Zuno Star Cafe POS" ^(Cafe POS^) desktop app from the Start Menu or Desktop shortcut.
   echo.
   pause
   exit /b 1
@@ -44,14 +44,14 @@ exit /b 0
 
 :missing_node
 echo ============================================================================
-echo   Zuno Cafe POS - Use the Installed Desktop App
+echo   Zuno Star Cafe POS - Use the Installed Desktop App
 echo ============================================================================
 echo.
 echo Node.js / npm is not installed on this Windows counter PC ^(which is normal!^).
 echo This .bat script is only a developer browser-kiosk fallback.
 echo.
 echo To start billing with silent 80mm TVS receipt ^& KOT printing:
-echo   - Open "Zuno Cafe POS" ^(Cafe POS^) from your Desktop shortcut
+echo   - Open "Zuno Star Cafe POS" ^(Cafe POS^) from your Desktop shortcut
 echo   - Or open the Windows Start Menu and search for "Cafe POS"
 echo.
 if exist "%LOCALAPPDATA%\Programs\Cafe POS\Cafe POS.exe" (

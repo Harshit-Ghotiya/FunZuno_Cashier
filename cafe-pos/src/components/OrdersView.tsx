@@ -1149,7 +1149,7 @@ export function OrdersView({
                 <option value="card">Card Refund</option>
               </select>
               <span className="text-[11px] text-[#63635D]">
-                Logged locally in Zuno Café POS order audit history.
+                Logged locally in Zuno Star Cafe POS order audit history.
               </span>
             </div>
 

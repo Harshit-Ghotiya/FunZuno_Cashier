@@ -66,7 +66,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItemDef[] }> = [
 export function Navigation({
   activeNav,
   onSelectNav,
-  restaurantName = 'Zuno Café',
+  restaurantName = 'Zuno Star Cafe',
   operators,
   activeOperator,
   onSelectOperator,
@@ -285,7 +285,7 @@ export function Navigation({
             <button
               type="button"
               onClick={onOpenUpdates}
-              title="Check GitHub Releases for signed Zuno Café POS app, menu, and photo updates"
+              title="Check GitHub Releases for signed Zuno Star Cafe POS app, menu, and photo updates"
               className="h-[44px] px-3 rounded-md bg-[#F7F6F3] border border-[#DEDFD8] text-[#282824] text-[13px] font-medium flex items-center gap-2 hover:bg-[#ecebe6] transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
             >
               {isUpdating ? (

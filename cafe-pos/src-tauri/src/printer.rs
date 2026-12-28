@@ -401,7 +401,7 @@ mod os_impl {
                 }
             }
 
-            let mut doc_name = to_wide_null("Zuno Cafe POS Slip");
+            let mut doc_name = to_wide_null("Zuno Star Cafe POS Slip");
             let mut datatype = to_wide_null("RAW");
             let doc_info = DOC_INFO_1W {
                 pDocName: doc_name.as_mut_ptr(),
@@ -539,7 +539,7 @@ mod os_impl {
         let _ = validate_printer_buffer_bounds(bytes.len(), 1, 1)?;
 
         let mut child = Command::new("lp")
-            .args(["-d", &target, "-o", "raw", "-t", "Zuno Cafe POS Slip"])
+            .args(["-d", &target, "-o", "raw", "-t", "Zuno Star Cafe POS Slip"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

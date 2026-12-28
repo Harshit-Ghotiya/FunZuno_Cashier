@@ -21,13 +21,22 @@ export function OrderTotals({
 
   const itemDiscountOnlyCents = Math.max(0, order.lineDiscountCents - order.happyHourCents);
   const remainingBalance = Math.max(0, order.totalDueCents - order.amountPaidCents);
+  const hasReceiptAdjustments =
+    order.happyHourCents > 0 ||
+    itemDiscountOnlyCents > 0 ||
+    order.compCents > 0 ||
+    order.orderDiscounts.length > 0 ||
+    order.serviceChargeCents > 0;
+  const showSubtotalRow = !isReceipt || hasReceiptAdjustments;
 
   return (
-    <div className={isReceipt ? 'space-y-1' : 'space-y-1.5'}>
-      <div className={rowCls}>
-        <span className="text-[#63635D]">Subtotal</span>
-        <span className="font-medium text-[#282824]">{formatCents(order.subtotalCents)}</span>
-      </div>
+    <div className={isReceipt ? 'space-y-0.5' : 'space-y-1.5'}>
+      {showSubtotalRow && (
+        <div className={rowCls}>
+          <span className="text-[#63635D]">Subtotal</span>
+          <span className="font-medium text-[#282824]">{formatCents(order.subtotalCents)}</span>
+        </div>
+      )}
 
       {order.happyHourCents > 0 && (
         <div className={rowCls}>
@@ -79,11 +88,11 @@ export function OrderTotals({
       <div
         className={`flex items-center justify-between tabular-nums ${
           isReceipt
-            ? 'pt-1.5 mt-1 border-t border-dashed border-[#282824]/40 text-[14px] font-bold text-[#111111]'
+            ? `${showSubtotalRow ? 'pt-1 mt-0.5 border-t border-dashed border-[#282824]/40 ' : ''}text-[14px] font-bold text-[#111111]`
             : 'pt-2 mt-1.5 border-t border-[#DEDFD8] text-[16px] font-bold text-[#282824]'
         }`}
       >
-        <span>Total due</span>
+        <span>{isReceipt ? 'TOTAL' : 'Total due'}</span>
         <span>{formatCents(order.totalDueCents)}</span>
       </div>
 

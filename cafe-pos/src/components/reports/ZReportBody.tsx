@@ -21,7 +21,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
       {/* 1. Header */}
       <div className="text-center space-y-0.5 pb-3 border-b border-dashed border-[#DEDFD8]">
         <div className="font-serif font-bold text-[18px] text-[#282824]">
-          {settings.name || 'Zuno Café'}
+          {settings.name || 'Zuno Star Cafe'}
         </div>
         {settings.address && (
           <div className="text-[12px] text-[#63635D]">{settings.address}</div>
@@ -239,7 +239,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
       {/* 8. Footer */}
       <div className="pt-1 text-center text-[11px] text-[#63635D] space-y-0.5">
         <div>Includes all paid and closed orders.</div>
-        <div>Zuno Café POS · End of Day Report</div>
+        <div>Zuno Star Cafe POS · End of Day Report</div>
       </div>
     </div>
   );

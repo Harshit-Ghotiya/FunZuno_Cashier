@@ -21,7 +21,7 @@ impl StoreState {
     pub fn lock(&self) -> Result<MutexGuard<'_, ()>, String> {
         self.0
             .lock()
-            .map_err(|_| "Desktop storage lock poisoned; please restart Zuno Cafe POS.".to_string())
+            .map_err(|_| "Desktop storage lock poisoned; please restart Zuno Star Cafe POS.".to_string())
     }
 }
 

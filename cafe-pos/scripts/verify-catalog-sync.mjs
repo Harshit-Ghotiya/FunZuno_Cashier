@@ -95,6 +95,7 @@ const {
   exportOrdersCSV,
   exportShiftsCSV,
   isUntouchedEmptyDraft,
+  normalizeSettings,
   writeKey,
 } = await loadTsModule('src/storage.ts');
 
@@ -203,11 +204,11 @@ function makeOrder(overrides = {}) {
 }
 
 const baseSettings = {
-  name: 'Zuno Café',
-  restaurantName: 'Zuno Café',
-  address: 'Main Counter',
+  name: 'Zuno Star Cafe',
+  restaurantName: 'Zuno Star Cafe',
+  address: '',
   phone: '',
-  receiptFooter: 'Thank you!',
+  receiptFooter: 'Thank you! Visit Zuno Star Cafe again.',
   timezone: 'Asia/Kolkata (IST)',
   currency: '₹',
   taxRatePercent: 0,
@@ -389,10 +390,12 @@ test('Tauri updater config uses isolated cafe-pos-latest endpoint and valid sign
 // 2. All 73 Zuno Café Items, Rates, Counter Defaults, and On-Disk JPEGs
 // ---------------------------------------------------------------------------
 
-test('Zuno Café bundled catalog has all 73 menu items, counter defaults, rates, and valid on-disk JPEG dish photos', () => {
+test('Zuno Star Cafe bundled catalog has all 73 menu items, counter defaults, rates, and valid on-disk JPEG dish photos', () => {
   assert.equal(BUNDLED_CATALOG_VERSION, '2026.12.26-zuno-cafe-v1');
-  assert.equal(initialSettings.name, 'Zuno Café');
-  assert.equal(initialSettings.restaurantName, 'Zuno Café');
+  assert.equal(initialSettings.name, 'Zuno Star Cafe');
+  assert.equal(initialSettings.restaurantName, 'Zuno Star Cafe');
+  assert.equal(initialSettings.address, '');
+  assert.equal(initialSettings.receiptFooter, 'Thank you! Visit Zuno Star Cafe again.');
   assert.equal(initialSettings.receiptPrefix, 'ZUNO-');
   assert.equal(initialSettings.currency, '₹');
   assert.equal(initialSettings.taxRatePercent, 0);
@@ -867,8 +870,35 @@ test('storage.ts identifies untouched empty drafts, routes keys through desktopS
   const parsed = JSON.parse(backupRaw);
   assert.equal(parsed.schema, 'cafe_pos_backup_v1');
   assert.ok(typeof parsed.exportedAt === 'string');
-  assert.equal(JSON.parse(parsed.keys[STORAGE_KEYS.SETTINGS]).name, 'Zuno Café');
+  assert.equal(JSON.parse(parsed.keys[STORAGE_KEYS.SETTINGS]).name, 'Zuno Star Cafe');
   assert.equal(JSON.parse(parsed.keys[STORAGE_KEYS.MENU_ITEMS]).length, 73);
+
+  // Legacy persisted "Zuno Café" / "Main Counter" settings automatically upgrade to Zuno Star Cafe
+  const upgraded = normalizeSettings({
+    name: 'Zuno Café',
+    restaurantName: 'Zuno Café',
+    address: 'Main Counter',
+    receiptFooter: 'Thank you! Please visit again.',
+    printerName: 'TVS RP 3200 Lite',
+    nextReceiptNumber: 99,
+  });
+  assert.equal(upgraded.name, 'Zuno Star Cafe');
+  assert.equal(upgraded.restaurantName, 'Zuno Star Cafe');
+  assert.equal(upgraded.address, '');
+  assert.equal(upgraded.receiptFooter, 'Thank you! Visit Zuno Star Cafe again.');
+  assert.equal(upgraded.printerName, 'TVS RP 3200 Lite');
+  assert.equal(upgraded.nextReceiptNumber, 99);
+
+  // Custom owner shop name / street address / custom footer remain untouched
+  const custom = normalizeSettings({
+    name: 'Zuno Star Cafe Rooftop',
+    restaurantName: 'Zuno Star Cafe Rooftop',
+    address: 'Kuchaman City',
+    receiptFooter: 'See you soon!',
+  });
+  assert.equal(custom.name, 'Zuno Star Cafe Rooftop');
+  assert.equal(custom.address, 'Kuchaman City');
+  assert.equal(custom.receiptFooter, 'See you soon!');
 
   // exportOrdersCSV succeeds cleanly in headless/Node mode without throwing
   const exportMsg = await exportOrdersCSV([emptyDraft], 'zuno_cafe_orders_test.csv');

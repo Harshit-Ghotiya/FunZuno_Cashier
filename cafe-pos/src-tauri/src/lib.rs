@@ -135,7 +135,7 @@ pub fn run() {
             printer::printer_test_print,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Zuno Cafe POS application");
+        .expect("error while running Zuno Star Cafe POS application");
 }
 
 #[cfg(test)]

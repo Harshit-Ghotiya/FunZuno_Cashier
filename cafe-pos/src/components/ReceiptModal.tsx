@@ -8,10 +8,10 @@ import {
   printOrderReceipt,
 } from '../lib/printer';
 import {
+  CAFE_NAME,
+  CAFE_RECEIPT_FOOTER,
   CAFE_TAGLINE,
-  FIRM_NAME,
-  FUNZUNO_HEADER_LOGO_DATA_URL,
-  HOPS_BUNNY_BANNER_DATA_URL,
+  ZUNO_STAR_HEADER_LOGO_DATA_URL,
 } from '../lib/receiptAssets';
 import { AlertTriangle, CheckCircle2, ChefHat, Printer, X } from 'lucide-react';
 import { OrderTotals } from './OrderTotals';
@@ -62,6 +62,28 @@ export function ReceiptModal({
   }, [isOpen, onClose]);
 
   if (!isOpen || !order) return null;
+
+  const shopName = (settings.name || CAFE_NAME).trim();
+  const normalizedShopName = shopName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const showCustomShopHeading =
+    normalizedShopName !== '' &&
+    normalizedShopName !== 'zuno star cafe' &&
+    normalizedShopName !== 'zuno cafe';
+  const addressPhoneLine = [
+    settings.address?.trim() || '',
+    settings.phone?.trim() ? `Ph: ${settings.phone.trim()}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const tenderedAmount =
+    order.payments.find((p) => (p.tenderedCents ?? 0) > 0)?.tenderedCents ?? 0;
+  const changeAmount =
+    order.payments.find((p) => (p.changeDueCents ?? 0) > 0)?.changeDueCents ?? 0;
+  const receiptFooterText =
+    settings.receiptFooter?.trim() || CAFE_RECEIPT_FOOTER;
 
   const handlePrint = async () => {
     setPrinting(true);
@@ -160,70 +182,52 @@ export function ReceiptModal({
           </div>
         )}
 
-        {/* Receipt Content Body */}
-        <div className="px-5 py-3.5 overflow-y-auto font-sans tabular-nums text-[12.5px] text-[#111111] bg-white flex flex-col gap-2.5 print-root">
-          {/* Header: FunZuno Logo, Zuno Café & Firm Name */}
-          <div className="text-center flex flex-col items-center gap-0.5 border-b border-dashed border-[#282824]/40 pb-2.5">
+        {/* Compact Receipt Content Body */}
+        <div className="px-4 py-2.5 overflow-y-auto font-sans tabular-nums text-[12px] text-[#111111] bg-white flex flex-col gap-1.5 print-root">
+          {/* Header: Compact Zuno Star Cafe 1-bit Logo & Tagline */}
+          <div className="text-center flex flex-col items-center gap-0.5 border-b border-dashed border-[#282824]/40 pb-1.5">
             <img
-              src={FUNZUNO_HEADER_LOGO_DATA_URL}
-              alt="FunZuno Logo"
-              width={384}
-              height={184}
-              className="mx-auto w-[136px] max-w-full h-auto [image-rendering:pixelated]"
+              src={ZUNO_STAR_HEADER_LOGO_DATA_URL}
+              alt="Zuno Star Cafe Logo"
+              width={368}
+              height={116}
+              className="mx-auto w-[176px] max-w-full h-auto [image-rendering:pixelated]"
             />
-            <div
-              aria-hidden="true"
-              className="text-[10px] tracking-[0.2em] text-[#282824] select-none leading-none"
-            >
-              ✦ ★ ─── ★ ✦
-            </div>
-            <h2 className="font-bold text-[17px] tracking-tight font-serif text-[#111111] leading-tight">
-              {settings.name || 'Zuno Café'}
-            </h2>
-            <p className="text-[11.5px] font-medium text-[#282824] leading-tight">
-              {settings.receiptHeader || CAFE_TAGLINE}
-            </p>
-            <p className="text-[11px] font-semibold text-[#111111] leading-tight">
-              {FIRM_NAME}
-            </p>
-            {settings.address && (
-              <p className="text-[11px] text-[#63635D] leading-tight">
-                {settings.address}
-              </p>
+            {showCustomShopHeading && (
+              <h2 className="font-bold text-[15px] tracking-tight font-serif text-[#111111] leading-tight">
+                {shopName}
+              </h2>
             )}
-            {settings.phone && (
-              <p className="text-[11px] text-[#63635D] leading-tight">
-                {settings.phone}
+            <p className="text-[11px] font-medium text-[#282824] leading-tight">
+              {settings.receiptHeader?.trim() || CAFE_TAGLINE}
+            </p>
+            {addressPhoneLine && (
+              <p className="text-[10.5px] text-[#63635D] leading-tight">
+                {addressPhoneLine}
               </p>
             )}
           </div>
 
-          {/* Meta */}
-          <div className="flex flex-col gap-0.5 text-[11.5px] leading-snug border-b border-dashed border-[#282824]/40 pb-2">
-            <div className="flex justify-between">
-              <span>Order:</span>
-              <span className="font-bold">{order.orderNumber}</span>
+          {/* Compact 2-Line Order Meta */}
+          <div className="flex flex-col gap-0.5 text-[11px] leading-snug border-b border-dashed border-[#282824]/40 pb-1.5">
+            <div className="flex justify-between gap-2">
+              <span>
+                Order: <span className="font-bold">{order.orderNumber}</span>
+              </span>
+              <span className="shrink-0">{formatDateTime(order.openedAt)}</span>
             </div>
-            <div className="flex justify-between">
-              <span>Date:</span>
-              <span>{formatDateTime(order.openedAt)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Service:</span>
+            <div className="flex justify-between gap-2">
               <span>
                 {order.type === 'dine_in'
                   ? `Table ${order.tableNumber ?? 'N/A'} (${order.guestCount} guests)`
-                  : 'Counter / Takeaway'}
+                  : 'Takeaway'}
               </span>
+              {order.operatorName && (
+                <span className="shrink-0">Cashier: {order.operatorName}</span>
+              )}
             </div>
-            {order.operatorName && (
-              <div className="flex justify-between">
-                <span>Cashier:</span>
-                <span>{order.operatorName}</span>
-              </div>
-            )}
             {order.customerName && (
-              <div className="flex justify-between">
+              <div className="flex justify-between gap-2">
                 <span>Customer:</span>
                 <span>{order.customerName}</span>
               </div>
@@ -231,16 +235,16 @@ export function ReceiptModal({
           </div>
 
           {/* Items */}
-          <div className="flex flex-col gap-1.5 border-b border-dashed border-[#282824]/40 pb-2.5">
-            <div className="flex justify-between text-[10.5px] font-bold uppercase tracking-wider text-[#63635D] pb-1 border-b border-[#DEDFD8]">
+          <div className="flex flex-col gap-1 border-b border-dashed border-[#282824]/40 pb-1.5">
+            <div className="flex justify-between text-[10px] font-bold uppercase tracking-wider text-[#63635D]">
               <span>Item</span>
-              <span>Amount (INR)</span>
+              <span>Amount</span>
             </div>
             {order.lines
               .filter((l) => !l.voided)
               .map((line) => (
-                <div key={line.id} className="flex flex-col gap-0.5">
-                  <div className="flex justify-between items-start gap-2">
+                <div key={line.id} className="flex flex-col">
+                  <div className="flex justify-between items-start gap-2 leading-snug">
                     <span className="font-semibold text-[#111111]">
                       {line.quantity}x {line.nameSnapshot}
                     </span>
@@ -251,7 +255,7 @@ export function ReceiptModal({
                   {line.selectedModifiers.map((mod, idx) => (
                     <div
                       key={idx}
-                      className="flex justify-between text-[11px] text-[#63635D] pl-4"
+                      className="flex justify-between text-[10.5px] text-[#63635D] pl-3 leading-tight"
                     >
                       <span>+ {mod.optionName}</span>
                       {mod.priceDeltaCents > 0 && (
@@ -262,12 +266,12 @@ export function ReceiptModal({
                     </div>
                   ))}
                   {line.lineNote && (
-                    <p className="text-[11px] text-[#63635D] italic pl-4">
+                    <p className="text-[10.5px] text-[#63635D] italic pl-3 leading-tight">
                       &ldquo;{line.lineNote}&rdquo;
                     </p>
                   )}
                   {line.lineDiscountCents > 0 && (
-                    <div className="flex justify-between text-[11px] text-[#AD3030] pl-4">
+                    <div className="flex justify-between text-[10.5px] text-[#AD3030] pl-3 leading-tight">
                       <span>{line.lineDiscountLabel || 'Discount'}</span>
                       <span className="tabular-nums">
                         −{formatCents(line.lineDiscountCents)}
@@ -279,45 +283,49 @@ export function ReceiptModal({
           </div>
 
           {/* Financial Totals */}
-          <div className="border-b border-dashed border-[#282824]/40 pb-2">
+          <div className="border-b border-dashed border-[#282824]/40 pb-1.5">
             <OrderTotals order={order} settings={settings} variant="receipt" />
           </div>
 
-          {/* Payments & Refunds */}
-          <div className="flex flex-col gap-0.5 text-[11.5px] leading-snug border-b border-dashed border-[#282824]/40 pb-2">
+          {/* Compact Payments & Refunds */}
+          <div className="flex flex-col gap-0.5 text-[11px] leading-snug border-b border-dashed border-[#282824]/40 pb-1.5">
             {order.payments.map((payment) => (
-              <div key={payment.id} className="space-y-0.5">
-                <div className="flex justify-between">
-                  <span>Paid ({formatPaymentMethodLabel(payment.method)}):</span>
-                  <span className="tabular-nums font-semibold">
-                    {formatCents(payment.amountCents)}
-                  </span>
-                </div>
+              <div key={payment.id} className="flex justify-between">
+                <span>Paid ({formatPaymentMethodLabel(payment.method)})</span>
+                <span className="tabular-nums font-semibold">
+                  {formatCents(payment.amountCents)}
+                </span>
               </div>
             ))}
 
-            {order.payments.some((p) => p.tenderedCents) && (
-              <div className="flex justify-between text-[#63635D] text-[11px]">
-                <span>Cash Tendered:</span>
-                <span className="tabular-nums">
-                  {formatCents(
-                    order.payments.find((p) => p.tenderedCents)
-                      ?.tenderedCents || 0
-                  )}
+            {tenderedAmount > 0 && changeAmount > 0 ? (
+              <div className="flex justify-between text-[11px]">
+                <span className="text-[#63635D]">
+                  Tendered: {formatCents(tenderedAmount)}
+                </span>
+                <span className="text-[#256044] font-semibold tabular-nums">
+                  Change: {formatCents(changeAmount)}
                 </span>
               </div>
-            )}
-
-            {order.payments.some((p) => (p.changeDueCents ?? 0) > 0) && (
-              <div className="flex justify-between text-[#256044] font-semibold text-[11.5px]">
-                <span>Change Returned:</span>
-                <span className="tabular-nums">
-                  {formatCents(
-                    order.payments.find((p) => p.changeDueCents)
-                      ?.changeDueCents || 0
-                  )}
-                </span>
-              </div>
+            ) : (
+              <>
+                {tenderedAmount > 0 && (
+                  <div className="flex justify-between text-[#63635D] text-[11px]">
+                    <span>Cash Tendered</span>
+                    <span className="tabular-nums">
+                      {formatCents(tenderedAmount)}
+                    </span>
+                  </div>
+                )}
+                {changeAmount > 0 && (
+                  <div className="flex justify-between text-[#256044] font-semibold text-[11px]">
+                    <span>Change Returned</span>
+                    <span className="tabular-nums">
+                      {formatCents(changeAmount)}
+                    </span>
+                  </div>
+                )}
+              </>
             )}
 
             {order.refunds.map((refund) => (
@@ -325,7 +333,7 @@ export function ReceiptModal({
                 key={refund.id}
                 className="flex justify-between text-[#AD3030]"
               >
-                <span>Refund ({formatPaymentMethodLabel(refund.method)}):</span>
+                <span>Refund ({formatPaymentMethodLabel(refund.method)})</span>
                 <span className="tabular-nums">
                   -{formatCents(refund.amountCents)}
                 </span>
@@ -333,8 +341,8 @@ export function ReceiptModal({
             ))}
 
             {Math.max(0, order.totalDueCents - order.amountPaidCents) > 0 && (
-              <div className="flex justify-between font-bold pt-1">
-                <span>Remaining Balance:</span>
+              <div className="flex justify-between font-bold pt-0.5">
+                <span>Balance Due</span>
                 <span className="tabular-nums">
                   {formatCents(
                     Math.max(0, order.totalDueCents - order.amountPaidCents)
@@ -344,25 +352,16 @@ export function ReceiptModal({
             )}
           </div>
 
-          {/* Footer: Savings, Hops Bunny Thank You Mascot Banner & Footer Note */}
-          <div className="text-center flex flex-col items-center gap-1 pt-0.5">
+          {/* Compact 1-Line Footer */}
+          <div className="text-center flex flex-col items-center gap-0.5 pt-0.5">
             {order.discountCents > 0 && (
-              <p className="font-semibold text-[11.5px] text-[#111111]">
+              <p className="font-semibold text-[11px] text-[#111111]">
                 You saved {formatCents(order.discountCents)}
               </p>
             )}
-            <img
-              src={HOPS_BUNNY_BANNER_DATA_URL}
-              alt="Hops Bunny — Thank You for Visiting"
-              width={540}
-              height={146}
-              className="mx-auto w-full max-w-[244px] h-auto [image-rendering:pixelated]"
-            />
-            {settings.receiptFooter && (
-              <p className="text-[11.5px] font-medium text-[#282824]">
-                {settings.receiptFooter}
-              </p>
-            )}
+            <p className="text-[11px] font-medium text-[#282824]">
+              {receiptFooterText}
+            </p>
           </div>
         </div>
 

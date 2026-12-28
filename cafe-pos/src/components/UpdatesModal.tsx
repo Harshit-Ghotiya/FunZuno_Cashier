@@ -137,7 +137,7 @@ export function UpdatesModal({
               id="updates-modal-title"
               className="font-serif font-semibold text-[19px] leading-tight text-[#282824] truncate"
             >
-              Zuno Café POS Updates
+              Zuno Star Cafe POS Updates
             </h1>
           </div>
           <button
@@ -185,7 +185,7 @@ export function UpdatesModal({
                     ? 'Downloading signed installer — please wait until finished...'
                     : status === 'installing'
                       ? 'Verifying signature & saving safety backup — do not close...'
-                      : 'Restarting Zuno Café POS...'}
+                      : 'Restarting Zuno Star Cafe POS...'}
                 </span>
                 {progressPercent !== null && <span>{progressPercent}%</span>}
               </div>

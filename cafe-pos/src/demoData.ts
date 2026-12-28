@@ -40,12 +40,12 @@ export interface PhotoLibraryEntry {
 }
 
 export const initialSettings: RestaurantSettings = {
-  name: 'Zuno Café',
-  restaurantName: 'Zuno Café',
-  address: 'Main Counter',
+  name: 'Zuno Star Cafe',
+  restaurantName: 'Zuno Star Cafe',
+  address: '',
   phone: '',
   receiptHeader: 'Shakes, Coffee & More',
-  receiptFooter: 'Thank you! Please visit again.',
+  receiptFooter: 'Thank you! Visit Zuno Star Cafe again.',
   receiptTaxId: '',
   timezone: 'Asia/Kolkata (IST)',
   currency: '₹',

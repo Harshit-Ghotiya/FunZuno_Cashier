@@ -96,15 +96,44 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-function normalizeSettings(raw: Partial<RestaurantSettings> | null | undefined): RestaurantSettings {
+const LEGACY_CAFE_NAMES = new Set(['zuno café', 'zuno cafe']);
+const LEGACY_DEFAULT_FOOTERS = new Set([
+  'thank you! please visit again.',
+  'thank you for visiting zuno café!',
+  'thank you for visiting zuno cafe!',
+]);
+
+function upgradeLegacyCafeName(val: string | undefined): string {
+  const trimmed = (val || '').trim();
+  if (!trimmed || LEGACY_CAFE_NAMES.has(trimmed.toLowerCase())) {
+    return initialSettings.name;
+  }
+  return trimmed;
+}
+
+export function normalizeSettings(
+  raw: Partial<RestaurantSettings> | null | undefined
+): RestaurantSettings {
   const merged: RestaurantSettings = {
     ...initialSettings,
     ...(raw || {}),
   };
+  const resolvedName = upgradeLegacyCafeName(merged.name || merged.restaurantName);
+  const resolvedRestaurantName = upgradeLegacyCafeName(merged.restaurantName || merged.name);
+  const rawAddress = (merged.address || '').trim();
+  const resolvedAddress = rawAddress.toLowerCase() === 'main counter' ? '' : rawAddress;
+  const rawFooter = (merged.receiptFooter || '').trim();
+  const resolvedFooter =
+    !rawFooter || LEGACY_DEFAULT_FOOTERS.has(rawFooter.toLowerCase())
+      ? initialSettings.receiptFooter || 'Thank you! Visit Zuno Star Cafe again.'
+      : rawFooter;
+
   return {
     ...merged,
-    name: merged.name || merged.restaurantName || initialSettings.name,
-    restaurantName: merged.restaurantName || merged.name || initialSettings.restaurantName,
+    name: resolvedName,
+    restaurantName: resolvedRestaurantName,
+    address: resolvedAddress,
+    receiptFooter: resolvedFooter,
     currency: '₹',
     taxRatePercent: 0,
     serviceChargeEnabled: false,
@@ -477,6 +506,24 @@ function ensureSeeded(): {
       seed: null,
       syncedSummary: hasVisibleChanges ? synced.summary : null,
     };
+  }
+
+  const storedSettingsRaw = storeGetItem(STORAGE_KEYS.SETTINGS);
+  if (storedSettingsRaw) {
+    try {
+      const parsed = JSON.parse(storedSettingsRaw) as Partial<RestaurantSettings>;
+      const upgraded = normalizeSettings(parsed);
+      if (
+        parsed.name !== upgraded.name ||
+        parsed.restaurantName !== upgraded.restaurantName ||
+        (parsed.address || '') !== upgraded.address ||
+        (parsed.receiptFooter || '') !== (upgraded.receiptFooter || '')
+      ) {
+        writeKey(STORAGE_KEYS.SETTINGS, JSON.stringify(upgraded));
+      }
+    } catch {
+      // ignore invalid JSON; default fallback will handle it
+    }
   }
 
   return { seed: null, syncedSummary: null };
@@ -1581,7 +1628,7 @@ export function useStorage() {
         ) {
           return {
             ok: false,
-            message: 'Invalid backup format: expected Zuno Café POS backup (cafe_pos_backup_v1).',
+            message: 'Invalid backup format: expected Zuno Star Cafe POS backup (cafe_pos_backup_v1).',
           };
         }
 
@@ -1718,7 +1765,7 @@ export function useStorage() {
       } catch {
         return {
           ok: false,
-          message: 'Could not read backup file. Please select a valid Zuno Café POS .json backup.',
+          message: 'Could not read backup file. Please select a valid Zuno Star Cafe POS .json backup.',
         };
       }
     },

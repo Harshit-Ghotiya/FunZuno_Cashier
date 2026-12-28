@@ -74,7 +74,7 @@ export function SettingsView({
   onShowToast,
 }: SettingsViewProps) {
   const [name, setName] = useState(
-    settings.restaurantName || settings.name || 'Zuno Café'
+    settings.restaurantName || settings.name || 'Zuno Star Cafe'
   );
   const [address, setAddress] = useState(settings.address || '');
   const [phone, setPhone] = useState(settings.phone || '');
@@ -119,7 +119,7 @@ export function SettingsView({
 
   // Keep form fields synced if settings are updated via Backup Restore or Reset
   useEffect(() => {
-    setName(settings.restaurantName || settings.name || 'Zuno Café');
+    setName(settings.restaurantName || settings.name || 'Zuno Star Cafe');
     setAddress(settings.address || '');
     setPhone(settings.phone || '');
     setReceiptHeader(settings.receiptHeader || '');
@@ -160,7 +160,7 @@ export function SettingsView({
     setTestingPrint(true);
     try {
       const res = await testPrintReceipt(
-        { ...settings, name: name.trim() || 'Zuno Café', printerName },
+        { ...settings, name: name.trim() || 'Zuno Star Cafe', printerName },
         printerName
       );
       onShowToast(res.message, res.ok ? 'success' : 'warning');
@@ -276,7 +276,7 @@ export function SettingsView({
       };
       const res = await printKitchenTicket(
         sampleOrder,
-        { ...settings, name: name.trim() || 'Zuno Café', printerName },
+        { ...settings, name: name.trim() || 'Zuno Star Cafe', printerName },
         printerName
       );
       onShowToast(res.message, res.ok ? 'success' : 'warning');
@@ -319,8 +319,8 @@ export function SettingsView({
 
     const updated: RestaurantSettings = {
       ...settings,
-      name: name.trim() || 'Zuno Café',
-      restaurantName: name.trim() || 'Zuno Café',
+      name: name.trim() || 'Zuno Star Cafe',
+      restaurantName: name.trim() || 'Zuno Star Cafe',
       address: address.trim(),
       phone: phone.trim(),
       taxRatePercent: 0,
@@ -460,7 +460,7 @@ export function SettingsView({
         typeof parsed.keys !== 'object'
       ) {
         onShowToast(
-          'Invalid backup file. Choose a Zuno Café POS .json backup.',
+          'Invalid backup file. Choose a Zuno Star Cafe POS .json backup.',
           'error'
         );
         return;
@@ -1221,10 +1221,10 @@ export function SettingsView({
           <div className="pt-4 border-t border-[#DEDFD8] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
             <div>
               <span className="font-bold text-[14px] text-[#AD3030] block">
-                Reset to Default Zuno Café Menu &amp; Clear Orders
+                Reset to Default Zuno Star Cafe Menu &amp; Clear Orders
               </span>
               <span className="text-[12px] text-[#63635D]">
-                Restores all 73 Zuno Café menu items, dish photos, and default tables, and clears saved orders and shifts.
+                Restores all 73 Zuno Star Cafe menu items, dish photos, and default tables, and clears saved orders and shifts.
               </span>
             </div>
 
@@ -1410,11 +1410,11 @@ export function SettingsView({
             <div className="flex items-center gap-2 text-[#AD3030]">
               <AlertTriangle className="w-5 h-5" />
               <h3 className="font-semibold text-[17px] text-[#282824]">
-                Reset Zuno Café POS to Default?
+                Reset Zuno Star Cafe POS to Default?
               </h3>
             </div>
             <p className="text-[13px] text-[#63635D]">
-              This clears all saved orders, shifts, and custom edits, and restores the default 73-item Zuno Café menu and dish photos. Download a Full JSON Backup or CSVs first if you need to keep existing records.
+              This clears all saved orders, shifts, and custom edits, and restores the default 73-item Zuno Star Cafe menu and dish photos. Download a Full JSON Backup or CSVs first if you need to keep existing records.
             </p>
             <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
               <button

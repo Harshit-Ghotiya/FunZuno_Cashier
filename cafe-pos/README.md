@@ -1,4 +1,4 @@
-# Zuno Café POS
+# Zuno Star Cafe POS
 
 Offline, non-GST Indian Café Point of Sale (`₹` INR) with atomic Windows disk storage, rapid counter/takeaway checkout, silent 80mm thermal receipt & Kitchen Token (KOT) printing for **TVS RP 3200 Lite** (and POS-80 ESC/POS compatible printers), live Cash/UPI/Card sales reports & Z-Report, and signed manual-only remote updates via GitHub Releases.
 
@@ -10,7 +10,7 @@ npm run tauri:dev      # Run locally in desktop mode
 npm run tauri:build    # Build native installer (.exe / .msi on Windows, .app on macOS)
 ```
 
-1. Open **Settings** in Zuno Café POS.
+1. Open **Settings** in Zuno Star Cafe POS.
 2. Under **TVS Thermal Printer (80mm ESC/POS)**, select your **TVS RP 3200 Lite** printer (or leave as System Default).
 3. Click **Test Print (80mm)** to verify alignment and auto-cutter.
 4. Optionally enable **Auto-print receipt after payment** and/or **Auto-print kitchen token (KOT) after payment**.
@@ -41,7 +41,7 @@ Day-to-day billing stays 100% offline with zero startup network traffic. Wheneve
    ```
 5. GitHub Actions (`.github/workflows/build-cafe-pos-windows.yml`) builds the Ed25519-signed Windows installer and updates the dedicated `cafe-pos-latest/latest.json` manifest (without touching main FunZuno POS's `releases/latest`).
 6. On the counter PC, connect to Wi-Fi/internet, click **Updates** in the top bar (or open **Settings → App, Menu & Photo Updates**), click **Check for Updates**, then **Download & Install Update**.
-7. Before installing, Zuno Café POS saves a safety JSON backup to `app_data_dir()/pre-update-backups/`. After restart, the new menu items and photos sync automatically while preserving all past orders, shifts, tables, customers, printer settings, receipt numbering, and any custom items created locally on the counter PC.
+7. Before installing, Zuno Star Cafe POS saves a safety JSON backup to `app_data_dir()/pre-update-backups/`. After restart, the new menu items and photos sync automatically while preserving all past orders, shifts, tables, customers, printer settings, receipt numbering, and any custom items created locally on the counter PC.
 
 ## Web / Kiosk Fallback (Developer PCs with Node.js)
 

@@ -1,9 +1,9 @@
 import { Order, RestaurantSettings } from '../types';
 import {
+  CAFE_NAME,
+  CAFE_RECEIPT_FOOTER,
   CAFE_TAGLINE,
-  FIRM_NAME,
-  FUNZUNO_HEADER_LOGO_RASTER,
-  HOPS_BUNNY_BANNER_RASTER,
+  ZUNO_STAR_HEADER_LOGO_RASTER,
 } from './receiptAssets';
 
 export interface PrinterInfo {
@@ -110,14 +110,14 @@ export async function printOrderReceipt(
   const changePayment = order.payments.find((p) => (p.changeDueCents ?? 0) > 0);
 
   const payload = {
-    shopName: settings.name || 'Zuno Café',
+    shopName: settings.name || CAFE_NAME,
     subtitle: settings.receiptHeader?.trim() || CAFE_TAGLINE,
-    firmName: FIRM_NAME,
+    firmName: '',
     address: settings.address || '',
     phone: settings.phone || '',
-    footer: settings.receiptFooter || 'Thank you! Please visit again.',
-    headerLogoRaster: FUNZUNO_HEADER_LOGO_RASTER,
-    footerBannerRaster: HOPS_BUNNY_BANNER_RASTER,
+    footer: settings.receiptFooter?.trim() || CAFE_RECEIPT_FOOTER,
+    headerLogoRaster: ZUNO_STAR_HEADER_LOGO_RASTER,
+    footerBannerRaster: null,
     includeDefaultBranding: true,
     orderNumber: order.orderNumber,
     dateText: formatSlipDateTime(order.openedAt),
@@ -171,7 +171,7 @@ export async function printKitchenTicket(
       ok: false,
       printerName: 'Browser Mode',
       bytesWritten: 0,
-      message: 'Silent KOT slip printing requires the installed Zuno Café POS desktop app.',
+      message: 'Silent KOT slip printing requires the installed Zuno Star Cafe POS desktop app.',
     };
   }
 
@@ -214,13 +214,13 @@ export async function testPrintReceipt(
       printerName: 'Browser Print',
       bytesWritten: 0,
       message:
-        'Silent ESC/POS test print requires the desktop Zuno Café POS app. In browser mode, print any receipt via Ctrl+P / kiosk printing.',
+        'Silent ESC/POS test print requires the desktop Zuno Star Cafe POS app. In browser mode, print any receipt via Ctrl+P / kiosk printing.',
     };
   }
 
   const printerName = (overridePrinterName ?? settings.printerName ?? '').trim() || null;
   return invoke<PrintResult>('printer_test_print', {
     printerName,
-    shopName: settings.name || 'Zuno Café',
+    shopName: settings.name || CAFE_NAME,
   });
 }
